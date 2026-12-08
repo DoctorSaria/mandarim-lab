@@ -38,6 +38,7 @@ func OrderedActionSpecs() []ActionSpec {
 		{Action: "play_audio", CTLCommand: "play-audio", LabelPT: "Ouvir Áudio Local", Description: "Reproduz o .mp3 local ou TTS da palavra/Hanzi selecionado."},
 		{Action: "cycle_lang", CTLCommand: "cycle-lang", LabelPT: "Trocar Idioma Tradução", Description: "Alterna a tradução entre ZH→EN, ZH→PT e Desligado."},
 		{Action: "select_region", CTLCommand: "select-region", LabelPT: "Selecionar Região (slurp)", Description: "Abre o seletor retangular para marcar a área da legenda."},
+		{Action: "clear", CTLCommand: "clear", LabelPT: "Limpar Caixas da Tela", Description: "Remove as caixas/legendas atuais da tela do HUD."},
 		{Action: "quit", CTLCommand: "quit", LabelPT: "Encerrar HUD", Description: "Fecha completamente o mandarim-hud, o overlay e o sidecar."},
 	}
 }
@@ -46,10 +47,13 @@ func OrderedActionSpecs() []ActionSpec {
 func NormalizeAction(raw string) string {
 	s := strings.ToLower(strings.TrimSpace(raw))
 	s = strings.ReplaceAll(s, "-", "_")
+	if s == "clear_overlay" {
+		return "clear"
+	}
 	switch s {
 	case "capture", "capture_full", "toggle_auto", "toggle_mode", "toggle_xray",
 		"toggle_interactive", "toggle_visible", "prev_word", "next_word",
-		"clear_selection", "prev_line", "next_line", "mine_word",
+		"clear_selection", "clear", "prev_line", "next_line", "mine_word",
 		"mine_hanzi", "play_audio", "cycle_lang", "select_region", "quit":
 		return s
 	default:

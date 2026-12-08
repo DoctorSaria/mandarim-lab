@@ -427,6 +427,12 @@ html, body {
   display: none;
 }
 
+/* No modo AR (inclusive interativo), os blocos já são renderizados em cima da tela (.hud-ar-layer);
+   esconde o histórico inferior (#hud-subtitles) para não despejar todos os Hanzis juntos na barra. */
+#hud-root.ar-active .hud-subtitles {
+  display: none !important;
+}
+
 #hud-root.ar-active .hud-bar {
   position: fixed;
   left: 50%;

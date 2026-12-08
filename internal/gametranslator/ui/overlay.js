@@ -567,6 +567,7 @@
     $("btn-cover").addEventListener("click", () => apiPost("/api/action", { action: "toggle_mode" }).catch(() => {}));
     $("btn-region").addEventListener("click", () => apiPost("/api/action", { action: "select_region" }).catch((e) => showToast(e.message, "err")));
     $("btn-interactive").addEventListener("click", () => apiPost("/api/action", { action: "toggle_interactive" }).catch(() => {}));
+    $("btn-clear")?.addEventListener("click", () => apiPost("/api/action", { action: "clear" }).catch((e) => showToast(e.message, "err")));
     $("btn-menu").addEventListener("click", () => {
       drawerOpen = !drawerOpen;
       $("hud-drawer").classList.toggle("hidden", !drawerOpen);

@@ -283,7 +283,7 @@ func GameHUDPanel(cfg gametranslator.HUDConfig, specs []gametranslator.ActionSpe
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 27, "</div><div style=\"margin-top: 14px;\"><button class=\"btn btn-primary\" type=\"submit\">💾 Salvar Configurações &amp; Atalhos</button></div></form></section><section class=\"card\" style=\"margin-top: 16px;\"><h2 class=\"card-title\">Criar / Editar Perfil (<code>-p nome</code>)</h2><p style=\"margin: 0 0 10px; font-size: 12.5px; color: var(--muted);\">Crie perfis isolados (ex.: <code>endfield</code>, <code>segundo-monitor</code>, <code>vn</code>) e execute com <code>./bin/mandarim-hud -p NOME --standalone</code> ou troque o padrão direto pelo CLI: <code>./bin/mandarim-hud --set-default NOME</code>.</p><form hx-post=\"/game-hud/profile\" hx-target=\"#game-hud-config-wrap\" hx-swap=\"outerHTML\"><div class=\"form-grid\"><div class=\"field\"><label for=\"prof_game_id\">Nome do Perfil (<code>-p</code>)</label> <input class=\"input\" id=\"prof_game_id\" name=\"game_id\" type=\"text\" required placeholder=\"ex.: endfield ou segundo-monitor\"></div><div class=\"field\"><label for=\"prof_mode\">Posição do Overlay</label> <select class=\"input\" id=\"prof_mode\" name=\"overlay_mode\"><option value=\"above\">Flutuar acima (blur transparente)</option> <option value=\"cover\">Cobrir legenda original</option> <option value=\"inplace\">Em cima das palavras (AR)</option></select></div><div class=\"field\"><label for=\"prof_xray\">Cores Raio-X</label> <select class=\"input\" id=\"prof_xray\" name=\"xray_mode\"><option value=\"grammar\">Gramática (Sujeito / Verbo / Partícula)</option> <option value=\"srs\">Meu Banco SRS</option> <option value=\"off\">Sem cores</option></select></div><div class=\"field\"><label for=\"prof_dir\">Direção Tradução</label> <select class=\"input\" id=\"prof_dir\" name=\"direction\"><option value=\"zh:en\">Mandarim → Inglês (Padrão)</option> <option value=\"zh:pt\">Mandarim → Português</option> <option value=\"en:zh\">Inglês → Mandarim</option> <option value=\"pt:zh\">Português → Mandarim</option></select></div><div class=\"field\"><label for=\"prof_region\">Região (opcional, x,y,w,h)</label> <input class=\"input\" id=\"prof_region\" name=\"region\" type=\"text\" placeholder=\"ex.: 200,820,1520,160\"></div></div><div style=\"display: flex; flex-wrap: wrap; gap: 14px; margin-top: 10px; font-size: 13px;\"><label><input type=\"checkbox\" name=\"auto_capture\" checked> Auto-OCR por mudança de quadro</label> <label><input type=\"checkbox\" name=\"no_overlay\"> Sem janela overlay (só painel <code>/control</code> no 2º monitor)</label> <label><input type=\"checkbox\" name=\"enable_evdev\"> Habilitar atalhos <code>/dev/input</code> neste perfil</label> <label><input type=\"checkbox\" name=\"set_as_default\"> Definir como perfil padrão</label></div><div style=\"margin-top: 12px;\"><button class=\"btn btn-blue btn-sm\" type=\"submit\">➕ Salvar Perfil</button></div></form><h3 style=\"margin: 18px 0 8px; font-size: 14.5px; color: #fde68a;\">Perfis Salvos</h3>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 27, "</div><div style=\"margin-top: 14px;\"><button class=\"btn btn-primary\" type=\"submit\">💾 Salvar Configurações &amp; Atalhos</button></div></form></section><section class=\"card\" style=\"margin-top: 16px;\"><h2 class=\"card-title\">Criar / Editar Perfil (<code>-p nome</code>)</h2><p style=\"margin: 0 0 10px; font-size: 12.5px; color: var(--muted);\">Crie perfis isolados (ex.: <code>endfield</code>, <code>minecraft</code>, <code>segundo-monitor</code>) e execute com <code>./bin/mandarim-hud -p NOME --standalone</code> ou troque o padrão direto pelo CLI: <code>./bin/mandarim-hud --set-default NOME</code>.</p><div style=\"display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px;\"><form hx-post=\"/game-hud/preset\" hx-target=\"#game-hud-config-wrap\" hx-swap=\"outerHTML\" style=\"display: inline;\"><input type=\"hidden\" name=\"preset\" value=\"minecraft\"> <button class=\"btn btn-primary btn-sm\" type=\"submit\">⛏ Criar / Ativar Preset Minecraft (AR + Auto-OCR + Evdev)</button></form><form hx-post=\"/game-hud/preset\" hx-target=\"#game-hud-config-wrap\" hx-swap=\"outerHTML\" style=\"display: inline;\"><input type=\"hidden\" name=\"preset\" value=\"safe-online\"> <button class=\"btn btn-ghost btn-sm\" type=\"submit\">🛡 Criar / Ativar Preset Online Seguro (Sem Evdev / Auto-OCR)</button></form></div><form hx-post=\"/game-hud/profile\" hx-target=\"#game-hud-config-wrap\" hx-swap=\"outerHTML\"><div class=\"form-grid\"><div class=\"field\"><label for=\"prof_game_id\">Nome do Perfil (<code>-p</code>)</label> <input class=\"input\" id=\"prof_game_id\" name=\"game_id\" type=\"text\" required placeholder=\"ex.: endfield ou segundo-monitor\"></div><div class=\"field\"><label for=\"prof_mode\">Posição do Overlay</label> <select class=\"input\" id=\"prof_mode\" name=\"overlay_mode\"><option value=\"above\">Flutuar acima (blur transparente)</option> <option value=\"cover\">Cobrir legenda original</option> <option value=\"inplace\">Em cima das palavras (AR)</option></select></div><div class=\"field\"><label for=\"prof_xray\">Cores Raio-X</label> <select class=\"input\" id=\"prof_xray\" name=\"xray_mode\"><option value=\"grammar\">Gramática (Sujeito / Verbo / Partícula)</option> <option value=\"srs\">Meu Banco SRS</option> <option value=\"off\">Sem cores</option></select></div><div class=\"field\"><label for=\"prof_dir\">Direção Tradução</label> <select class=\"input\" id=\"prof_dir\" name=\"direction\"><option value=\"zh:en\">Mandarim → Inglês (Padrão)</option> <option value=\"zh:pt\">Mandarim → Português</option> <option value=\"en:zh\">Inglês → Mandarim</option> <option value=\"pt:zh\">Português → Mandarim</option></select></div><div class=\"field\"><label for=\"prof_region\">Região (opcional, x,y,w,h)</label> <input class=\"input\" id=\"prof_region\" name=\"region\" type=\"text\" placeholder=\"ex.: 200,820,1520,160\"></div></div><div style=\"display: flex; flex-wrap: wrap; gap: 14px; margin-top: 10px; font-size: 13px;\"><label><input type=\"checkbox\" name=\"auto_capture\" checked> Auto-OCR por mudança de quadro</label> <label><input type=\"checkbox\" name=\"no_overlay\"> Sem janela overlay (só painel <code>/control</code> no 2º monitor)</label> <label><input type=\"checkbox\" name=\"enable_evdev\"> Habilitar atalhos <code>/dev/input</code> neste perfil</label> <label><input type=\"checkbox\" name=\"set_as_default\"> Definir como perfil padrão</label></div><div style=\"margin-top: 12px;\"><button class=\"btn btn-blue btn-sm\" type=\"submit\">➕ Salvar Perfil</button></div></form><h3 style=\"margin: 18px 0 8px; font-size: 14.5px; color: #fde68a;\">Perfis Salvos</h3>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -305,7 +305,7 @@ func GameHUDPanel(cfg gametranslator.HUDConfig, specs []gametranslator.ActionSpe
 				var templ_7745c5c3_Var15 string
 				templ_7745c5c3_Var15, templ_7745c5c3_Err = templ.JoinStringErrs(p.GameID)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/game_hud.templ`, Line: 156, Col: 27}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/game_hud.templ`, Line: 166, Col: 27}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var15))
 				if templ_7745c5c3_Err != nil {
@@ -328,7 +328,7 @@ func GameHUDPanel(cfg gametranslator.HUDConfig, specs []gametranslator.ActionSpe
 				var templ_7745c5c3_Var16 string
 				templ_7745c5c3_Var16, templ_7745c5c3_Err = templ.JoinStringErrs(p.GameID)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/game_hud.templ`, Line: 161, Col: 42}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/game_hud.templ`, Line: 171, Col: 42}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var16))
 				if templ_7745c5c3_Err != nil {
@@ -341,7 +341,7 @@ func GameHUDPanel(cfg gametranslator.HUDConfig, specs []gametranslator.ActionSpe
 				var templ_7745c5c3_Var17 string
 				templ_7745c5c3_Var17, templ_7745c5c3_Err = templ.JoinStringErrs(p.OverlayMode)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/game_hud.templ`, Line: 165, Col: 24}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/game_hud.templ`, Line: 175, Col: 24}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var17))
 				if templ_7745c5c3_Err != nil {
@@ -370,7 +370,7 @@ func GameHUDPanel(cfg gametranslator.HUDConfig, specs []gametranslator.ActionSpe
 				var templ_7745c5c3_Var18 string
 				templ_7745c5c3_Var18, templ_7745c5c3_Err = templ.JoinStringErrs(p.XRayMode)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/game_hud.templ`, Line: 173, Col: 24}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/game_hud.templ`, Line: 183, Col: 24}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var18))
 				if templ_7745c5c3_Err != nil {
@@ -383,7 +383,7 @@ func GameHUDPanel(cfg gametranslator.HUDConfig, specs []gametranslator.ActionSpe
 				var templ_7745c5c3_Var19 string
 				templ_7745c5c3_Var19, templ_7745c5c3_Err = templ.JoinStringErrs(p.FromLang)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/game_hud.templ`, Line: 174, Col: 24}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/game_hud.templ`, Line: 184, Col: 24}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var19))
 				if templ_7745c5c3_Err != nil {
@@ -396,7 +396,7 @@ func GameHUDPanel(cfg gametranslator.HUDConfig, specs []gametranslator.ActionSpe
 				var templ_7745c5c3_Var20 string
 				templ_7745c5c3_Var20, templ_7745c5c3_Err = templ.JoinStringErrs(p.ToLang)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/game_hud.templ`, Line: 174, Col: 41}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/game_hud.templ`, Line: 184, Col: 41}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var20))
 				if templ_7745c5c3_Err != nil {
@@ -414,7 +414,7 @@ func GameHUDPanel(cfg gametranslator.HUDConfig, specs []gametranslator.ActionSpe
 					var templ_7745c5c3_Var21 string
 					templ_7745c5c3_Var21, templ_7745c5c3_Err = templ.JoinStringErrs(p.Region.GrimGeometry())
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/game_hud.templ`, Line: 177, Col: 41}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/game_hud.templ`, Line: 187, Col: 41}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var21))
 					if templ_7745c5c3_Err != nil {
@@ -442,7 +442,7 @@ func GameHUDPanel(cfg gametranslator.HUDConfig, specs []gametranslator.ActionSpe
 					var templ_7745c5c3_Var22 string
 					templ_7745c5c3_Var22, templ_7745c5c3_Err = templruntime.NewAttributeExpression(p.GameID).Resolve(ctx)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/game_hud.templ`, Line: 185, Col: 63}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/game_hud.templ`, Line: 195, Col: 63}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var22)
 					if templ_7745c5c3_Err != nil {
@@ -461,7 +461,7 @@ func GameHUDPanel(cfg gametranslator.HUDConfig, specs []gametranslator.ActionSpe
 					var templ_7745c5c3_Var23 string
 					templ_7745c5c3_Var23, templ_7745c5c3_Err = templruntime.NewAttributeExpression(p.GameID).Resolve(ctx)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/game_hud.templ`, Line: 191, Col: 63}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/game_hud.templ`, Line: 201, Col: 63}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var23)
 					if templ_7745c5c3_Err != nil {

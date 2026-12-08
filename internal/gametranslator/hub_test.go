@@ -358,3 +358,80 @@ func TestHubFullscreenARBlocksFilteringNavigationAndMining(t *testing.T) {
 		t.Fatalf("expected OnQuit callback to fire after DispatchAction(quit)")
 	}
 }
+
+func TestPresetsAndClearAction(t *testing.T) {
+	if got := NormalizeAction("clear"); got != "clear" {
+		t.Fatalf("expected NormalizeAction(clear) == clear, got %q", got)
+	}
+	if got := NormalizeAction("clear-overlay"); got != "clear" {
+		t.Fatalf("expected NormalizeAction(clear-overlay) == clear, got %q", got)
+	}
+
+	mc, ok := PresetProfile("minecraft")
+	if !ok {
+		t.Fatalf("expected PresetProfile(minecraft) to exist")
+	}
+	if mc.OverlayMode != OverlayModeInPlace || !mc.AutoCapture {
+		t.Fatalf("unexpected minecraft overlay/auto: %+v", mc)
+	}
+	if mc.EnableEvdev == nil || !*mc.EnableEvdev || mc.WatchClipboard == nil || !*mc.WatchClipboard {
+		t.Fatalf("expected minecraft preset to enable evdev & clipboard: %+v", mc)
+	}
+
+	safe, ok := PresetProfile("safe-online")
+	if !ok {
+		t.Fatalf("expected PresetProfile(safe-online) to exist")
+	}
+	if safe.EnableEvdev == nil || *safe.EnableEvdev || safe.AutoCapture {
+		t.Fatalf("expected safe-online preset to disable evdev & auto_capture: %+v", safe)
+	}
+	if _, ok := PresetProfile("unknown-xyz"); ok {
+		t.Fatalf("expected unknown preset to return false")
+	}
+
+	ctx := context.Background()
+	tmpDir := t.TempDir()
+	st, err := localdb.Open(ctx, filepath.Join(tmpDir, "clear.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+
+	eng := dictionary.NewEngine(
+		[]domain.Hanzi{{Literal: "学", PinyinReadings: []string{"xué"}, MeaningsEN: []string{"study"}}},
+		[]domain.VocabItem{{Simplified: "学习", Traditional: "學習", Pinyin: "xué xí", MeaningsEN: []string{"to study"}, PoSTags: []string{"v"}}},
+		nil,
+	)
+
+	hub, err := NewHub(HubConfig{
+		Store:   st,
+		UserID:  "u1",
+		Engine:  eng,
+		Initial: mc,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	handler := hub.Routes()
+	subRec := httptest.NewRecorder()
+	subReq := httptest.NewRequest(http.MethodPost, "/api/subtitle", bytes.NewBufferString(`{"text":"学习","source":"ocr"}`))
+	handler.ServeHTTP(subRec, subReq)
+	if subRec.Code != http.StatusOK {
+		t.Fatalf("POST /api/subtitle failed: %d %s", subRec.Code, subRec.Body.String())
+	}
+	if hub.latest == nil {
+		t.Fatalf("expected hub.latest to be non-nil before clear")
+	}
+
+	res, err := hub.DispatchAction(ctx, "clear")
+	if err != nil {
+		t.Fatalf("DispatchAction(clear) failed: %v", err)
+	}
+	if !res.OK || res.Message != "Tela limpa" {
+		t.Fatalf("unexpected clear action result: %+v", res)
+	}
+	if hub.latest != nil {
+		t.Fatalf("expected hub.latest == nil after clear, got %+v", hub.latest)
+	}
+}

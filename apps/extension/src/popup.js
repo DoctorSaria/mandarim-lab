@@ -3,16 +3,34 @@
 
   const elHealthPill = document.getElementById("health-pill");
   const elHealthStats = document.getElementById("health-stats");
+  const btnModeLocal = document.getElementById("btn-mode-local");
+  const btnModeCloud = document.getElementById("btn-mode-cloud");
+  const localConfigBox = document.getElementById("local-config-box");
+  const cloudConfigBox = document.getElementById("cloud-config-box");
+  const elCloudAuthStatus = document.getElementById("cloud-auth-status");
+  const elCloudLoginFields = document.getElementById("cloud-login-fields");
+  const elCloudSignedActions = document.getElementById("cloud-signed-actions");
+  const elSupabaseUrl = document.getElementById("opt-supabase-url");
+  const elSupabaseKey = document.getElementById("opt-supabase-key");
+  const elPwaUrl = document.getElementById("opt-pwa-url");
+  const elCloudEmail = document.getElementById("opt-cloud-email");
+  const elCloudPass = document.getElementById("opt-cloud-pass");
+  const btnCloudSignIn = document.getElementById("btn-cloud-signin");
+  const btnCloudSignOut = document.getElementById("btn-cloud-signout");
+
   const elXrayMode = document.getElementById("opt-xray-mode");
   const elXraySpacing = document.getElementById("opt-xray-spacing");
   const elLegendPreview = document.getElementById("xray-legend-preview");
   const elEnabled = document.getElementById("opt-enabled");
   const elShift = document.getElementById("opt-shift");
   const elZhuyin = document.getElementById("opt-zhuyin");
+  const elOcrMode = document.getElementById("opt-ocr-mode");
+  const elYtCaptions = document.getElementById("opt-yt-captions");
   const elApiUrl = document.getElementById("opt-api-url");
   const btnSaveUrl = document.getElementById("btn-save-url");
   const btnRefreshHl = document.getElementById("btn-refresh-hl");
   const btnOpenSrs = document.getElementById("btn-open-srs");
+  const btnOpenPwa = document.getElementById("btn-open-pwa");
 
   const GRAMMAR_LEGEND = [
     { color: "#a855f7", label: "Pronome/Sujeito" },
@@ -30,6 +48,8 @@
     { color: "#06b6d4", label: "Hanzi parcial" },
     { color: "#64748b", label: "Novo" },
   ];
+
+  let latestSettings = {};
 
   function sendMsg(payload) {
     return new Promise((resolve) => {
@@ -63,13 +83,22 @@
     const resp = await sendMsg({ type: "CHECK_HEALTH" });
     if (resp.ok && resp.data?.status === "ok") {
       const eng = resp.data.engine || {};
-      elHealthPill.textContent = "● Conectado";
-      elHealthPill.className = "pill online";
-      elHealthStats.textContent = `${eng.hanzi || 0} Hanzi · ${eng.vocab || 0} Palavras HSK · ${eng.cedict || 0} CEDICT`;
+      if (resp.data.mode === "cloud") {
+        elHealthPill.textContent = "☁ Nuvem OK";
+        elHealthPill.className = "pill online";
+        elHealthStats.textContent = `Supabase (${resp.data.email || "autenticado"}) · ${eng.vocab || 0} Palavras HSK carregadas`;
+      } else {
+        elHealthPill.textContent = "● Local OK";
+        elHealthPill.className = "pill online";
+        elHealthStats.textContent = `${eng.hanzi || 0} Hanzi · ${eng.vocab || 0} Palavras HSK · ${eng.cedict || 0} CEDICT`;
+      }
     } else {
       elHealthPill.textContent = "○ Offline";
       elHealthPill.className = "pill offline";
-      elHealthStats.textContent = "Servidor Go parado. Rode make dev (ou ./bin/api) no terminal.";
+      elHealthStats.textContent =
+        latestSettings.backendMode === "cloud"
+          ? resp.error || "Configure SUPABASE_URL, ANON_KEY e entre na conta acima."
+          : "Servidor Go parado. Rode make dev (ou alterne para ☁ Nuvem).";
     }
   }
 
@@ -78,16 +107,40 @@
     if (resp.ok && resp.settings) {
       applyUI(resp.settings);
     }
+    return resp;
   }
 
   function applyUI(s) {
+    latestSettings = s || {};
+    const isCloud = s.backendMode === "cloud";
+    btnModeLocal.classList.toggle("active", !isCloud);
+    btnModeCloud.classList.toggle("active", isCloud);
+    localConfigBox.classList.toggle("hidden", isCloud);
+    cloudConfigBox.classList.toggle("hidden", !isCloud);
+
+    const signedIn = Boolean(s.supabaseSession?.signedIn);
+    elCloudLoginFields.classList.toggle("hidden", signedIn);
+    elCloudSignedActions.classList.toggle("hidden", !signedIn);
+    if (signedIn) {
+      elCloudAuthStatus.textContent = `Conectado como ${s.supabaseSession.email || "usuário"}`;
+      elCloudAuthStatus.className = "cloud-status ok";
+    } else {
+      elCloudAuthStatus.textContent = "Entre com sua conta do Mandarim Lab para ler direto do Supabase.";
+      elCloudAuthStatus.className = "cloud-status";
+    }
+
     const mode = ["grammar", "srs", "off"].includes(s.xrayMode) ? s.xrayMode : "grammar";
     elXrayMode.value = mode;
     elXraySpacing.checked = s.xraySpacing !== false;
     elEnabled.checked = Boolean(s.enabled);
     elShift.checked = Boolean(s.requireShift);
     elZhuyin.checked = Boolean(s.showZhuyin);
+    elOcrMode.checked = Boolean(s.ocrModeEnabled);
+    elYtCaptions.checked = s.youtubeCaptionsEnabled !== false;
     elApiUrl.value = s.apiBaseUrl || "http://localhost:8080";
+    elSupabaseUrl.value = s.supabaseUrl || "";
+    elSupabaseKey.value = s.supabaseAnonKey || "";
+    elPwaUrl.value = s.pwaUrl || "https://doctorsaria.github.io/mandarim-lab/";
     renderLegend(mode);
   }
 
@@ -98,11 +151,54 @@
     }
     await refreshHealth();
 
+    btnModeLocal.addEventListener("click", async () => {
+      await updateSettings({ backendMode: "local" });
+      await refreshHealth();
+    });
+    btnModeCloud.addEventListener("click", async () => {
+      await updateSettings({ backendMode: "cloud" });
+      await refreshHealth();
+    });
+
+    btnCloudSignIn.addEventListener("click", async () => {
+      btnCloudSignIn.disabled = true;
+      btnCloudSignIn.textContent = "Entrando...";
+      const res = await sendMsg({
+        type: "CLOUD_SIGN_IN",
+        supabaseUrl: elSupabaseUrl.value,
+        supabaseAnonKey: elSupabaseKey.value,
+        email: elCloudEmail.value,
+        password: elCloudPass.value,
+      });
+      btnCloudSignIn.disabled = false;
+      btnCloudSignIn.textContent = "Entrar na Nuvem";
+      if (!res.ok) {
+        elCloudAuthStatus.textContent = res.error || "Falha no login Supabase";
+        elCloudAuthStatus.className = "cloud-status err";
+        return;
+      }
+      elCloudPass.value = "";
+      applyUI(res.settings);
+      await refreshHealth();
+    });
+
+    btnCloudSignOut.addEventListener("click", async () => {
+      const res = await sendMsg({ type: "CLOUD_SIGN_OUT" });
+      if (res.ok && res.settings) applyUI(res.settings);
+      await refreshHealth();
+    });
+
+    elPwaUrl.addEventListener("change", () => updateSettings({ pwaUrl: elPwaUrl.value }));
+    elSupabaseUrl.addEventListener("change", () => updateSettings({ supabaseUrl: elSupabaseUrl.value }));
+    elSupabaseKey.addEventListener("change", () => updateSettings({ supabaseAnonKey: elSupabaseKey.value }));
+
     elXrayMode.addEventListener("change", () => updateSettings({ xrayMode: elXrayMode.value }));
     elXraySpacing.addEventListener("change", () => updateSettings({ xraySpacing: elXraySpacing.checked }));
     elEnabled.addEventListener("change", () => updateSettings({ enabled: elEnabled.checked }));
     elShift.addEventListener("change", () => updateSettings({ requireShift: elShift.checked }));
     elZhuyin.addEventListener("change", () => updateSettings({ showZhuyin: elZhuyin.checked }));
+    elOcrMode.addEventListener("change", () => updateSettings({ ocrModeEnabled: elOcrMode.checked }));
+    elYtCaptions.addEventListener("change", () => updateSettings({ youtubeCaptionsEnabled: elYtCaptions.checked }));
 
     btnSaveUrl.addEventListener("click", async () => {
       await updateSettings({ apiBaseUrl: elApiUrl.value });
@@ -118,6 +214,11 @@
 
     btnOpenSrs.addEventListener("click", () => {
       const url = (elApiUrl.value || "http://localhost:8080").trim().replace(/\/+$/, "");
+      chrome.tabs.create({ url });
+    });
+
+    btnOpenPwa.addEventListener("click", () => {
+      const url = (elPwaUrl.value || "https://doctorsaria.github.io/mandarim-lab/").trim();
       chrome.tabs.create({ url });
     });
   }

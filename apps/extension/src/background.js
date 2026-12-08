@@ -1,11 +1,34 @@
 const DEFAULT_SETTINGS = {
+  backendMode: "local", // "local" | "cloud"
   apiBaseUrl: "http://localhost:8080",
+  pwaUrl: "https://doctorsaria.github.io/mandarim-lab/",
+  supabaseUrl: "",
+  supabaseAnonKey: "",
+  supabaseAudioBucket: "mandarim-audio",
+  supabaseSession: null,
   enabled: true,
   requireShift: false,
   showZhuyin: false,
   xrayMode: "grammar", // "grammar" | "srs" | "off"
   xraySpacing: true,
   legendCollapsed: false,
+  ocrModeEnabled: false,
+  youtubeCaptionsEnabled: true,
+};
+
+const POS_LABELS_PT = {
+  v: "Verbo (动)",
+  n: "Substantivo (名)",
+  adj: "Adjetivo (形)",
+  adv: "Advérbio (副)",
+  pron: "Pronome (代)",
+  m: "Classificador (量)",
+  num: "Numeral (数)",
+  p: "Partícula (助)",
+  prep: "Preposição (介)",
+  conj: "Conjunção (连)",
+  int: "Interjeição (叹)",
+  aux: "Auxiliar (助)",
 };
 
 const analyzeCache = new Map();
@@ -20,7 +43,11 @@ const MAX_AUDIO_CACHE = 120;
 const translateCache = new Map();
 const MAX_TRANSLATE_CACHE = 120;
 
+const hanziDetailCloudCache = new Map();
+const MAX_HANZI_DETAIL_CLOUD_CACHE = 300;
+
 let knownMapCache = null;
+let cloudLexiconCache = null; // { key, loadedAt, vocabMap, maxLen, knownMap }
 
 function lruGet(cache, key) {
   if (!cache.has(key)) return undefined;
@@ -43,7 +70,22 @@ function lruSet(cache, key, val, max) {
 function clearUserCaches() {
   analyzeCache.clear();
   examplesCache.clear();
+  hanziDetailCloudCache.clear();
   knownMapCache = null;
+  cloudLexiconCache = null;
+}
+
+function sanitizeSettingsResponse(s) {
+  if (!s) return s;
+  const session = s.supabaseSession
+    ? {
+        email: s.supabaseSession.email || "",
+        user_id: s.supabaseSession.user_id || "",
+        expires_at: s.supabaseSession.expires_at || 0,
+        signedIn: Boolean(s.supabaseSession.access_token),
+      }
+    : null;
+  return { ...s, supabaseSession: session };
 }
 
 async function getSettings() {
@@ -56,6 +98,24 @@ async function getSettings() {
   if (!["grammar", "srs", "off"].includes(merged.xrayMode)) {
     merged.xrayMode = DEFAULT_SETTINGS.xrayMode;
   }
+  if (!["local", "cloud"].includes(merged.backendMode)) {
+    merged.backendMode = "local";
+  }
+  if (typeof merged.apiBaseUrl === "string") {
+    merged.apiBaseUrl = merged.apiBaseUrl.trim().replace(/\/+$/, "") || DEFAULT_SETTINGS.apiBaseUrl;
+  }
+  if (typeof merged.pwaUrl === "string") {
+    merged.pwaUrl = merged.pwaUrl.trim() || DEFAULT_SETTINGS.pwaUrl;
+  }
+  if (typeof merged.supabaseUrl === "string") {
+    merged.supabaseUrl = merged.supabaseUrl.trim().replace(/\/+$/, "");
+  }
+  if (typeof merged.supabaseAnonKey === "string") {
+    merged.supabaseAnonKey = merged.supabaseAnonKey.trim();
+  }
+  if (!merged.supabaseAudioBucket) {
+    merged.supabaseAudioBucket = "mandarim-audio";
+  }
   return merged;
 }
 
@@ -65,12 +125,25 @@ async function saveSettings(partial) {
   if (typeof next.apiBaseUrl === "string") {
     next.apiBaseUrl = next.apiBaseUrl.trim().replace(/\/+$/, "") || DEFAULT_SETTINGS.apiBaseUrl;
   }
-  if (current.apiBaseUrl !== next.apiBaseUrl) {
+  if (typeof next.pwaUrl === "string") {
+    next.pwaUrl = next.pwaUrl.trim() || DEFAULT_SETTINGS.pwaUrl;
+  }
+  if (typeof next.supabaseUrl === "string") {
+    next.supabaseUrl = next.supabaseUrl.trim().replace(/\/+$/, "");
+  }
+  if (typeof next.supabaseAnonKey === "string") {
+    next.supabaseAnonKey = next.supabaseAnonKey.trim();
+  }
+  if (
+    current.apiBaseUrl !== next.apiBaseUrl ||
+    current.backendMode !== next.backendMode ||
+    current.supabaseUrl !== next.supabaseUrl
+  ) {
     clearUserCaches();
     audioCache.clear();
   }
   await chrome.storage.local.set(next);
-  await broadcastSettings(next);
+  await broadcastSettings(sanitizeSettingsResponse(next));
   return next;
 }
 
@@ -118,6 +191,373 @@ async function apiFetchJSON(path, options = {}) {
   return data;
 }
 
+async function cloudSignInPassword(email, password, overrides = {}) {
+  const cur = await getSettings();
+  const supabaseUrl = (overrides.supabaseUrl ?? cur.supabaseUrl ?? "").trim().replace(/\/+$/, "");
+  const supabaseAnonKey = (overrides.supabaseAnonKey ?? cur.supabaseAnonKey ?? "").trim();
+  if (!supabaseUrl || !supabaseAnonKey) {
+    throw new Error("Informe a SUPABASE_URL e a SUPABASE_ANON_KEY antes de entrar no modo Nuvem.");
+  }
+  const resp = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      apikey: supabaseAnonKey,
+    },
+    body: JSON.stringify({ email: (email || "").trim(), password: password || "" }),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok || !data.access_token) {
+    throw new Error(data.error_description || data.msg || data.error || `HTTP ${resp.status}`);
+  }
+  const session = {
+    access_token: data.access_token,
+    refresh_token: data.refresh_token,
+    expires_at: Date.now() + Number(data.expires_in || 3600) * 1000,
+    email: data.user?.email || (email || "").trim(),
+    user_id: data.user?.id || "",
+  };
+  await saveSettings({
+    supabaseUrl,
+    supabaseAnonKey,
+    supabaseAudioBucket: (overrides.supabaseAudioBucket ?? cur.supabaseAudioBucket ?? "mandarim-audio").trim() || "mandarim-audio",
+    backendMode: "cloud",
+    supabaseSession: session,
+  });
+  clearUserCaches();
+  return sanitizeSettingsResponse(await getSettings());
+}
+
+async function ensureCloudSession() {
+  const s = await getSettings();
+  if (!s.supabaseUrl || !s.supabaseAnonKey) {
+    throw new Error("Configure SUPABASE_URL e SUPABASE_ANON_KEY para usar o modo Nuvem.");
+  }
+  const sess = s.supabaseSession;
+  if (!sess || !sess.access_token) {
+    throw new Error("Faça login na aba Nuvem do popup da extensão.");
+  }
+  if (Date.now() < Number(sess.expires_at || 0) - 60000) {
+    return { settings: s, session: sess };
+  }
+  if (!sess.refresh_token) {
+    return { settings: s, session: sess };
+  }
+  const resp = await fetch(`${s.supabaseUrl}/auth/v1/token?grant_type=refresh_token`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      apikey: s.supabaseAnonKey,
+    },
+    body: JSON.stringify({ refresh_token: sess.refresh_token }),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok || !data.access_token) {
+    throw new Error(data.error_description || "Sessão expirada no Supabase. Entre novamente no popup.");
+  }
+  const refreshed = {
+    access_token: data.access_token,
+    refresh_token: data.refresh_token || sess.refresh_token,
+    expires_at: Date.now() + Number(data.expires_in || 3600) * 1000,
+    email: data.user?.email || sess.email,
+    user_id: data.user?.id || sess.user_id,
+  };
+  await saveSettings({ supabaseSession: refreshed });
+  return { settings: await getSettings(), session: refreshed };
+}
+
+async function callSupabaseRPC(fnName, params = {}) {
+  const { settings, session } = await ensureCloudSession();
+  const resp = await fetch(`${settings.supabaseUrl}/rest/v1/rpc/${fnName}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      apikey: settings.supabaseAnonKey,
+      Authorization: `Bearer ${session.access_token}`,
+    },
+    body: JSON.stringify(params),
+  });
+  const data = await resp.json().catch(() => null);
+  if (!resp.ok) {
+    throw new Error(data?.message || data?.error || `Erro RPC ${fnName} (HTTP ${resp.status})`);
+  }
+  return data;
+}
+
+async function callSupabaseREST(pathAndQuery) {
+  const { settings, session } = await ensureCloudSession();
+  const resp = await fetch(`${settings.supabaseUrl}/rest/v1/${pathAndQuery}`, {
+    method: "GET",
+    headers: {
+      apikey: settings.supabaseAnonKey,
+      Authorization: `Bearer ${session.access_token}`,
+    },
+  });
+  const data = await resp.json().catch(() => null);
+  if (!resp.ok) {
+    throw new Error(data?.message || data?.error || `Erro Supabase REST (HTTP ${resp.status})`);
+  }
+  return data;
+}
+
+function isCJKChar(ch) {
+  if (!ch) return false;
+  const cp = ch.codePointAt(0);
+  if (cp === undefined) return false;
+  return (
+    (cp >= 0x4e00 && cp <= 0x9fff) ||
+    (cp >= 0x3400 && cp <= 0x4dbf) ||
+    (cp >= 0x20000 && cp <= 0x323af) ||
+    (cp >= 0xf900 && cp <= 0xfaff)
+  );
+}
+
+function detectSyllableTone(syl) {
+  if (/[āēīōūǖ]/.test(syl) || /1$/.test(syl)) return 1;
+  if (/[áéíóúǘ]/.test(syl) || /2$/.test(syl)) return 2;
+  if (/[ǎěǐǒǔǚ]/.test(syl) || /3$/.test(syl)) return 3;
+  if (/[àèìòùǜ]/.test(syl) || /4$/.test(syl)) return 4;
+  return 5;
+}
+
+function parsePinyinSyllables(pinyinStr) {
+  const clean = (pinyinStr || "").trim();
+  if (!clean) return [];
+  return clean.split(/\s+/).filter(Boolean).map((tok) => ({
+    text: tok,
+    tone: detectSyllableTone(tok),
+  }));
+}
+
+function formatPoSTags(codes) {
+  if (!Array.isArray(codes)) return [];
+  return codes.filter(Boolean).map((code) => ({
+    code,
+    label_pt: POS_LABELS_PT[code] || code,
+  }));
+}
+
+function cloudAudioURL(storageKey) {
+  if (!storageKey) return "";
+  const clean = String(storageKey).replace(/^\/+/, "");
+  return clean ? `/cloud-media/${clean}` : "";
+}
+
+async function ensureCloudLexicon(force = false) {
+  const { settings, session } = await ensureCloudSession();
+  const cacheKey = `${settings.supabaseUrl}|${session.user_id || session.email}`;
+  const ttlMs = 15 * 60 * 1000;
+  if (!force && cloudLexiconCache && cloudLexiconCache.key === cacheKey && Date.now() - cloudLexiconCache.loadedAt < ttlMs) {
+    return cloudLexiconCache;
+  }
+
+  const [vocabRows, cardRows] = await Promise.all([
+    callSupabaseREST("vocab_items?select=simplified,traditional,pinyin,meanings_en,meanings_pt,pos_tags,hsk_level_min,audio_storage_key&limit=3500"),
+    callSupabaseREST("cards?select=subject_type,hanzi_literal,state,reps,stability,vocab:vocab_id(simplified)&limit=5000"),
+  ]);
+
+  const vocabMap = new Map();
+  let maxLen = 1;
+  if (Array.isArray(vocabRows)) {
+    for (const v of vocabRows) {
+      if (!v?.simplified) continue;
+      if (!vocabMap.has(v.simplified)) {
+        vocabMap.set(v.simplified, v);
+      }
+      const rLen = Array.from(v.simplified).length;
+      if (rLen > maxLen && rLen <= 8) maxLen = rLen;
+    }
+  }
+
+  const knownMap = { hanzi: {}, vocab: {} };
+  if (Array.isArray(cardRows)) {
+    for (const c of cardRows) {
+      const summary = { state: c.state || "new", reps: c.reps || 0, stability: c.stability || 0 };
+      if (c.subject_type === "hanzi" && c.hanzi_literal) {
+        knownMap.hanzi[c.hanzi_literal] = summary;
+      } else if (c.subject_type === "vocab" && c.vocab?.simplified) {
+        knownMap.vocab[c.vocab.simplified] = summary;
+      }
+    }
+  }
+
+  knownMapCache = knownMap;
+  cloudLexiconCache = {
+    key: cacheKey,
+    loadedAt: Date.now(),
+    vocabMap,
+    maxLen: Math.min(maxLen, 6),
+    knownMap,
+  };
+  return cloudLexiconCache;
+}
+
+function segmentCloudRunes(runes, lexicon) {
+  const tokens = [];
+  const { vocabMap, maxLen, knownMap } = lexicon;
+  let i = 0;
+  while (i < runes.length) {
+    const ch = runes[i];
+    if (!isCJKChar(ch)) {
+      let j = i + 1;
+      while (j < runes.length && !isCJKChar(runes[j])) j++;
+      tokens.push({
+        start_rune: i,
+        end_rune: j,
+        text: runes.slice(i, j).join(""),
+        is_chinese: false,
+      });
+      i = j;
+      continue;
+    }
+
+    let matchedWord = null;
+    let matchLen = 1;
+    const tryMax = Math.min(maxLen, runes.length - i);
+    for (let len = tryMax; len >= 2; len--) {
+      const cand = runes.slice(i, i + len).join("");
+      if (vocabMap.has(cand)) {
+        matchedWord = vocabMap.get(cand);
+        matchLen = len;
+        break;
+      }
+    }
+    if (!matchedWord) {
+      matchedWord = vocabMap.get(ch) || null;
+    }
+
+    const tokText = runes.slice(i, i + matchLen).join("");
+    const pos = formatPoSTags(matchedWord?.pos_tags || []);
+    const wordCardState = knownMap.vocab[tokText]?.state || "none";
+    tokens.push({
+      start_rune: i,
+      end_rune: i + matchLen,
+      text: tokText,
+      is_chinese: true,
+      pos,
+      word: matchedWord
+        ? {
+            simplified: matchedWord.simplified,
+            traditional: matchedWord.traditional || matchedWord.simplified,
+            pinyin: matchedWord.pinyin || "",
+            syllables: parsePinyinSyllables(matchedWord.pinyin || ""),
+            meanings_en: matchedWord.meanings_en || [],
+            meanings_pt: matchedWord.meanings_pt || [],
+            hsk_level_min: matchedWord.hsk_level_min || 0,
+            audio_url: cloudAudioURL(matchedWord.audio_storage_key),
+            source: "vocab",
+            card_status: wordCardState,
+            hanzi_gate_ready: true,
+          }
+        : {
+            simplified: tokText,
+            traditional: tokText,
+            pinyin: "",
+            syllables: [],
+            meanings_en: [],
+            source: "cedict",
+            card_status: wordCardState,
+            hanzi_gate_ready: true,
+          },
+    });
+    i += matchLen;
+  }
+  return tokens;
+}
+
+async function fetchCloudHanziDetailCached(lit) {
+  const cached = lruGet(hanziDetailCloudCache, lit);
+  if (cached) return cached;
+  const data = await callSupabaseRPC("get_mobile_hanzi_detail", { p_literal: lit });
+  lruSet(hanziDetailCloudCache, lit, data, MAX_HANZI_DETAIL_CLOUD_CACHE);
+  return data;
+}
+
+async function cloudAnalyze(text, cursor) {
+  const lexicon = await ensureCloudLexicon(false);
+  const runes = Array.from(text || "");
+  if (runes.length === 0) {
+    return { text: "", cursor: 0, tokens: [] };
+  }
+  const safeCursor = Math.max(0, Math.min(cursor, runes.length - 1));
+  const tokens = segmentCloudRunes(runes, lexicon);
+
+  let active = tokens.find((t) => safeCursor >= t.start_rune && safeCursor < t.end_rune) || tokens[0];
+
+  // Fallback to search_mobile_dictionary when a multi-char non-HSK word isn't in cached vocab_items
+  if (active?.is_chinese && (!active.word || !active.word.pinyin)) {
+    const win = runes.slice(safeCursor, Math.min(runes.length, safeCursor + 4)).join("");
+    try {
+      const searchRes = await callSupabaseRPC("search_mobile_dictionary", { p_query: win, p_limit: 8 });
+      const hits = Array.isArray(searchRes?.hits) ? searchRes.hits : [];
+      const best = hits.find((h) => h.simplified && win.startsWith(h.simplified)) || hits.find((h) => h.simplified === runes[safeCursor]);
+      if (best) {
+        active.text = best.simplified || active.text;
+        active.end_rune = active.start_rune + Array.from(active.text).length;
+        active.pos = formatPoSTags(best.pos_tags || []);
+        active.word = {
+          simplified: best.simplified || active.text,
+          traditional: best.traditional || active.text,
+          pinyin: best.pinyin || "",
+          syllables: parsePinyinSyllables(best.pinyin || ""),
+          meanings_en: best.meanings_en || [],
+          meanings_pt: best.meanings_pt || [],
+          hsk_level_min: best.hsk_level_min || 0,
+          audio_url: cloudAudioURL(best.audio_storage_key),
+          source: best.kind || "cedict",
+          card_status: best.card_status || lexicon.knownMap.vocab[active.text]?.state || "none",
+          hanzi_gate_ready: true,
+        };
+      }
+    } catch {
+      // Non-fatal fallback
+    }
+  }
+
+  const hoveredChar = isCJKChar(runes[safeCursor]) ? runes[safeCursor] : Array.from(active?.text || "")[0] || "";
+  if (active?.is_chinese) {
+    const tokenChars = Array.from(active.text).filter(isCJKChar);
+    const details = await Promise.all(
+      tokenChars.map((ch) => fetchCloudHanziDetailCached(ch).catch(() => null))
+    );
+    const missingHanzi = [];
+    active.hanzi = tokenChars.map((ch, idx) => {
+      const d = details[idx]?.found ? details[idx].hanzi : null;
+      const confs = details[idx]?.found && Array.isArray(details[idx].confusables) ? details[idx].confusables : [];
+      const cardStatus = d?.card_status || lexicon.knownMap.hanzi[ch]?.state || "none";
+      if (cardStatus === "none") missingHanzi.push(ch);
+      return {
+        literal: ch,
+        traditional: d?.traditional || ch,
+        pinyin_readings: d?.pinyin_readings || [],
+        meanings_en: d?.meanings_en || [],
+        meanings_pt: d?.meanings_pt || [],
+        radical: d?.radical || "",
+        stroke_count: d?.stroke_count || 0,
+        decomposition: d?.decomposition || "",
+        hsk_level_min: d?.hsk_level_min || 0,
+        audio_url: cloudAudioURL(d?.audio_storage_key),
+        is_standalone_word: Boolean(lexicon.vocabMap.get(ch)),
+        is_hovered: ch === hoveredChar,
+        card_status: cardStatus,
+        confusables: confs,
+      };
+    });
+    if (active.word) {
+      active.word.hanzi_gate_ready = missingHanzi.length === 0;
+      active.word.missing_hanzi = missingHanzi;
+    }
+  }
+
+  return {
+    text,
+    cursor: safeCursor,
+    hovered_char: hoveredChar,
+    active_token: active,
+    tokens,
+  };
+}
+
 function arrayBufferToBase64(buffer) {
   const bytes = new Uint8Array(buffer);
   const chunkSize = 8192;
@@ -129,31 +569,65 @@ function arrayBufferToBase64(buffer) {
   return btoa(binary);
 }
 
-async function handleMessage(msg) {
+async function handleMessage(msg, sender) {
+  const settings = await getSettings();
+  const isCloud = settings.backendMode === "cloud";
+
   switch (msg?.type) {
     case "GET_SETTINGS": {
-      return { ok: true, settings: await getSettings() };
+      return { ok: true, settings: sanitizeSettingsResponse(settings) };
     }
     case "UPDATE_SETTINGS": {
       const updated = await saveSettings(msg.settings || {});
+      return { ok: true, settings: sanitizeSettingsResponse(updated) };
+    }
+    case "CLOUD_SIGN_IN": {
+      const updated = await cloudSignInPassword(msg.email, msg.password, {
+        supabaseUrl: msg.supabaseUrl,
+        supabaseAnonKey: msg.supabaseAnonKey,
+        supabaseAudioBucket: msg.supabaseAudioBucket,
+      });
       return { ok: true, settings: updated };
     }
+    case "CLOUD_SIGN_OUT": {
+      await saveSettings({ supabaseSession: null });
+      clearUserCaches();
+      return { ok: true, settings: sanitizeSettingsResponse(await getSettings()) };
+    }
     case "CHECK_HEALTH": {
+      if (isCloud) {
+        const lex = await ensureCloudLexicon(Boolean(msg.force));
+        return {
+          ok: true,
+          data: {
+            status: "ok",
+            mode: "cloud",
+            email: settings.supabaseSession?.email || "",
+            engine: {
+              hanzi: Object.keys(lex.knownMap.hanzi || {}).length,
+              vocab: lex.vocabMap.size,
+              cedict: 0,
+            },
+          },
+        };
+      }
       const data = await apiFetchJSON("/api/v1/health", { method: "GET" });
-      return { ok: true, data };
+      return { ok: true, data: { ...data, mode: "local" } };
     }
     case "ANALYZE": {
       const text = msg.text || "";
       const cursor = Number.isInteger(msg.cursor) ? msg.cursor : 0;
-      const cacheKey = `${cursor}|${text}`;
+      const cacheKey = `${settings.backendMode}|${cursor}|${text}`;
       const cached = lruGet(analyzeCache, cacheKey);
       if (cached) {
         return { ok: true, data: cached };
       }
-      const data = await apiFetchJSON("/api/v1/analyze", {
-        method: "POST",
-        body: JSON.stringify({ text, cursor }),
-      });
+      const data = isCloud
+        ? await cloudAnalyze(text, cursor)
+        : await apiFetchJSON("/api/v1/analyze", {
+            method: "POST",
+            body: JSON.stringify({ text, cursor }),
+          });
       lruSet(analyzeCache, cacheKey, data, MAX_ANALYZE_CACHE);
       return { ok: true, data };
     }
@@ -161,6 +635,14 @@ async function handleMessage(msg) {
       const texts = Array.isArray(msg.texts) ? msg.texts.slice(0, 200) : [];
       if (texts.length === 0) {
         return { ok: true, data: { results: [] } };
+      }
+      if (isCloud) {
+        const lex = await ensureCloudLexicon(false);
+        const results = texts.map((txt) => ({
+          text: txt,
+          tokens: segmentCloudRunes(Array.from(String(txt || "")), lex),
+        }));
+        return { ok: true, data: { results } };
       }
       const data = await apiFetchJSON("/api/v1/dictionary/segment-batch", {
         method: "POST",
@@ -173,42 +655,81 @@ async function handleMessage(msg) {
       if (!text) {
         return { ok: true, data: { text: "", examples: [] } };
       }
-      const cached = lruGet(examplesCache, text);
+      const cacheKey = `${settings.backendMode}|${text}`;
+      const cached = lruGet(examplesCache, cacheKey);
       if (cached) {
         return { ok: true, data: cached };
+      }
+      if (isCloud) {
+        const firstHz = Array.from(text).find(isCJKChar) || "";
+        if (!firstHz) return { ok: true, data: { text, examples: [] } };
+        const d = await fetchCloudHanziDetailCached(firstHz);
+        const rawEx = Array.isArray(d?.examples) ? d.examples : [];
+        const data = {
+          text,
+          examples: rawEx.slice(0, 2).map((ex) => ({
+            ...ex,
+            known_percent: 0,
+            is_i_plus_one: false,
+          })),
+        };
+        lruSet(examplesCache, cacheKey, data, MAX_EXAMPLES_CACHE);
+        return { ok: true, data };
       }
       const data = await apiFetchJSON(`/api/v1/examples?text=${encodeURIComponent(text)}&limit=2`, {
         method: "GET",
       });
-      lruSet(examplesCache, text, data, MAX_EXAMPLES_CACHE);
+      lruSet(examplesCache, cacheKey, data, MAX_EXAMPLES_CACHE);
       return { ok: true, data };
     }
     case "HANZI_DETAIL": {
       const ch = msg.char || "";
-      const data = await apiFetchJSON(`/api/v1/hanzi/${encodeURIComponent(ch)}`, { method: "GET" });
+      const data = isCloud
+        ? await fetchCloudHanziDetailCached(ch)
+        : await apiFetchJSON(`/api/v1/hanzi/${encodeURIComponent(ch)}`, { method: "GET" });
       return { ok: true, data };
     }
     case "GET_KNOWN_MAP": {
       if (!msg.force && knownMapCache) {
         return { ok: true, data: knownMapCache };
       }
+      if (isCloud) {
+        const lex = await ensureCloudLexicon(Boolean(msg.force));
+        return { ok: true, data: lex.knownMap };
+      }
       const data = await apiFetchJSON("/api/v1/user/known-map", { method: "GET" });
       knownMapCache = data;
       return { ok: true, data };
     }
     case "MINE_HANZI": {
-      const data = await apiFetchJSON("/api/v1/cards/mine-hanzi", {
-        method: "POST",
-        body: JSON.stringify(msg.payload || {}),
-      });
+      const payload = msg.payload || {};
+      const data = isCloud
+        ? await callSupabaseRPC("mine_mobile_hanzi", {
+            p_literal: payload.literal || "",
+            p_sentence: payload.sentence_text || "",
+          })
+        : await apiFetchJSON("/api/v1/cards/mine-hanzi", {
+            method: "POST",
+            body: JSON.stringify(payload),
+          });
       clearUserCaches();
       return { ok: true, data };
     }
     case "MINE_VOCAB": {
-      const data = await apiFetchJSON("/api/v1/cards/mine-vocab", {
-        method: "POST",
-        body: JSON.stringify(msg.payload || {}),
-      });
+      const payload = msg.payload || {};
+      const data = isCloud
+        ? await callSupabaseRPC("mine_mobile_vocab", {
+            p_simplified: payload.simplified || "",
+            p_traditional: payload.traditional || "",
+            p_pinyin: payload.pinyin || "",
+            p_pos_tags: Array.isArray(payload.pos_tags) ? payload.pos_tags : [],
+            p_meanings_en: Array.isArray(payload.meanings_en) ? payload.meanings_en : [],
+            p_sentence: payload.sentence_text || "",
+          })
+        : await apiFetchJSON("/api/v1/cards/mine-vocab", {
+            method: "POST",
+            body: JSON.stringify(payload),
+          });
       clearUserCaches();
       return { ok: true, data };
     }
@@ -220,30 +741,66 @@ async function handleMessage(msg) {
       const cacheKey = `${fromLang}:${toLang}|${text}`;
       const cached = lruGet(translateCache, cacheKey);
       if (cached) return { ok: true, data: cached };
-      const data = await apiFetchJSON("/api/v1/translate", {
+      try {
+        const data = await apiFetchJSON("/api/v1/translate", {
+          method: "POST",
+          body: JSON.stringify({ text, from_lang: fromLang, to_lang: toLang }),
+        });
+        lruSet(translateCache, cacheKey, data, MAX_TRANSLATE_CACHE);
+        return { ok: true, data };
+      } catch (err) {
+        if (isCloud) {
+          throw new Error("Tradução de frase completa usa a IA local (rode ./bin/api + sidecar); vocabulário/Hanzi já estão ativos na Nuvem.");
+        }
+        throw err;
+      }
+    }
+    case "CAPTURE_VISIBLE_TAB": {
+      const windowId = sender?.tab?.windowId;
+      const dataUrl = await chrome.tabs.captureVisibleTab(windowId, { format: "png" });
+      return { ok: true, dataUrl };
+    }
+    case "OCR_ANALYZE_IMAGE": {
+      const data = await apiFetchJSON("/api/v1/ocr/analyze", {
         method: "POST",
-        body: JSON.stringify({ text, from_lang: fromLang, to_lang: toLang }),
+        body: JSON.stringify({
+          image_data_url: msg.image_data_url || "",
+          translate: Boolean(msg.translate),
+          from_lang: msg.from_lang || "zh",
+          to_lang: msg.to_lang || "en",
+        }),
       });
-      lruSet(translateCache, cacheKey, data, MAX_TRANSLATE_CACHE);
       return { ok: true, data };
     }
     case "FETCH_AUDIO": {
       const audioPath = msg.path || "";
-      if (!audioPath.startsWith("/media/")) {
+      let fetchURL = "";
+      if (audioPath.startsWith("/media/")) {
+        fetchURL = `${settings.apiBaseUrl}${audioPath}`;
+      } else if (audioPath.startsWith("/cloud-media/")) {
+        if (!settings.supabaseUrl) {
+          throw new Error("Configure SUPABASE_URL para tocar áudio da nuvem");
+        }
+        const key = audioPath.slice("/cloud-media/".length);
+        const encoded = key.split("/").map((seg) => encodeURIComponent(seg)).join("/");
+        fetchURL = `${settings.supabaseUrl}/storage/v1/object/public/${encodeURIComponent(settings.supabaseAudioBucket || "mandarim-audio")}/${encoded}`;
+      } else if (audioPath.startsWith("https://")) {
+        fetchURL = audioPath;
+      } else {
         throw new Error("Caminho de áudio inválido");
       }
-      const cached = lruGet(audioCache, audioPath);
+
+      const cached = lruGet(audioCache, fetchURL);
       if (cached) {
         return { ok: true, dataUrl: cached };
       }
-      const settings = await getSettings();
-      const resp = await fetch(`${settings.apiBaseUrl}${audioPath}`);
+      const resp = await fetch(fetchURL);
       if (!resp.ok) {
         throw new Error(`Áudio não encontrado (${resp.status})`);
       }
       const buf = await resp.arrayBuffer();
       const dataUrl = `data:audio/mpeg;base64,${arrayBufferToBase64(buf)}`;
-      lruSet(audioCache, audioPath, dataUrl, MAX_AUDIO_CACHE);
+      lruSet(audioCache, fetchURL, dataUrl, MAX_AUDIO_CACHE);
       return { ok: true, dataUrl };
     }
     default:
@@ -251,8 +808,8 @@ async function handleMessage(msg) {
   }
 }
 
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-  handleMessage(msg)
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  handleMessage(msg, sender)
     .then((res) => sendResponse(res))
     .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));
   return true;

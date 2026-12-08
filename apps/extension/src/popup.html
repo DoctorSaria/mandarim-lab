@@ -19,7 +19,47 @@
     </header>
 
     <section id="health-stats" class="stats-bar">
-      Conectando ao servidor Go...
+      Conectando...
+    </section>
+
+    <section class="card">
+      <div class="xray-head">
+        <strong>Modo de Conexão (Híbrido)</strong>
+        <small>Alterne entre seu PC local ou Supabase Nuvem a qualquer momento</small>
+      </div>
+      <div class="seg-group" role="group" aria-label="Modo de conexão">
+        <button id="btn-mode-local" class="seg-btn active" type="button">🖥 PC Local</button>
+        <button id="btn-mode-cloud" class="seg-btn" type="button">☁ Nuvem (Pages)</button>
+      </div>
+
+      <div id="local-config-box" style="margin-top: 8px;">
+        <label class="field-label" for="opt-api-url">URL da API Go local</label>
+        <div class="url-row">
+          <input type="url" id="opt-api-url" placeholder="http://localhost:8080" />
+          <button id="btn-save-url" class="btn-primary" type="button">Salvar</button>
+        </div>
+      </div>
+
+      <div id="cloud-config-box" class="hidden" style="margin-top: 8px;">
+        <div id="cloud-auth-status" class="cloud-status">Não conectado à nuvem.</div>
+        <label class="field-label" for="opt-supabase-url">SUPABASE_URL</label>
+        <input type="url" id="opt-supabase-url" class="input-full" placeholder="https://xxxxx.supabase.co" />
+        <label class="field-label" for="opt-supabase-key" style="margin-top: 6px;">SUPABASE_ANON_KEY</label>
+        <input type="password" id="opt-supabase-key" class="input-full" placeholder="eyJ..." />
+        <label class="field-label" for="opt-pwa-url" style="margin-top: 6px;">URL do Web PWA (GitHub Pages)</label>
+        <input type="url" id="opt-pwa-url" class="input-full" placeholder="https://doctorsaria.github.io/mandarim-lab/" />
+
+        <div id="cloud-login-fields" style="margin-top: 8px;">
+          <label class="field-label" for="opt-cloud-email">E-mail Supabase</label>
+          <input type="email" id="opt-cloud-email" class="input-full" placeholder="seu@email.com" />
+          <label class="field-label" for="opt-cloud-pass" style="margin-top: 6px;">Senha</label>
+          <input type="password" id="opt-cloud-pass" class="input-full" placeholder="••••••••" />
+          <button id="btn-cloud-signin" class="btn-primary" style="width:100%;margin-top:8px;" type="button">Entrar na Nuvem</button>
+        </div>
+        <div id="cloud-signed-actions" class="hidden" style="margin-top: 8px;">
+          <button id="btn-cloud-signout" class="btn-secondary" type="button">Sair da Nuvem</button>
+        </div>
+      </div>
     </section>
 
     <section class="card">
@@ -70,18 +110,27 @@
         </span>
         <input type="checkbox" id="opt-zhuyin" />
       </label>
-    </section>
 
-    <section class="card">
-      <label class="field-label" for="opt-api-url">URL da API Go local</label>
-      <div class="url-row">
-        <input type="url" id="opt-api-url" placeholder="http://localhost:8080" />
-        <button id="btn-save-url" class="btn-primary" type="button">Salvar</button>
-      </div>
+      <label class="toggle-row">
+        <span>
+          <strong>Modo OCR (Imagens &amp; Vídeos)</strong>
+          <small>Barra flutuante para ler tela/recorte (usa API+sidecar local)</small>
+        </span>
+        <input type="checkbox" id="opt-ocr-mode" />
+      </label>
+
+      <label class="toggle-row">
+        <span>
+          <strong>Legendas Clicáveis no YouTube</strong>
+          <small>Sobreposição em tempo real no player do youtube.com</small>
+        </span>
+        <input type="checkbox" id="opt-yt-captions" />
+      </label>
     </section>
 
     <footer class="ftr">
       <button id="btn-open-srs" class="btn-srs" type="button">Abrir Mandarim Lab Web SRS ↗</button>
+      <button id="btn-open-pwa" class="btn-secondary" type="button">Abrir PWA (GitHub Pages) ↗</button>
     </footer>
 
     <script src="popup.js"></script>

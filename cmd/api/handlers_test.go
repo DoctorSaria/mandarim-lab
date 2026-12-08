@@ -15,6 +15,7 @@ import (
 
 	"github.com/rubuska/mandarim-lab/internal/dictionary"
 	"github.com/rubuska/mandarim-lab/internal/domain"
+	"github.com/rubuska/mandarim-lab/internal/gametranslator"
 	"github.com/rubuska/mandarim-lab/internal/localdb"
 	"github.com/rubuska/mandarim-lab/internal/srs"
 	"github.com/rubuska/mandarim-lab/internal/supabase"
@@ -723,5 +724,120 @@ func TestWebSRSAndStaticRoutes(t *testing.T) {
 		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"questions"`) {
 			t.Fatalf("GET /api/v1/games/session?mode=%s failed: code=%d body=%s", gm, rec.Code, rec.Body.String())
 		}
+	}
+}
+
+type mockOCRClient struct {
+	res gametranslator.OCRResult
+	err error
+}
+
+func (m *mockOCRClient) Recognize(_ context.Context, _ []byte) (gametranslator.OCRResult, error) {
+	return m.res, m.err
+}
+
+func (m *mockOCRClient) Health(_ context.Context) (bool, string) {
+	return m.err == nil, "mock"
+}
+
+func TestOCRAnalyzeAndGameHUDPreset(t *testing.T) {
+	tmpDir := t.TempDir()
+	t.Setenv("MLAB_HUD_CONFIG_PATH", filepath.Join(tmpDir, "game_hud_config.json"))
+	t.Setenv("MLAB_PROFILES_PATH", filepath.Join(tmpDir, "game_profiles.json"))
+
+	eng := dictionary.NewEngine(
+		[]domain.Hanzi{
+			{Literal: "学", PinyinReadings: []string{"xué"}, MeaningsEN: []string{"study"}},
+			{Literal: "习", PinyinReadings: []string{"xí"}, MeaningsEN: []string{"practice"}},
+			{Literal: "中", PinyinReadings: []string{"zhōng"}, MeaningsEN: []string{"middle"}},
+			{Literal: "文", PinyinReadings: []string{"wén"}, MeaningsEN: []string{"language"}},
+		},
+		[]domain.VocabItem{
+			{Simplified: "学习", Traditional: "學習", Pinyin: "xué xí", MeaningsEN: []string{"to study"}, PoSTags: []string{"v"}},
+			{Simplified: "中文", Traditional: "中文", Pinyin: "zhōng wén", MeaningsEN: []string{"Chinese language"}, PoSTags: []string{"n"}},
+		},
+		nil,
+	)
+
+	store := &mockAPIStore{
+		known: &dictionary.UserKnownSnapshot{
+			Hanzi: make(map[string]dictionary.CardSummary),
+			VocabBySimplified: make(map[string]dictionary.CardSummary),
+		},
+	}
+
+	srv := NewServer(eng, store, "local_single_user", tmpDir, "", "mandarim-audio")
+	srv.SetOCR(&mockOCRClient{
+		res: gametranslator.OCRResult{
+			Text:        "FPS 120 学习中文",
+			ImageWidth:  1000,
+			ImageHeight: 500,
+			Confidence:  0.94,
+			Blocks: []gametranslator.OCRBlock{
+				{Text: "FPS 120", X: 10, Y: 10, W: 80, H: 30, Confidence: 0.99},
+				{Text: "学习中文", X: 200, Y: 400, W: 600, H: 60, Confidence: 0.96},
+			},
+		},
+	})
+	handler := withLocalAuth("user-1", srv.Routes())
+
+	// 1x1 transparent PNG base64
+	tinyPNGDataURL := "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/ocr/analyze", bytes.NewBufferString(`{"image_data_url":"`+tinyPNGDataURL+`"}`))
+	req.Header.Set("Content-Type", "application/json")
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST /api/v1/ocr/analyze expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	var ocrResp struct {
+		Text   string `json:"text"`
+		Blocks []struct {
+			Text     string                   `json:"text"`
+			NX       float64                  `json:"nx"`
+			NY       float64                  `json:"ny"`
+			NW       float64                  `json:"nw"`
+			NH       float64                  `json:"nh"`
+			Analysis dictionary.AnalyzeResult `json:"analysis"`
+		} `json:"blocks"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &ocrResp); err != nil {
+		t.Fatalf("decode /api/v1/ocr/analyze response: %v", err)
+	}
+	if len(ocrResp.Blocks) != 1 || ocrResp.Blocks[0].Text != "学习中文" {
+		t.Fatalf("expected 1 filtered CJK block '学习中文', got %+v", ocrResp.Blocks)
+	}
+	if ocrResp.Blocks[0].NX != 0.2 || ocrResp.Blocks[0].NY != 0.8 || ocrResp.Blocks[0].NW != 0.6 {
+		t.Fatalf("unexpected normalized coords: %+v", ocrResp.Blocks[0])
+	}
+	if len(ocrResp.Blocks[0].Analysis.Tokens) != 2 {
+		t.Fatalf("expected 2 segmented tokens ('学习', '中文'), got %+v", ocrResp.Blocks[0].Analysis.Tokens)
+	}
+
+	// Missing image_data_url returns 400
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/ocr/analyze", bytes.NewBufferString(`{}`))
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 on missing image_data_url, got %d", rec.Code)
+	}
+
+	// Preset POST /game-hud/preset (minecraft) saves profile and activates as default
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/game-hud/preset", strings.NewReader(url.Values{"preset": {"minecraft"}}.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "minecraft") || !strings.Contains(rec.Body.String(), "Padrão") {
+		t.Fatalf("POST /game-hud/preset failed: code=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	profStore, err := gametranslator.OpenProfileStore(filepath.Join(tmpDir, "game_profiles.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mc := profStore.Get("minecraft")
+	if mc.OverlayMode != gametranslator.OverlayModeInPlace || !mc.AutoCapture || mc.EnableEvdev == nil || !*mc.EnableEvdev {
+		t.Fatalf("unexpected persisted minecraft preset: %+v", mc)
 	}
 }

@@ -85,8 +85,18 @@ templ GameHUDPanel(cfg gametranslator.HUDConfig, specs []gametranslator.ActionSp
 		<section class="card" style="margin-top: 16px;">
 			<h2 class="card-title">Criar / Editar Perfil (<code>-p nome</code>)</h2>
 			<p style="margin: 0 0 10px; font-size: 12.5px; color: var(--muted);">
-				Crie perfis isolados (ex.: <code>endfield</code>, <code>segundo-monitor</code>, <code>vn</code>) e execute com <code>./bin/mandarim-hud -p NOME --standalone</code> ou troque o padrão direto pelo CLI: <code>./bin/mandarim-hud --set-default NOME</code>.
+				Crie perfis isolados (ex.: <code>endfield</code>, <code>minecraft</code>, <code>segundo-monitor</code>) e execute com <code>./bin/mandarim-hud -p NOME --standalone</code> ou troque o padrão direto pelo CLI: <code>./bin/mandarim-hud --set-default NOME</code>.
 			</p>
+			<div style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px;">
+				<form hx-post="/game-hud/preset" hx-target="#game-hud-config-wrap" hx-swap="outerHTML" style="display: inline;">
+					<input type="hidden" name="preset" value="minecraft"/>
+					<button class="btn btn-primary btn-sm" type="submit">⛏ Criar / Ativar Preset Minecraft (AR + Auto-OCR + Evdev)</button>
+				</form>
+				<form hx-post="/game-hud/preset" hx-target="#game-hud-config-wrap" hx-swap="outerHTML" style="display: inline;">
+					<input type="hidden" name="preset" value="safe-online"/>
+					<button class="btn btn-ghost btn-sm" type="submit">🛡 Criar / Ativar Preset Online Seguro (Sem Evdev / Auto-OCR)</button>
+				</form>
+			</div>
 			<form hx-post="/game-hud/profile" hx-target="#game-hud-config-wrap" hx-swap="outerHTML">
 				<div class="form-grid">
 					<div class="field">

@@ -830,6 +830,18 @@ func (h *Hub) DispatchAction(ctx context.Context, rawAction string) (ActionResul
 		h.broadcast("hud_ui", ui)
 		out.HUDUI = ui
 
+	case "clear":
+		h.mu.Lock()
+		h.latest = nil
+		h.selectedTokenIdx = -1
+		h.selectedHanziIdx = 0
+		ui := h.hudUILocked()
+		h.mu.Unlock()
+		h.broadcast("subtitle", SubtitleEvent{})
+		h.broadcast("hud_ui", ui)
+		out.HUDUI = ui
+		out.Message = "Tela limpa"
+
 	case "prev_line", "next_line":
 		dir := 1
 		if act == "prev_line" {

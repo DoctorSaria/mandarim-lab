@@ -384,7 +384,7 @@
   document.addEventListener("mousedown", (e) => {
     if (state.cardEl && !state.cardEl.classList.contains("hidden")) {
       const target = e.target;
-      if (!target?.closest?.(`#${ROOT_ID}`)) {
+      if (!target?.closest?.(`#${ROOT_ID}`) && !target?.closest?.("#mandarim-lab-media-ocr-host")) {
         ext.popup.hidePopup();
       }
     }
@@ -395,7 +395,9 @@
       const prevMode = state.settings.xrayMode;
       const prevSpacing = state.settings.xraySpacing;
       const prevEnabled = state.settings.enabled;
-      state.settings = { ...settings, ...msg.settings };
+      const prevBackend = state.settings.backendMode;
+      state.settings = { ...state.settings, ...msg.settings };
+      ext.mediaOcr?.syncSettings(state.settings);
       if (!state.settings.enabled) {
         ext.popup.hidePopup();
         ext.xray.clearPageXRay();
@@ -404,7 +406,8 @@
       if (
         prevMode !== state.settings.xrayMode ||
         prevSpacing !== state.settings.xraySpacing ||
-        prevEnabled !== state.settings.enabled
+        prevEnabled !== state.settings.enabled ||
+        prevBackend !== state.settings.backendMode
       ) {
         ext.xray.applyPageXRay(true);
       } else {
@@ -417,8 +420,9 @@
 
   sendMsg({ type: "GET_SETTINGS" }).then((resp) => {
     if (resp.ok && resp.settings) {
-      state.settings = { ...settings, ...resp.settings };
+      state.settings = { ...state.settings, ...resp.settings };
     }
+    ext.mediaOcr?.syncSettings(state.settings);
     if (document.body) {
       observer.observe(document.body, { childList: true, subtree: true });
     }

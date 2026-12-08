@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/rubuska/mandarim-lab/internal/dictionary"
+	"github.com/rubuska/mandarim-lab/internal/gametranslator"
 	"github.com/rubuska/mandarim-lab/internal/localdb"
 	"github.com/rubuska/mandarim-lab/internal/supabase"
 	"github.com/rubuska/mandarim-lab/internal/translator"
@@ -163,7 +164,10 @@ func run() error {
 
 	srv := NewServer(engine, store, authMode, mediaDir, supabaseURL, audioBucket)
 	srv.SetSyncController(syncCtrl)
-	srv.SetTranslator(translator.NewRouter(translator.ConfigFromEnv()))
+	trCfg := translator.ConfigFromEnv()
+	srv.SetTranslator(translator.NewRouter(trCfg))
+	sidecarURL := envOrDefault("TRANSLATOR_LOCAL_URL", "http://127.0.0.1:"+envOrDefault("MLAB_SIDECAR_PORT", "18766"))
+	srv.SetOCR(gametranslator.NewHTTPOCRClient(sidecarURL, 20*time.Second))
 	if _, err := srv.getUserKnown(bootCtx, uid); err != nil {
 		return fmt.Errorf("falha ao pré-aquecer knownCache: %w", err)
 	}

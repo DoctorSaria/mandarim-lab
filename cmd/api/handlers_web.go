@@ -625,3 +625,41 @@ func (s *Server) handleGameHUDProfileDeletePost(w http.ResponseWriter, r *http.R
 	flash := fmt.Sprintf("Perfil %q removido.", gameID)
 	renderTempl(w, r, http.StatusOK, templates.GameHUDPanel(cfg, gametranslator.OrderedActionSpecs(), profStore.List(), flash))
 }
+
+func (s *Server) handleGameHUDPresetPost(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "formulário inválido", http.StatusBadRequest)
+		return
+	}
+	presetName := strings.TrimSpace(r.FormValue("preset"))
+	preset, ok := gametranslator.PresetProfile(presetName)
+	if !ok {
+		http.Error(w, "preset desconhecido", http.StatusBadRequest)
+		return
+	}
+	cfgPath, profPath := hudStorePaths()
+	cfgStore, err := gametranslator.OpenConfigStore(cfgPath)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	profStore, err := gametranslator.OpenProfileStore(profPath)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	savedProf, err := profStore.Save(preset)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	cfg := cfgStore.Get()
+	cfg.DefaultProfile = savedProf.GameID
+	cfg, err = cfgStore.Save(cfg)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	flash := fmt.Sprintf("Preset %q salvo e definido como padrão! Execute: ./bin/mandarim-hud -p %s --standalone", savedProf.GameID, savedProf.GameID)
+	renderTempl(w, r, http.StatusOK, templates.GameHUDPanel(cfg, gametranslator.OrderedActionSpecs(), profStore.List(), flash))
+}

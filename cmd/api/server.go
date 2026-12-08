@@ -14,6 +14,7 @@ import (
 
 	"github.com/rubuska/mandarim-lab/internal/dictionary"
 	"github.com/rubuska/mandarim-lab/internal/domain"
+	"github.com/rubuska/mandarim-lab/internal/gametranslator"
 	"github.com/rubuska/mandarim-lab/internal/localdb"
 	"github.com/rubuska/mandarim-lab/internal/supabase"
 	"github.com/rubuska/mandarim-lab/internal/translator"
@@ -26,6 +27,7 @@ type Server struct {
 	store       APIStore
 	syncCtrl    SyncController
 	translator  *translator.Router
+	ocr         gametranslator.OCRClient
 	authMode    string
 	mediaDir    string
 	supabaseURL string
@@ -46,6 +48,11 @@ func (s *Server) SetSyncController(ctrl SyncController) {
 // SetTranslator attaches the pluggable translation router (local CTranslate2 + optional cloud API).
 func (s *Server) SetTranslator(tr *translator.Router) {
 	s.translator = tr
+}
+
+// SetOCR attaches an OCR client (typically RapidOCR sidecar on :18766) for on-demand browser OCR.
+func (s *Server) SetOCR(client gametranslator.OCRClient) {
+	s.ocr = client
 }
 
 func (s *Server) triggerSync() {
@@ -103,6 +110,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /game-hud/profile", s.handleGameHUDProfilePost)
 	mux.HandleFunc("POST /game-hud/default-profile", s.handleGameHUDDefaultProfilePost)
 	mux.HandleFunc("POST /game-hud/profile/delete", s.handleGameHUDProfileDeletePost)
+	mux.HandleFunc("POST /game-hud/preset", s.handleGameHUDPresetPost)
 	mux.HandleFunc("GET /mobile", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/pwa/", http.StatusFound)
 	})
@@ -133,6 +141,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/user/known-map", s.handleKnownMap)
 	mux.HandleFunc("POST /api/v1/cards/mine-hanzi", s.handleMineHanzi)
 	mux.HandleFunc("POST /api/v1/cards/mine-vocab", s.handleMineVocab)
+	mux.HandleFunc("POST /api/v1/ocr/analyze", s.handleOCRAnalyze)
 	mux.HandleFunc("POST /api/v1/translate", s.handleTranslate)
 	mux.HandleFunc("GET /api/v1/translate/status", s.handleTranslateStatus)
 	mux.HandleFunc("GET /media/{path...}", s.handleMedia)

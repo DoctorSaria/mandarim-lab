@@ -60,6 +60,7 @@ func run() (int, error) {
 		flagSidecarPort string
 		flagDBPath      string
 		flagSetDefault  string
+		flagInitPreset  string
 		flagListProfs   bool
 		flagStandalone  bool
 		flagNoOverlay   bool
@@ -83,6 +84,7 @@ func run() (int, error) {
 	fs.StringVar(&flagSidecarPort, "sidecar-port", envOrDefault("MLAB_SIDECAR_PORT", "18766"), "Porta HTTP local do sidecar OCR/CT2")
 	fs.StringVar(&flagDBPath, "db", os.Getenv("LOCAL_DB_PATH"), "Caminho do SQLite local-first (mandarim.db)")
 	fs.StringVar(&flagSetDefault, "set-default", "", "Define o perfil padrão permanente em game_hud_config.json e sai")
+	fs.StringVar(&flagInitPreset, "init-preset", "", "Inicializa um perfil com preset pronto (minecraft | safe-online)")
 	fs.BoolVar(&flagListProfs, "list-profiles", false, "Lista os perfis salvos e qual é o padrão atual")
 	fs.BoolVar(&flagStandalone, "standalone", false, "Executa em modo avulso sem lançar um comando de jogo")
 	fs.BoolVar(&flagNoOverlay, "no-overlay", false, "Não inicia a janela gráfica Wayland overlay.py")
@@ -195,6 +197,31 @@ func run() (int, error) {
 	}
 
 	initial := profStore.Get(gameID)
+	if presetName := strings.TrimSpace(flagInitPreset); presetName != "" {
+		preset, ok := gametranslator.PresetProfile(presetName)
+		if !ok {
+			return 2, fmt.Errorf("preset desconhecido %q (use: minecraft | safe-online)", presetName)
+		}
+		if strings.TrimSpace(flagProfile) != "" || strings.TrimSpace(flagGame) != "" {
+			preset.GameID = gameID
+		} else {
+			gameID = preset.GameID
+		}
+		savedPreset, serr := profStore.Save(preset)
+		if serr != nil {
+			return 1, serr
+		}
+		initial = savedPreset
+		log.Printf("[hud] Preset %q aplicado e salvo no perfil %q", presetName, initial.GameID)
+	} else if !profStore.Has(gameID) {
+		if preset, ok := gametranslator.PresetProfile(gameID); ok {
+			initial = preset
+			if savedPreset, serr := profStore.Save(preset); serr == nil {
+				initial = savedPreset
+			}
+			log.Printf("[hud] Preset automático criado para o perfil %q", gameID)
+		}
+	}
 	if strings.TrimSpace(flagRegion) != "" {
 		reg, rerr := gametranslator.ParseRegion(flagRegion)
 		if rerr != nil {

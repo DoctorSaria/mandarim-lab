@@ -111,6 +111,45 @@ func DefaultGameProfile(gameID string) GameProfile {
 	}
 }
 
+// PresetProfile returns an opinionated game profile preset ("minecraft", "safe-online").
+func PresetProfile(name string) (GameProfile, bool) {
+	key := strings.ToLower(strings.TrimSpace(name))
+	switch key {
+	case "minecraft":
+		evdevTrue := true
+		clipTrue := true
+		p := DefaultGameProfile("minecraft")
+		p.OverlayMode = OverlayModeInPlace
+		p.XRayMode = "grammar"
+		p.AutoCapture = true
+		p.PollIntervalMs = 400
+		p.StabilizeMs = 150
+		p.FromLang = "zh"
+		p.ToLang = "en"
+		p.TranslatorProvider = translator.ProviderLocalCT2
+		p.ShowPinyin = true
+		p.EnableEvdev = &evdevTrue
+		p.WatchClipboard = &clipTrue
+		return p.Normalize(), true
+	case "safe-online", "online":
+		evdevFalse := false
+		clipTrue := true
+		p := DefaultGameProfile("safe-online")
+		p.OverlayMode = OverlayModeAbove
+		p.XRayMode = "grammar"
+		p.AutoCapture = false
+		p.FromLang = "zh"
+		p.ToLang = "en"
+		p.TranslatorProvider = translator.ProviderLocalCT2
+		p.ShowPinyin = true
+		p.EnableEvdev = &evdevFalse
+		p.WatchClipboard = &clipTrue
+		return p.Normalize(), true
+	default:
+		return GameProfile{}, false
+	}
+}
+
 // Normalize clamps fields to valid defaults while preserving GameID and Region.
 func (p GameProfile) Normalize() GameProfile {
 	if strings.TrimSpace(p.GameID) == "" {
