@@ -1,0 +1,76 @@
+package templates
+
+import (
+	"fmt"
+
+	"github.com/rubuska/mandarim-lab/internal/localdb"
+)
+
+templ SyncBadge(st localdb.SyncStatus) {
+	<button
+		id="sync-pill"
+		type="button"
+		class={ "sync-pill", syncPillClass(st) }
+		hx-post="/web/sync-now"
+		hx-target="#sync-pill"
+		hx-swap="outerHTML"
+		title={ syncPillTitle(st) }
+	>
+		<span>{ syncPillIcon(st) }</span>
+		<span>{ syncPillLabel(st) }</span>
+	</button>
+}
+
+func syncPillClass(st localdb.SyncStatus) string {
+	switch st.State {
+	case "synced":
+		return "is-synced"
+	case "syncing":
+		return "is-syncing"
+	case "error":
+		return "is-error"
+	default:
+		return "is-offline"
+	}
+}
+
+func syncPillIcon(st localdb.SyncStatus) string {
+	switch st.State {
+	case "synced":
+		return "●"
+	case "syncing":
+		return "↻"
+	default:
+		return "⚡"
+	}
+}
+
+func syncPillLabel(st localdb.SyncStatus) string {
+	if st.Pending > 0 {
+		if st.Online {
+			return fmt.Sprintf("Sync (%d)", st.Pending)
+		}
+		return fmt.Sprintf("Offline · %d", st.Pending)
+	}
+	switch st.State {
+	case "synced":
+		if st.Mode == "postgres" {
+			return "Cloud"
+		}
+		return "Sincronizado"
+	case "syncing":
+		return "Sincronizando"
+	default:
+		return "Offline"
+	}
+}
+
+func syncPillTitle(st localdb.SyncStatus) string {
+	if st.LastError != "" {
+		return "Clique para tentar sincronizar · Último erro: " + st.LastError
+	}
+	if st.LastSyncAt != nil {
+		return "Clique para sincronizar agora · Último sync: " + st.LastSyncAt.Local().Format("02/01 15:04:05")
+	}
+	return "Clique para sincronizar agora com o Supabase Cloud"
+}

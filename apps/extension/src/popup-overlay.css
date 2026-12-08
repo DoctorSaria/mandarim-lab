@@ -1,0 +1,77 @@
+/* Host-page styles for Mandarim Lab Modo Raio-X (Grammar & SRS word coloring) */
+.mlab-xr {
+  border-radius: 3px;
+  text-decoration: none;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.mlab-xr.mlab-spaced {
+  margin: 0 0.11em;
+  padding: 0.01em 0.1em;
+}
+
+.mlab-xr:hover {
+  filter: brightness(1.08);
+}
+
+/* Modo Raio-X: Gramática (Sujeito/Pronome, Verbo, Partícula, Substantivo, Adjetivo/Advérbio, Numeral/Classificador) */
+.mlab-pos-pron {
+  border-bottom: 2.5px solid #a855f7 !important;
+  background-color: rgba(168, 85, 247, 0.14);
+}
+
+.mlab-pos-verb {
+  border-bottom: 2.5px solid #e11d48 !important;
+  background-color: rgba(225, 29, 72, 0.12);
+}
+
+.mlab-pos-part {
+  border-bottom: 2.5px solid #d97706 !important;
+  background-color: rgba(245, 158, 11, 0.16);
+}
+
+.mlab-pos-noun {
+  border-bottom: 2.5px solid #2563eb !important;
+  background-color: rgba(37, 99, 235, 0.11);
+}
+
+.mlab-pos-adj {
+  border-bottom: 2.5px solid #059669 !important;
+  background-color: rgba(16, 185, 129, 0.12);
+}
+
+.mlab-pos-num {
+  border-bottom: 2.5px solid #0891b2 !important;
+  background-color: rgba(6, 182, 212, 0.13);
+}
+
+.mlab-pos-other {
+  border-bottom: 1.5px dotted rgba(100, 116, 139, 0.6) !important;
+}
+
+/* Modo Raio-X: Progresso SRS (Dominado, Aprendendo, Na fila, Hanzi parcial, Novo) */
+.mlab-srs-review {
+  border-bottom: 2.5px solid #16a34a !important;
+  background-color: rgba(34, 197, 94, 0.16);
+}
+
+.mlab-srs-learning,
+.mlab-srs-relearning {
+  border-bottom: 2.5px solid #d97706 !important;
+  background-color: rgba(245, 158, 11, 0.18);
+}
+
+.mlab-srs-new {
+  border-bottom: 2.5px dashed #2563eb !important;
+  background-color: rgba(59, 130, 246, 0.14);
+}
+
+.mlab-srs-partial {
+  border-bottom: 2px dotted #0891b2 !important;
+  background-color: rgba(6, 182, 212, 0.1);
+}
+
+.mlab-srs-none {
+  border-bottom: 1px dotted rgba(148, 163, 184, 0.45);
+}

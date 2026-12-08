@@ -1,0 +1,370 @@
+package templates
+
+import (
+	"fmt"
+	"net/url"
+	"strings"
+
+	"github.com/rubuska/mandarim-lab/internal/dictionary"
+	"github.com/rubuska/mandarim-lab/internal/supabase"
+)
+
+// DictionaryEntryData bundles 3-layer detail, writing pad SVG strokes, confusables, compound words, and Tatoeba i+1 sentences.
+type DictionaryEntryData struct {
+	Surface      string
+	FocusChar    string
+	Word         *dictionary.WordLayer
+	Hanzi        []dictionary.HanziLayer
+	PoS          []dictionary.PoSTag
+	ActiveDetail *supabase.HanziDetail
+	Confusables  []dictionary.ConfusableHint
+	FamilyWords  []dictionary.SearchHit
+	Examples     []supabase.ExampleSentence
+}
+
+templ DictionaryPage(query, radical string, strokes, hsk int, hits []dictionary.SearchHit, entry *DictionaryEntryData) {
+	@Layout("Dicionário Pleco", "dictionary", dictionaryBody(query, radical, strokes, hsk, hits, entry))
+}
+
+templ dictionaryBody(query, radical string, strokes, hsk int, hits []dictionary.SearchHit, entry *DictionaryEntryData) {
+	<div class="card" style="margin-bottom: 16px;">
+		<div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;">
+			<div>
+				<h1 class="card-title" style="font-size: 20px; margin-bottom: 4px;">Dicionário Universal &amp; Caderno de Escrita (Pleco Desktop)</h1>
+				<p style="margin: 0; color: var(--muted); font-size: 13px;">
+					Busque em Hanzi (<strong>学习</strong>), Pinyin com/sem tons (<strong>xuesheng</strong> / <strong>xue2</strong>), Português/Inglês ou Radical + traços, e treine os traços no canvas.
+				</p>
+			</div>
+			<span class="badge hanzi">HSK + 125k CC-CEDICT + 9.5k Hanzi</span>
+		</div>
+
+		<form
+			class="toolbar"
+			style="margin-top: 14px; margin-bottom: 0;"
+			hx-get="/dictionary"
+			hx-target="#dict-results"
+			hx-swap="outerHTML"
+			hx-trigger="submit, keyup changed delay:220ms from:#dict-q, change from:.dict-filter"
+		>
+			<input
+				id="dict-q"
+				class="input"
+				style="flex: 2; min-width: 210px;"
+				type="search"
+				name="q"
+				value={ query }
+				placeholder="Buscar Hanzi, pinyin (nihao), português ou inglês..."
+			/>
+			<input
+				class="input dict-filter"
+				style="width: 110px;"
+				type="text"
+				name="radical"
+				value={ radical }
+				placeholder="Radical (水)"
+			/>
+			<input
+				class="input dict-filter"
+				style="width: 96px;"
+				type="number"
+				min="0"
+				max="35"
+				name="strokes"
+				value={ intOrEmpty(strokes) }
+				placeholder="Traços"
+			/>
+			<select class="dict-filter" name="hsk">
+				<option value="0" selected?={ hsk == 0 }>Todos HSK</option>
+				for lvl := 1; lvl <= 6; lvl++ {
+					<option value={ fmt.Sprintf("%d", lvl) } selected?={ hsk == lvl }>{ fmt.Sprintf("HSK %d", lvl) }</option>
+				}
+				<option value="7" selected?={ hsk == 7 }>HSK 7-9</option>
+			</select>
+			<button class="btn btn-primary btn-sm" type="submit">🔍 Buscar</button>
+		</form>
+	</div>
+
+	<div class="dict-layout">
+		<div>
+			@DictionaryResults(hits, query)
+		</div>
+		<div id="dict-detail">
+			if entry != nil {
+				@DictionaryEntryDetail(*entry)
+			} else {
+				<div class="card" style="text-align: center; padding: 36px 20px; color: var(--muted);">
+					Digite um termo acima ou clique em um resultado à esquerda para abrir as <strong>3 Camadas</strong>, família de palavras, sósias e o <strong>Canvas de Escrita</strong>.
+				</div>
+			}
+		</div>
+	</div>
+}
+
+templ DictionaryResults(hits []dictionary.SearchHit, query string) {
+	<div id="dict-results" class="dict-results-col">
+		if len(hits) == 0 {
+			<div class="card" style="color: var(--muted); font-size: 13px; text-align: center; padding: 24px 16px;">
+				if strings.TrimSpace(query) == "" {
+					Use a busca acima para consultar todo o dicionário offline.
+				} else {
+					Nenhum verbete encontrado para "{ query }".
+				}
+			</div>
+		} else {
+			for _, h := range hits {
+				<button
+					type="button"
+					class="dict-hit-card"
+					hx-get={ "/dictionary/entry?q=" + url.QueryEscape(h.Simplified) }
+					hx-target="#dict-detail"
+					hx-swap="innerHTML"
+				>
+					<div class="dict-hit-top">
+						<div>
+							<span class="dict-hit-word">{ h.Simplified }</span>
+							if h.Traditional != "" && h.Traditional != h.Simplified {
+								<span class="dict-hit-trad">[{ h.Traditional }]</span>
+							}
+							<span class="dict-hit-py">{ h.Pinyin }</span>
+						</div>
+						<div style="display: flex; gap: 4px; align-items: center;">
+							if h.HSKLevelMin > 0 {
+								<span class="badge hsk">{ hskTag(h.HSKLevelMin) }</span>
+							}
+							if h.CardStatus != "" && h.CardStatus != "none" {
+								<span class="badge hanzi">{ formatStatePT(domainState(h.CardStatus)) }</span>
+							}
+						</div>
+					</div>
+					<div class="dict-hit-mean">{ joinStrings(firstNStrings(h.MeaningsEN, 2), "; ") }</div>
+				</button>
+			}
+		}
+	</div>
+}
+
+templ DictionaryEntryDetail(d DictionaryEntryData) {
+	<div class="card">
+		<div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;">
+			<div>
+				<div style="display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;">
+					<span style="font-size: 42px; font-weight: 800; color: #ffffff;">{ d.Surface }</span>
+					if d.Word != nil && d.Word.Traditional != "" && d.Word.Traditional != d.Surface {
+						<span style="font-size: 20px; color: var(--muted);">[{ d.Word.Traditional }]</span>
+					}
+				</div>
+				if d.Word != nil {
+					<div class="pinyin-row" style="justify-content: flex-start; font-size: 20px; margin-top: 2px;">
+						for _, s := range d.Word.Syllables {
+							<span class={ fmt.Sprintf("tone-%d", s.Tone) }>{ s.Text }</span>
+						}
+						if d.Word.AudioURL != "" {
+							<audio id="dict-word-audio" src={ d.Word.AudioURL } preload="none"></audio>
+							<button class="btn btn-ghost btn-sm" type="button" onclick="document.getElementById('dict-word-audio')?.play()">🔊 Áudio</button>
+						}
+					</div>
+				}
+			</div>
+
+			<div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+				if d.Word != nil && len(d.Word.Simplified) > 0 {
+					<form hx-post="/dictionary/mine-vocab" hx-target="#dict-mine-feedback" hx-swap="innerHTML">
+						<input type="hidden" name="simplified" value={ d.Word.Simplified }/>
+						<input type="hidden" name="traditional" value={ d.Word.Traditional }/>
+						<input type="hidden" name="pinyin" value={ d.Word.Pinyin }/>
+						<input type="hidden" name="meanings_en" value={ joinStrings(d.Word.MeaningsEN, "||") }/>
+						<button class="btn btn-primary btn-sm" type="submit">
+							if d.Word.CardStatus != "" && d.Word.CardStatus != "none" {
+								✓ Palavra no SRS
+							} else {
+								+ Card Palavra
+							}
+						</button>
+					</form>
+				}
+			</div>
+		</div>
+
+		<div id="dict-mine-feedback" style="margin-top: 8px;"></div>
+
+		if len(d.PoS) > 0 {
+			<div class="pos-list" style="justify-content: flex-start;">
+				for _, p := range d.PoS {
+					<span class="pos-chip">{ p.Code } · { p.LabelPT }</span>
+				}
+			</div>
+		}
+
+		if d.Word != nil && len(d.Word.MeaningsEN) > 0 {
+			<div class="meanings-box">
+				<div style="font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em;">Definições</div>
+				<ul>
+					for _, m := range d.Word.MeaningsEN {
+						<li>{ m }</li>
+					}
+				</ul>
+			</div>
+		}
+
+		if len(d.Hanzi) > 0 {
+			<div style="margin-top: 16px;">
+				<div style="font-size: 11.5px; color: #fde68a; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; margin-bottom: 6px;">
+					Camada 1 · Hanzi &amp; Prática de Escrita Livre
+				</div>
+				<div class="hanzi-chips-row" style="margin-top: 0; margin-bottom: 10px;">
+					for _, h := range d.Hanzi {
+						<button
+							type="button"
+							class={ "hanzi-chip-btn", templ.KV("active-dict-tile", h.Literal == d.FocusChar) }
+							hx-get={ "/dictionary/entry?q=" + url.QueryEscape(d.Surface) + "&char=" + url.QueryEscape(h.Literal) }
+							hx-target="#dict-detail"
+							hx-swap="innerHTML"
+						>
+							<span class="hz-lit">{ h.Literal }</span>
+							<span>{ joinStrings(firstNStrings(h.PinyinReadings, 1), "") }</span>
+						</button>
+					}
+				</div>
+			</div>
+		}
+
+		if d.ActiveDetail != nil {
+			<div class="dict-writing-section">
+				<div class="writing-pad-wrap" data-writing-pad data-size="210">
+					<div class="writing-pad-stage">
+						if paths := parseStrokePaths(d.ActiveDetail.StrokesSVG); len(paths) > 0 {
+							<svg class="writing-pad-guide js-pad-guide" viewBox="0 0 1024 1024">
+								<line x1="0" y1="512" x2="1024" y2="512" stroke="#334155" stroke-dasharray="18 18" stroke-width="6"/>
+								<line x1="512" y1="0" x2="512" y2="1024" stroke="#334155" stroke-dasharray="18 18" stroke-width="6"/>
+								<g transform="scale(1, -1) translate(0, -900)">
+									for i, p := range paths {
+										<path data-stroke={ fmt.Sprintf("%d", i) } d={ p } fill="#94a3b8" opacity="0.85"></path>
+									}
+								</g>
+							</svg>
+						} else {
+							<div class="writing-pad-fallback">{ d.ActiveDetail.Literal }</div>
+						}
+						<canvas class="writing-pad-canvas js-pad-canvas"></canvas>
+					</div>
+					<div class="writing-pad-controls">
+						<button type="button" class="btn btn-ghost btn-sm js-pad-animate">▶ Traços</button>
+						<button type="button" class="btn btn-ghost btn-sm js-pad-toggle-guide">👁 Ocultar Guia</button>
+						<button type="button" class="btn btn-ghost btn-sm js-pad-undo">↩</button>
+						<button type="button" class="btn btn-ghost btn-sm js-pad-clear">Limpar</button>
+					</div>
+				</div>
+
+				<div>
+					<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px;">
+						<strong style="font-size: 28px; color: #fef3c7;">{ d.ActiveDetail.Literal }</strong>
+						<span style="color: #93c5fd;">{ joinStrings(d.ActiveDetail.PinyinReadings, " · ") }</span>
+						if d.ActiveDetail.Radical != "" {
+							<span class="badge">Radical { d.ActiveDetail.Radical }</span>
+						}
+						if d.ActiveDetail.StrokeCount > 0 {
+							<span class="badge">{ fmt.Sprintf("%d traços", d.ActiveDetail.StrokeCount) }</span>
+						}
+						if d.ActiveDetail.Decomposition != "" {
+							<span class="badge">IDS { d.ActiveDetail.Decomposition }</span>
+						}
+					</div>
+					if len(d.ActiveDetail.MeaningsEN) > 0 {
+						<p style="margin: 0 0 10px; font-size: 13.5px; color: #e2e8f0;">
+							{ joinStrings(d.ActiveDetail.MeaningsEN, "; ") }
+						</p>
+					}
+					<form hx-post="/dictionary/mine-hanzi" hx-target="#dict-mine-feedback" hx-swap="innerHTML">
+						<input type="hidden" name="literal" value={ d.ActiveDetail.Literal }/>
+						<input type="hidden" name="sentence" value={ d.Surface }/>
+						<button class="btn btn-blue btn-sm" type="submit">
+							if d.ActiveDetail.CardStatus != "" && d.ActiveDetail.CardStatus != "none" {
+								✓ Hanzi { d.ActiveDetail.Literal } no SRS
+							} else {
+								+ Card Hanzi ({ d.ActiveDetail.Literal })
+							}
+						</button>
+					</form>
+				</div>
+			</div>
+		}
+
+		if len(d.Confusables) > 0 {
+			<div class="confusables-box">
+				<div class="confusables-head"><strong>⚠️ Não Confunda { d.FocusChar } com:</strong></div>
+				<div class="confusables-list">
+					for _, c := range d.Confusables {
+						<div class="confusable-item">
+							<button
+								type="button"
+								class="confusable-char-btn"
+								hx-get={ "/dictionary/entry?q=" + url.QueryEscape(c.Literal) }
+								hx-target="#dict-detail"
+								hx-swap="innerHTML"
+							>{ c.Literal }</button>
+							<div>
+								<div class="confusable-meta">
+									<strong>{ c.Pinyin }</strong>
+									if c.Meaning != "" {
+										<span> — { c.Meaning }</span>
+									}
+								</div>
+								if c.NotePT != "" {
+									<div class="confusable-note">{ c.NotePT }</div>
+								}
+							</div>
+						</div>
+					}
+				</div>
+			</div>
+		}
+
+		if len(d.FamilyWords) > 0 {
+			<div class="meanings-box" style="margin-top: 14px;">
+				<div style="font-size: 11px; color: #93c5fd; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; margin-bottom: 8px;">
+					Família de Palavras com { d.FocusChar }
+				</div>
+				<div class="hanzi-chips-row" style="margin-top: 0;">
+					for _, fw := range d.FamilyWords {
+						<button
+							type="button"
+							class="hanzi-chip-btn"
+							hx-get={ "/dictionary/entry?q=" + url.QueryEscape(fw.Simplified) }
+							hx-target="#dict-detail"
+							hx-swap="innerHTML"
+						>
+							<span class="hz-lit" style="font-size: 18px;">{ fw.Simplified }</span>
+							<span>{ fw.Pinyin }</span>
+						</button>
+					}
+				</div>
+			</div>
+		}
+
+		if len(d.Examples) > 0 {
+			<div class="examples-box">
+				<div style="font-size: 11px; color: #86efac; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; margin-bottom: 8px;">
+					Frases Reais Tatoeba (i+1)
+				</div>
+				<div class="examples-list">
+					for _, ex := range d.Examples {
+						<div class="example-item">
+							<div class="example-zh-row">
+								<span class="example-zh">{ ex.ChineseText }</span>
+								if ex.IsIPlusOne {
+									<span class="badge hanzi">i+1 · { fmt.Sprintf("%d%%", ex.KnownPercent) }</span>
+								}
+							</div>
+							<div class="example-py">{ ex.PinyinText }</div>
+							if ex.TranslationPT != "" {
+								<div class="example-tr"><span class="lang-tag pt">PT</span>{ ex.TranslationPT }</div>
+							} else if ex.TranslationEN != "" {
+								<div class="example-tr"><span class="lang-tag en">EN</span>{ ex.TranslationEN }</div>
+							}
+						</div>
+					}
+				</div>
+			</div>
+		}
+	</div>
+}

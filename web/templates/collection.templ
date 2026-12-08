@@ -1,0 +1,112 @@
+package templates
+
+import (
+	"fmt"
+
+	"github.com/rubuska/mandarim-lab/internal/domain"
+	"github.com/rubuska/mandarim-lab/internal/supabase"
+)
+
+templ CollectionPage(items []supabase.CollectionItem, search, filter string) {
+	@Layout("Coleção", "collection", collectionBody(items, search, filter))
+}
+
+templ collectionBody(items []supabase.CollectionItem, search, filter string) {
+	<div>
+		<section class="card">
+			<h2 class="card-title">Explorador de Coleção (Hanzi &amp; Palavras no SRS)</h2>
+			<form class="toolbar" hx-get="/collection" hx-target="#collection-table" hx-swap="outerHTML">
+				<input
+					class="input"
+					type="search"
+					name="q"
+					value={ search }
+					placeholder="Buscar Hanzi, Pinyin ou significado..."
+					hx-get="/collection"
+					hx-target="#collection-table"
+					hx-swap="outerHTML"
+					hx-trigger="keyup changed delay:250ms"
+					hx-include="[name='filter']"
+					style="flex: 1; min-width: 220px;"
+				/>
+				<select
+					name="filter"
+					hx-get="/collection"
+					hx-target="#collection-table"
+					hx-swap="outerHTML"
+					hx-include="[name='q']"
+				>
+					<option value="all" selected?={ filter == "all" || filter == "" }>Todos os cards</option>
+					<option value="hanzi" selected?={ filter == "hanzi" }>Apenas Hanzi</option>
+					<option value="vocab" selected?={ filter == "vocab" }>Apenas Palavras</option>
+					<option value="gated" selected?={ filter == "gated" }>Aguardando Gate Hanzi</option>
+				</select>
+			</form>
+			@CollectionTable(items)
+		</section>
+	</div>
+}
+
+templ CollectionTable(items []supabase.CollectionItem) {
+	<div id="collection-table" class="table-wrap">
+		if len(items) == 0 {
+			<p style="color: var(--muted);">Nenhum card encontrado. Destrave um lote HSK no Dashboard ou minere palavras no Brave!</p>
+		} else {
+			<table>
+				<thead>
+					<tr>
+						<th>Item</th>
+						<th>Tipo</th>
+						<th>Pinyin / Significado</th>
+						<th>Estado FSRS</th>
+						<th>Estabilidade</th>
+						<th>Próx. Revisão</th>
+						<th></th>
+					</tr>
+				</thead>
+				<tbody>
+					for _, it := range items {
+						<tr id={ fmt.Sprintf("card-row-%s", it.CardID) }>
+							<td>
+								<strong style="font-size: 20px;">{ it.DisplayText }</strong>
+								if it.Traditional != "" && it.Traditional != it.DisplayText {
+									<span style="color: var(--muted); font-size: 13px;"> [{ it.Traditional }]</span>
+								}
+							</td>
+							<td>
+								if it.SubjectType == domain.CardSubjectHanzi {
+									<span class="badge hanzi">Hanzi</span>
+								} else {
+									<span class="badge vocab">Palavra</span>
+								}
+								<span class="badge" style="margin-left: 4px;">{ formatFacetPT(it.Facet) }</span>
+								if it.GateBlocked {
+									<span class="badge gated" style="margin-left: 4px;">Gate: { joinStrings(it.MissingHanzi, " ") }</span>
+								}
+							</td>
+							<td>
+								<div><strong>{ it.Pinyin }</strong></div>
+								<div style="font-size: 12px; color: var(--muted);">{ it.MeaningPreview }</div>
+							</td>
+							<td>{ formatStatePT(it.State) } ({ fmt.Sprintf("%d", it.Reps) })</td>
+							<td>{ fmt.Sprintf("%.1fd", it.Stability) }</td>
+							<td>{ formatDueShort(it.DueAt) }</td>
+							<td>
+								<button
+									class="btn btn-ghost btn-sm"
+									type="button"
+									hx-delete={ fmt.Sprintf("/collection/cards/%s", it.CardID) }
+									hx-target={ fmt.Sprintf("#card-row-%s", it.CardID) }
+									hx-swap="outerHTML"
+									hx-confirm="Remover este card da sua fila SRS?"
+								>
+									Remover
+								</button>
+							</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+		}
+	</div>
+}

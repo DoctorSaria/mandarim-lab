@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mandarim Lab Companion</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header class="hdr">
+      <div class="brand">
+        <img src="../icons/icon48.png" alt="Mandarim Lab" width="22" height="22" />
+        <div>
+          <h1>Mandarim Lab</h1>
+          <span class="sub">Hanzi-First Reader &amp; Raio-X</span>
+        </div>
+      </div>
+      <span id="health-pill" class="pill offline">Verificando...</span>
+    </header>
+
+    <section id="health-stats" class="stats-bar">
+      Conectando ao servidor Go...
+    </section>
+
+    <section class="card">
+      <div class="xray-head">
+        <strong>Modo Raio-X na Página</strong>
+        <small>Separa palavras e colore o texto chinês</small>
+      </div>
+      <select id="opt-xray-mode" class="select-full">
+        <option value="grammar">Gramática (Sujeito / Verbo / Partícula / Subst.)</option>
+        <option value="srs">Meu Progresso SRS (Estudados vs Novos)</option>
+        <option value="off">Desligado (Apenas Hover Popup)</option>
+      </select>
+
+      <div id="xray-legend-preview" class="legend-grid"></div>
+
+      <label class="toggle-row" style="margin-top: 4px;">
+        <span>
+          <strong>Separar palavras com espaço</strong>
+          <small>Cria micro-espaços entre palavras segmentadas</small>
+        </span>
+        <input type="checkbox" id="opt-xray-spacing" />
+      </label>
+
+      <button id="btn-refresh-hl" class="btn-secondary" type="button">Reaplicar Raio-X nesta aba</button>
+    </section>
+
+    <section class="card">
+      <label class="toggle-row">
+        <span>
+          <strong>Leitor Hover ativo</strong>
+          <small>Atalho: Alt+Shift+M</small>
+        </span>
+        <input type="checkbox" id="opt-enabled" />
+      </label>
+
+      <label class="toggle-row">
+        <span>
+          <strong>Exigir tecla Shift no Hover</strong>
+          <small>Só abre o popup enquanto segurar Shift</small>
+        </span>
+        <input type="checkbox" id="opt-shift" />
+      </label>
+
+      <label class="toggle-row">
+        <span>
+          <strong>Mostrar Zhuyin</strong>
+          <small>Exibir Bopomofo junto ao Pinyin</small>
+        </span>
+        <input type="checkbox" id="opt-zhuyin" />
+      </label>
+    </section>
+
+    <section class="card">
+      <label class="field-label" for="opt-api-url">URL da API Go local</label>
+      <div class="url-row">
+        <input type="url" id="opt-api-url" placeholder="http://localhost:8080" />
+        <button id="btn-save-url" class="btn-primary" type="button">Salvar</button>
+      </div>
+    </section>
+
+    <footer class="ftr">
+      <button id="btn-open-srs" class="btn-srs" type="button">Abrir Mandarim Lab Web SRS ↗</button>
+    </footer>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

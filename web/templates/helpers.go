@@ -1,0 +1,118 @@
+package templates
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/rubuska/mandarim-lab/internal/domain"
+)
+
+type strokesPayload struct {
+	Strokes []string `json:"strokes"`
+}
+
+func parseStrokePaths(raw json.RawMessage) []string {
+	if len(raw) == 0 {
+		return nil
+	}
+	var p strokesPayload
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return nil
+	}
+	return p.Strokes
+}
+
+func pct(part, total int) int {
+	if total <= 0 {
+		return 0
+	}
+	v := (part * 100) / total
+	if v > 100 {
+		return 100
+	}
+	return v
+}
+
+func pctAttr(part, total int) string {
+	return fmt.Sprintf("width: %d%%", pct(part, total))
+}
+
+func hskTag(level int16) string {
+	if level <= 0 {
+		return ""
+	}
+	if level == 7 {
+		return "HSK 7-9"
+	}
+	return fmt.Sprintf("HSK %d", level)
+}
+
+func formatStatePT(st domain.FSRSState) string {
+	switch st {
+	case domain.FSRSStateNew:
+		return "Novo"
+	case domain.FSRSStateLearning:
+		return "Aprendendo"
+	case domain.FSRSStateReview:
+		return "Revisão"
+	case domain.FSRSStateRelearning:
+		return "Reaprendendo"
+	default:
+		return string(st)
+	}
+}
+
+func formatFacetPT(f domain.CardFacet) string {
+	switch f {
+	case domain.FacetMeaning:
+		return "Significado"
+	case domain.FacetPinyin:
+		return "Pinyin"
+	case domain.FacetAudio:
+		return "Áudio"
+	case domain.FacetWrite:
+		return "Escrita"
+	case domain.FacetSentence:
+		return "Frase"
+	default:
+		return string(f)
+	}
+}
+
+func formatDueShort(due time.Time) string {
+	if due.Before(time.Now()) {
+		return "Agora"
+	}
+	return due.Local().Format("02/01 15:04")
+}
+
+func toneClass(tone int) string {
+	if tone < 1 || tone > 5 {
+		tone = 5
+	}
+	return fmt.Sprintf("tone-%d", tone)
+}
+
+func joinStrings(items []string, sep string) string {
+	return strings.Join(items, sep)
+}
+
+func intOrEmpty(v int) string {
+	if v <= 0 {
+		return ""
+	}
+	return fmt.Sprintf("%d", v)
+}
+
+func firstNStrings(items []string, n int) []string {
+	if n <= 0 || len(items) <= n {
+		return items
+	}
+	return items[:n]
+}
+
+func domainState(raw string) domain.FSRSState {
+	return domain.FSRSState(raw)
+}

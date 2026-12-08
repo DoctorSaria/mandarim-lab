@@ -1,0 +1,183 @@
+package templates
+
+import (
+	"fmt"
+	"net/url"
+	"strings"
+
+	"github.com/rubuska/mandarim-lab/internal/supabase"
+)
+
+templ RadicalsPage(radicals []supabase.RadicalSummary, query string, strokeFilter int) {
+	@Layout("Atlas de Radicais", "radicals", radicalsBody(radicals, query, strokeFilter))
+}
+
+templ radicalsBody(radicals []supabase.RadicalSummary, query string, strokeFilter int) {
+	<div class="card" style="margin-bottom: 16px;">
+		<div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;">
+			<div>
+				<h1 class="card-title" style="font-size: 20px; margin-bottom: 4px;">Atlas dos 214 Radicais de Kangxi (部首)</h1>
+				<p style="margin: 0; color: var(--muted); font-size: 13px;">
+					Estude Hanzi pela raiz semântica: busque por radical (ex.: <strong>水</strong>, <strong>氵</strong>, <strong>扌</strong>), Pinyin ou significado em português (ex.: <em>água</em>, <em>mão</em>, <em>coração</em>, <em>fogo</em>).
+				</p>
+			</div>
+			<span class="badge hanzi">{ fmt.Sprintf("%d radicais", len(radicals)) }</span>
+		</div>
+
+		<div class="toolbar" style="margin-top: 14px; margin-bottom: 0;">
+			<input
+				class="input"
+				style="flex: 1; min-width: 220px;"
+				type="search"
+				name="q"
+				value={ query }
+				placeholder="Buscar radical (水, 氵), pinyin (shuǐ) ou significado (água, mão, coração)..."
+				hx-get="/radicals"
+				hx-trigger="keyup changed delay:220ms, search"
+				hx-target="#radicals-grid"
+				hx-swap="outerHTML"
+				hx-include="[name='strokes']"
+			/>
+			<select
+				name="strokes"
+				hx-get="/radicals"
+				hx-trigger="change"
+				hx-target="#radicals-grid"
+				hx-swap="outerHTML"
+				hx-include="[name='q']"
+			>
+				<option value="0" selected?={ strokeFilter == 0 }>Todos os traços (1–17)</option>
+				for s := 1; s <= 17; s++ {
+					<option value={ fmt.Sprintf("%d", s) } selected?={ strokeFilter == s }>
+						if s == 1 {
+							1 traço
+						} else {
+							{ fmt.Sprintf("%d traços", s) }
+						}
+					</option>
+				}
+			</select>
+		</div>
+	</div>
+
+	<div id="radical-detail-slot"></div>
+
+	@RadicalsGrid(radicals)
+}
+
+templ RadicalsGrid(radicals []supabase.RadicalSummary) {
+	<div id="radicals-grid">
+		if len(radicals) == 0 {
+			<div class="card" style="text-align: center; color: var(--muted); padding: 32px 20px;">
+				Nenhum radical encontrado para este filtro. (Se ainda não importou os 214 radicais, rode <code>./bin/importer enrich</code>).
+			</div>
+		} else {
+			<div class="radicals-grid">
+				for _, r := range radicals {
+					<button
+						type="button"
+						class="radical-card"
+						hx-get={ "/radicals/detail?r=" + url.QueryEscape(r.Radical) }
+						hx-target="#radical-detail-slot"
+						hx-swap="innerHTML"
+					>
+						<div class="rad-top">
+							<span class="rad-num">#{ fmt.Sprintf("%d", r.KangxiNumber) }</span>
+							<span class="rad-strokes">{ fmt.Sprintf("%d tr.", r.StrokeCount) }</span>
+						</div>
+						<div class="rad-glyph-row">
+							<span class="rad-glyph">{ r.Radical }</span>
+							if len(r.Variants) > 0 {
+								<span class="rad-variants">({ strings.Join(r.Variants, " ") })</span>
+							}
+						</div>
+						<div class="rad-name">{ r.NamePT } · <span class="rad-py">{ r.Pinyin }</span></div>
+						<div class="rad-meaning">{ r.MeaningPT }</div>
+						<div class="rad-foot">
+							<span>HSK: <strong>{ fmt.Sprintf("%d", r.HSKHanzi) }</strong></span>
+							<span>SRS: <strong>{ fmt.Sprintf("%d/%d", r.UnlockedHanzi, r.TotalHanzi) }</strong></span>
+						</div>
+					</button>
+				}
+			</div>
+		}
+	</div>
+}
+
+templ RadicalDetailPanel(detail supabase.RadicalDetail, flash string) {
+	<div class="card radical-detail-panel">
+		if flash != "" {
+			<div class="flash">{ flash }</div>
+		}
+		<div class="rad-detail-head">
+			<div style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap;">
+				<div class="rad-detail-glyph">{ detail.Summary.Radical }</div>
+				<div>
+					<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+						<span class="badge hsk">Kangxi #{ fmt.Sprintf("%d", detail.Summary.KangxiNumber) }</span>
+						<span class="badge">{ fmt.Sprintf("%d traços", detail.Summary.StrokeCount) }</span>
+						if len(detail.Summary.Variants) > 0 {
+							<span class="badge hanzi">Variantes: { strings.Join(detail.Summary.Variants, ", ") }</span>
+						}
+					</div>
+					<h2 style="margin: 6px 0 2px; font-size: 20px; color: #fef3c7;">
+						{ detail.Summary.NamePT } <span style="color: #93c5fd; font-weight: 600;">({ detail.Summary.Pinyin })</span>
+					</h2>
+					<div style="font-size: 13px; color: var(--muted);">{ detail.Summary.MeaningPT }</div>
+				</div>
+			</div>
+
+			<div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+				<form
+					hx-post="/radicals/unlock"
+					hx-target="#radical-detail-slot"
+					hx-swap="innerHTML"
+				>
+					<input type="hidden" name="radical" value={ detail.Summary.Radical }/>
+					<input type="hidden" name="batch" value="10"/>
+					<button class="btn btn-blue btn-sm" type="submit">+ Destravar 10 Hanzi deste radical</button>
+				</form>
+				<button
+					class="btn btn-ghost btn-sm"
+					type="button"
+					onclick="document.getElementById('radical-detail-slot').innerHTML=''"
+				>
+					✕ Fechar
+				</button>
+			</div>
+		</div>
+
+		<div id="radical-hanzi-drawer" style="margin-top: 10px;"></div>
+
+		if len(detail.HanziList) == 0 {
+			<p style="color: var(--muted); font-size: 13px; margin-bottom: 0;">Nenhum Hanzi catalogado com este radical.</p>
+		} else {
+			<div style="margin-top: 12px; font-size: 12px; color: var(--muted);">
+				Caracteres com o radical <strong>{ detail.Summary.Radical }</strong> (ordenados por HSK — clique em um Hanzi para ver seus traços SVG e palavras):
+			</div>
+			<div class="rad-hanzi-grid">
+				for _, h := range detail.HanziList {
+					<button
+						type="button"
+						class={ "rad-hanzi-tile", "rad-st-" + h.CardStatus }
+						hx-get={ fmt.Sprintf("/web/hanzi/%s/drawer", h.Literal) }
+						hx-target="#radical-hanzi-drawer"
+						hx-swap="innerHTML"
+					>
+						<div class="rad-tile-top">
+							if h.HSKLevelMin > 0 {
+								<span class="rad-tile-hsk">{ hskTag(h.HSKLevelMin) }</span>
+							} else {
+								<span class="rad-tile-hsk">Extra</span>
+							}
+							<span class="rad-tile-dot" title={ "Status SRS: " + h.CardStatus }></span>
+						</div>
+						<div class="rad-tile-char">{ h.Literal }</div>
+						<div class="rad-tile-py">{ h.Pinyin }</div>
+						<div class="rad-tile-mean">{ h.Meaning }</div>
+					</button>
+				}
+			</div>
+		}
+	</div>
+}

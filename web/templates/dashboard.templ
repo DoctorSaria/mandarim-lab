@@ -1,0 +1,129 @@
+package templates
+
+import (
+	"fmt"
+
+	"github.com/rubuska/mandarim-lab/internal/supabase"
+)
+
+templ DashboardPage(stats supabase.DashboardStats) {
+	@Layout("Dashboard", "dashboard", DashboardContent(stats, ""))
+}
+
+templ DashboardContent(stats supabase.DashboardStats, flash string) {
+	<div id="dashboard-content">
+		if flash != "" {
+			<div class="flash">{ flash }</div>
+		}
+
+		<div class="grid-3" style="margin-bottom: 16px;">
+			<div class="card">
+				<span class="stat-lbl">Revisões Hoje</span>
+				<span class="stat-num">{ fmt.Sprintf("%d", stats.ReviewedToday) }</span>
+			</div>
+			<div class="card">
+				<span class="stat-lbl">Sequência (Dias)</span>
+				<span class="stat-num num-learn">{ fmt.Sprintf("%d", stats.StreakDays) }</span>
+			</div>
+			<div class="card">
+				<span class="stat-lbl">Hanzi Liberando Gate</span>
+				<span class="stat-num num-due">{ fmt.Sprintf("%d / %d", stats.HanziReadyTotal, stats.TotalHanziCards) }</span>
+			</div>
+		</div>
+
+		<div class="grid-2">
+			<section class="card">
+				<h2 class="card-title">1 · Fila de Hanzi (Prioridade)</h2>
+				<div class="stat-row">
+					<div class="stat-pill">
+						<span class="stat-num num-new">{ fmt.Sprintf("%d", stats.HanziNew) }</span>
+						<span class="stat-lbl">Novos</span>
+					</div>
+					<div class="stat-pill">
+						<span class="stat-num num-learn">{ fmt.Sprintf("%d", stats.HanziLearning) }</span>
+						<span class="stat-lbl">Aprendendo</span>
+					</div>
+					<div class="stat-pill">
+						<span class="stat-num num-due">{ fmt.Sprintf("%d", stats.HanziDue) }</span>
+						<span class="stat-lbl">Revisar</span>
+					</div>
+				</div>
+			</section>
+
+			<section class="card">
+				<h2 class="card-title">2 · Fila de Palavras &amp; Frases</h2>
+				<div class="stat-row">
+					<div class="stat-pill">
+						<span class="stat-num num-new">{ fmt.Sprintf("%d", stats.VocabNewEligible) }</span>
+						<span class="stat-lbl">Novas Prontas</span>
+					</div>
+					<div class="stat-pill">
+						<span class="stat-num num-learn">{ fmt.Sprintf("%d", stats.VocabLearning) }</span>
+						<span class="stat-lbl">Aprendendo</span>
+					</div>
+					<div class="stat-pill">
+						<span class="stat-num num-due">{ fmt.Sprintf("%d", stats.VocabDue) }</span>
+						<span class="stat-lbl">Revisar</span>
+					</div>
+					if stats.VocabNewGated > 0 {
+						<div class="stat-pill" title="Palavras esperando você estudar os Hanzi constituintes primeiro">
+							<span class="stat-num num-gated">{ fmt.Sprintf("%d", stats.VocabNewGated) }</span>
+							<span class="stat-lbl">No Gate Hanzi</span>
+						</div>
+					}
+				</div>
+			</section>
+		</div>
+
+		<div class="cta-bar">
+			<a class="btn btn-primary" href="/study">▶ Estudar Agora (Hanzi-First)</a>
+			<a class="btn btn-blue" href="/study?mode=hanzi">Só Hanzi</a>
+			<a class="btn btn-ghost" href="/study?mode=vocab">Só Palavras</a>
+			<a class="btn btn-ghost" href="/radicals">Atlas de Radicais</a>
+			<a class="btn btn-ghost" href="/test-page">Bancada de Leitura Raio-X</a>
+		</div>
+
+		<section class="card">
+			<h2 class="card-title">Currículo New HSK (2025) — Destravar Sob Demanda</h2>
+			<p style="margin: 0 0 10px; color: var(--muted); font-size: 13px;">
+				Destrave em pequenos lotes para o FSRS. Ao destravar palavras com o Gate Hanzi-First ativo, os Hanzi desconhecidos delas entram na fila automaticamente.
+			</p>
+			<div class="hsk-grid">
+				for _, lvl := range stats.HSK {
+					<div class="hsk-card">
+						<div class="hsk-head">
+							<span class="hsk-name">{ lvl.Label }</span>
+							<span class="badge">Hanzi { fmt.Sprintf("%d/%d", lvl.ReadyHanzi, lvl.TotalHanzi) }</span>
+						</div>
+						<div class="progress-row">
+							<div>Hanzi no SRS: { fmt.Sprintf("%d / %d", lvl.UnlockedHanzi, lvl.TotalHanzi) }</div>
+							<div class="progress-track">
+								<div class="progress-fill-hanzi" style={ pctAttr(lvl.UnlockedHanzi, lvl.TotalHanzi) }></div>
+							</div>
+						</div>
+						<div class="progress-row">
+							<div>Palavras no SRS: { fmt.Sprintf("%d / %d", lvl.UnlockedVocab, lvl.TotalVocab) }</div>
+							<div class="progress-track">
+								<div class="progress-fill-vocab" style={ pctAttr(lvl.UnlockedVocab, lvl.TotalVocab) }></div>
+							</div>
+						</div>
+						<div class="hsk-actions">
+							<form hx-post="/dashboard/unlock-hsk" hx-target="#dashboard-content" hx-swap="outerHTML">
+								<input type="hidden" name="level" value={ fmt.Sprintf("%d", lvl.Level) }/>
+								<input type="hidden" name="target" value="hanzi"/>
+								<input type="hidden" name="batch" value="10"/>
+								<button class="btn btn-blue btn-sm" type="submit">+10 Hanzi</button>
+							</form>
+							<form hx-post="/dashboard/unlock-hsk" hx-target="#dashboard-content" hx-swap="outerHTML">
+								<input type="hidden" name="level" value={ fmt.Sprintf("%d", lvl.Level) }/>
+								<input type="hidden" name="target" value="vocab"/>
+								<input type="hidden" name="batch" value="10"/>
+								<button class="btn btn-ghost btn-sm" type="submit">+10 Palavras</button>
+							</form>
+						</div>
+					</div>
+				}
+			</div>
+		</section>
+	</div>
+}

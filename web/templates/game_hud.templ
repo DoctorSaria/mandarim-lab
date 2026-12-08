@@ -1,0 +1,203 @@
+package templates
+
+import (
+	"fmt"
+
+	"github.com/rubuska/mandarim-lab/internal/gametranslator"
+)
+
+templ GameHUDPage(cfg gametranslator.HUDConfig, specs []gametranslator.ActionSpec, profiles []gametranslator.GameProfile) {
+	@Layout("Game HUD", "game_hud", GameHUDPanel(cfg, specs, profiles, ""))
+}
+
+templ GameHUDPanel(cfg gametranslator.HUDConfig, specs []gametranslator.ActionSpec, profiles []gametranslator.GameProfile, flash string) {
+	<div id="game-hud-config-wrap">
+		if flash != "" {
+			<div class="flash">{ flash }</div>
+		}
+
+		<section class="card">
+			<h2 class="card-title">Language Reactor para Jogos · Aparência &amp; Modo Sem Cursor (Click-Through)</h2>
+			<p style="margin: 0 0 12px; color: var(--muted); font-size: 13px;">
+				Edite aqui fora do jogo as opções visuais de blur sem moldura, comportamento passivo (para jogos em tela cheia que prendem o cursor), o perfil padrão e todos os comandos padrões usados pelo <code>mandarim-hud</code>.
+			</p>
+
+			<form hx-post="/game-hud" hx-target="#game-hud-config-wrap" hx-swap="outerHTML">
+				<div class="form-grid">
+					<div class="field">
+						<label for="default_profile">Perfil padrão (quando não passar <code>-p</code>)</label>
+						<input class="input" id="default_profile" name="default_profile" type="text" value={ cfg.DefaultProfile } placeholder="default"/>
+					</div>
+					<div class="field">
+						<label for="blur_px">Blur de fundo (0 a 32 px)</label>
+						<input class="input" id="blur_px" name="blur_px" type="number" min="0" max="32" value={ fmt.Sprintf("%d", cfg.BlurPx) }/>
+					</div>
+					<div class="field">
+						<label for="bg_opacity">Opacidade no modo Acima (0.00 a 0.95)</label>
+						<input class="input" id="bg_opacity" name="bg_opacity" type="number" step="0.02" min="0" max="0.95" value={ fmt.Sprintf("%.2f", cfg.BgOpacity) }/>
+					</div>
+					<div class="field">
+						<label for="cover_opacity">Opacidade no modo Cobrir (0.30 a 0.98)</label>
+						<input class="input" id="cover_opacity" name="cover_opacity" type="number" step="0.02" min="0.30" max="0.98" value={ fmt.Sprintf("%.2f", cfg.CoverOpacity) }/>
+					</div>
+					<div class="field">
+						<label for="font_size_zh">Fonte Chinês (px)</label>
+						<input class="input" id="font_size_zh" name="font_size_zh" type="number" min="16" max="48" value={ fmt.Sprintf("%d", cfg.FontSizeZH) }/>
+					</div>
+					<div class="field">
+						<label for="font_size_tr">Fonte Tradução (px)</label>
+						<input class="input" id="font_size_tr" name="font_size_tr" type="number" min="11" max="28" value={ fmt.Sprintf("%d", cfg.FontSizeTR) }/>
+					</div>
+				</div>
+
+				<div style="display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; font-size: 13.5px;">
+					<label><input type="checkbox" name="click_through_default" checked?={ cfg.ClickThroughDefault }/> Puramente visual por padrão (click-through, nunca prende mouse)</label>
+					<label><input type="checkbox" name="show_toolbar" checked?={ cfg.ShowToolbar }/> Exibir barra de botões mesmo no modo passivo</label>
+					<label><input type="checkbox" name="enable_evdev_hotkeys" checked?={ cfg.EnableEvdevHotkeys }/> Atalhos globais via <code>/dev/input</code> (evdev — desligado por padrão por segurança)</label>
+					<label><input type="checkbox" name="watch_clipboard" checked?={ cfg.WatchClipboard }/> Ler chinês do Clipboard (<code>wl-paste</code>)</label>
+					<label><input type="checkbox" name="save_capture_thumb" checked?={ cfg.SaveCaptureThumb }/> Salvar recorte PNG da legenda ao minerar</label>
+				</div>
+
+				<h3 style="margin: 18px 0 8px; font-size: 15px; color: #fde68a;">Comandos &amp; Atalhos Padrão (COSMIC / Terminal / evdev)</h3>
+				<p style="margin: 0 0 10px; color: var(--muted); font-size: 12.5px;">
+					Padrões: <code>[</code> captura a tela toda · <code>]</code> captura só a região · <code>Alt+Shift+C</code> ativa/desativa o HUD. Copie qualquer comando <code>ctl</code> abaixo nos <strong>Atalhos Personalizados do COSMIC</strong> ou use o painel ao vivo <code>http://127.0.0.1:18765/control</code>.
+				</p>
+
+				<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 10px;">
+					for _, sp := range specs {
+						<div style="background: rgba(15,23,42,0.65); border: 1px solid #24324d; border-radius: 10px; padding: 10px;">
+							<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px;">
+								<strong style="font-size: 13px;">{ sp.LabelPT }</strong>
+								<input class="input" style="width: 148px; padding: 4px 8px; font-family: monospace; text-align: center; font-size: 12px;" type="text" name={ "hk_" + sp.Action } value={ cfg.Hotkeys[sp.Action] } placeholder="Sem atalho"/>
+							</div>
+							<div style="font-size: 11.5px; color: var(--muted); margin-bottom: 4px;">{ sp.Description }</div>
+							<input class="input" style="width: 100%; padding: 4px 7px; font-family: monospace; font-size: 11px; color: #93c5fd;" type="text" readonly value={ fmt.Sprintf(`"/mnt/Jogos/Mandarim Lab/bin/mandarim-hud" ctl %s`, sp.CTLCommand) } onclick="this.select()"/>
+						</div>
+					}
+				</div>
+
+				<div style="margin-top: 14px;">
+					<button class="btn btn-primary" type="submit">💾 Salvar Configurações &amp; Atalhos</button>
+				</div>
+			</form>
+		</section>
+
+		<section class="card" style="margin-top: 16px;">
+			<h2 class="card-title">Criar / Editar Perfil (<code>-p nome</code>)</h2>
+			<p style="margin: 0 0 10px; font-size: 12.5px; color: var(--muted);">
+				Crie perfis isolados (ex.: <code>endfield</code>, <code>segundo-monitor</code>, <code>vn</code>) e execute com <code>./bin/mandarim-hud -p NOME --standalone</code> ou troque o padrão direto pelo CLI: <code>./bin/mandarim-hud --set-default NOME</code>.
+			</p>
+			<form hx-post="/game-hud/profile" hx-target="#game-hud-config-wrap" hx-swap="outerHTML">
+				<div class="form-grid">
+					<div class="field">
+						<label for="prof_game_id">Nome do Perfil (<code>-p</code>)</label>
+						<input class="input" id="prof_game_id" name="game_id" type="text" required placeholder="ex.: endfield ou segundo-monitor"/>
+					</div>
+					<div class="field">
+						<label for="prof_mode">Posição do Overlay</label>
+						<select class="input" id="prof_mode" name="overlay_mode">
+							<option value="above">Flutuar acima (blur transparente)</option>
+							<option value="cover">Cobrir legenda original</option>
+							<option value="inplace">Em cima das palavras (AR)</option>
+						</select>
+					</div>
+					<div class="field">
+						<label for="prof_xray">Cores Raio-X</label>
+						<select class="input" id="prof_xray" name="xray_mode">
+							<option value="grammar">Gramática (Sujeito / Verbo / Partícula)</option>
+							<option value="srs">Meu Banco SRS</option>
+							<option value="off">Sem cores</option>
+						</select>
+					</div>
+					<div class="field">
+						<label for="prof_dir">Direção Tradução</label>
+						<select class="input" id="prof_dir" name="direction">
+							<option value="zh:en">Mandarim → Inglês (Padrão)</option>
+							<option value="zh:pt">Mandarim → Português</option>
+							<option value="en:zh">Inglês → Mandarim</option>
+							<option value="pt:zh">Português → Mandarim</option>
+						</select>
+					</div>
+					<div class="field">
+						<label for="prof_region">Região (opcional, x,y,w,h)</label>
+						<input class="input" id="prof_region" name="region" type="text" placeholder="ex.: 200,820,1520,160"/>
+					</div>
+				</div>
+				<div style="display: flex; flex-wrap: wrap; gap: 14px; margin-top: 10px; font-size: 13px;">
+					<label><input type="checkbox" name="auto_capture" checked/> Auto-OCR por mudança de quadro</label>
+					<label><input type="checkbox" name="no_overlay"/> Sem janela overlay (só painel <code>/control</code> no 2º monitor)</label>
+					<label><input type="checkbox" name="enable_evdev"/> Habilitar atalhos <code>/dev/input</code> neste perfil</label>
+					<label><input type="checkbox" name="set_as_default"/> Definir como perfil padrão</label>
+				</div>
+				<div style="margin-top: 12px;">
+					<button class="btn btn-blue btn-sm" type="submit">➕ Salvar Perfil</button>
+				</div>
+			</form>
+
+			<h3 style="margin: 18px 0 8px; font-size: 14.5px; color: #fde68a;">Perfis Salvos</h3>
+			if len(profiles) == 0 {
+				<p style="margin: 0; font-size: 13px; color: var(--muted);">Nenhum perfil salvo ainda além do base <code>default</code>.</p>
+			} else {
+				<table class="table">
+					<thead>
+						<tr>
+							<th>Perfil</th>
+							<th>Modo / Opções</th>
+							<th>Raio-X</th>
+							<th>Direção</th>
+							<th>Região</th>
+							<th>Ações</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, p := range profiles {
+							<tr>
+								<td>
+									<strong>{ p.GameID }</strong>
+									if p.GameID == cfg.DefaultProfile {
+										<span class="badge badge-hanzi" style="margin-left: 6px;">Padrão</span>
+									}
+									<div style="font-size: 11px; color: var(--muted); margin-top: 2px;">
+										<code>mandarim-hud -p { p.GameID } --standalone</code>
+									</div>
+								</td>
+								<td>
+									{ p.OverlayMode }
+									if p.NoOverlay {
+										· sem overlay
+									}
+									if !p.AutoCapture {
+										· manual
+									}
+								</td>
+								<td>{ p.XRayMode }</td>
+								<td>{ p.FromLang } → { p.ToLang }</td>
+								<td>
+									if p.Region.IsValid() {
+										<code>{ p.Region.GrimGeometry() }</code>
+									} else {
+										<span style="color: var(--muted);">não definida</span>
+									}
+								</td>
+								<td style="display: flex; gap: 6px; flex-wrap: wrap;">
+									if p.GameID != cfg.DefaultProfile {
+										<form hx-post="/game-hud/default-profile" hx-target="#game-hud-config-wrap" hx-swap="outerHTML" style="display: inline;">
+											<input type="hidden" name="game_id" value={ p.GameID }/>
+											<button class="btn btn-ghost btn-sm" type="submit">⭐ Padrão</button>
+										</form>
+									}
+									if p.GameID != "default" {
+										<form hx-post="/game-hud/profile/delete" hx-target="#game-hud-config-wrap" hx-swap="outerHTML" style="display: inline;">
+											<input type="hidden" name="game_id" value={ p.GameID }/>
+											<button class="btn btn-ghost btn-sm" type="submit">🗑</button>
+										</form>
+									}
+								</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			}
+		</section>
+	</div>
+}

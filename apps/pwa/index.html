@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b1120" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>Mandarim Lab — PWA Offline</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+    <link rel="stylesheet" href="./app.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <span>汉字</span>
+          <span>Mandarim Lab</span>
+        </div>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <span id="pwa-wasm-badge" class="badge">WASM...</span>
+          <span id="pwa-net-pill" class="net-pill">Online</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- Tela de Login Supabase Auth -->
+      <section id="view-login" class="card hidden">
+        <h1 class="card-title">Entrar no Mandarim Lab</h1>
+        <p style="margin: 0 0 12px; font-size: 13px; color: var(--muted);">
+          Sincroniza direto com o seu <strong>Supabase Cloud</strong>. Após baixar o pacote offline, você estuda sem internet e sem depender do PC ligado.
+        </p>
+
+        <form id="login-form">
+          <div class="field">
+            <label for="inp-email">E-mail (Supabase Auth)</label>
+            <input id="inp-email" class="input" type="email" autocomplete="email" required placeholder="seu_email@gmail.com" />
+          </div>
+          <div class="field">
+            <label for="inp-password">Senha</label>
+            <input id="inp-password" class="input" type="password" autocomplete="current-password" required />
+          </div>
+
+          <details style="margin-bottom: 12px;">
+            <summary style="cursor: pointer; font-size: 12px; color: #93c5fd; font-weight: 700;">
+              ⚙️ Configuração do Projeto Supabase (URL &amp; Anon Key)
+            </summary>
+            <div style="margin-top: 10px;">
+              <div class="field">
+                <label for="inp-sb-url">SUPABASE_URL</label>
+                <input id="inp-sb-url" class="input" type="url" placeholder="https://seu-projeto.supabase.co" />
+              </div>
+              <div class="field">
+                <label for="inp-sb-key">SUPABASE_ANON_KEY / Publishable Key</label>
+                <input id="inp-sb-key" class="input" type="text" placeholder="sb_publishable_..." />
+              </div>
+              <div class="field">
+                <label for="inp-sb-bucket">Bucket de Áudio</label>
+                <input id="inp-sb-bucket" class="input" type="text" value="mandarim-audio" />
+              </div>
+            </div>
+          </details>
+
+          <button id="btn-login" class="btn btn-primary btn-full" type="submit">Entrar &amp; Baixar Pacote Offline</button>
+          <div id="login-msg"></div>
+        </form>
+      </section>
+
+      <!-- App Principal Autenticado -->
+      <section id="view-app" class="hidden">
+        <div class="tabs">
+          <button class="tab-btn active" type="button" data-tab="study">Estudar (<span id="tab-queue-cnt">0</span>)</button>
+          <button class="tab-btn" type="button" data-tab="dict">Dicionário</button>
+          <button class="tab-btn" type="button" data-tab="games">Jogos</button>
+          <button class="tab-btn" type="button" data-tab="hsk">HSK</button>
+          <button class="tab-btn" type="button" data-tab="sync">Sync (<span id="tab-pending-cnt">0</span>)</button>
+        </div>
+
+        <!-- Aba 1: Estudo -->
+        <div id="pane-study">
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:10px;">
+            <button class="btn btn-sm btn-primary pwa-mode-btn" type="button" data-mode="all">Hanzi-First</button>
+            <button class="btn btn-sm btn-ghost pwa-mode-btn" type="button" data-mode="hanzi">Só Hanzi</button>
+            <button class="btn btn-sm btn-ghost pwa-mode-btn" type="button" data-mode="vocab">Só Palavras</button>
+            <button id="btn-quick-sync" class="btn btn-sm btn-ghost" type="button" style="margin-left:auto;">🔄 Sync</button>
+          </div>
+          <div id="pwa-study-banner"></div>
+          <div id="pwa-stage"></div>
+        </div>
+
+        <!-- Aba 2: Dicionário Pleco Híbrido & Escrita -->
+        <div id="pane-dict" class="hidden">
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+              <h2 class="card-title" style="margin:0;">Dicionário (Pleco Mobile)</h2>
+              <span id="dict-pwa-src" class="badge">Híbrido</span>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <input id="dict-pwa-q" class="input" style="flex:2; min-width:160px;" type="search" placeholder="Hanzi, pinyin (nihao), PT/EN..." />
+              <select id="dict-pwa-hsk" class="input" style="flex:1; min-width:96px;">
+                <option value="0">Todos</option>
+                <option value="1">HSK 1</option>
+                <option value="2">HSK 2</option>
+                <option value="3">HSK 3</option>
+                <option value="4">HSK 4</option>
+                <option value="5">HSK 5</option>
+                <option value="6">HSK 6</option>
+                <option value="7">HSK 7-9</option>
+              </select>
+              <button id="dict-pwa-search-btn" class="btn btn-primary btn-sm" type="button">🔍</button>
+            </div>
+          </div>
+          <div id="dict-pwa-detail" class="hidden"></div>
+          <div id="dict-pwa-results"></div>
+        </div>
+
+        <!-- Aba 3: Jogos Ativos Offline -->
+        <div id="pane-games" class="hidden">
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+              <h2 class="card-title" style="margin:0;">Jogos Ativos</h2>
+              <div style="display:flex; gap:6px;">
+                <span class="badge">Pts: <strong id="pwa-game-score">0</strong></span>
+                <span class="badge">Combo: <strong id="pwa-game-combo">0x</strong></span>
+              </div>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-primary btn-sm" data-pwa-game="sentence_builder">🧩 Frases</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-pwa-game="audio_confusables">🎧 Áudio &amp; Sósias</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-pwa-game="radical_sprint">⚡ Radicais</button>
+            </div>
+          </div>
+          <div id="pwa-games-stage"></div>
+        </div>
+
+        <!-- Aba 4: Destravar HSK -->
+        <div id="pane-hsk" class="hidden">
+          <div class="card">
+            <h2 class="card-title">Destravar Lotes New HSK (Hanzi-First)</h2>
+            <p style="margin:0 0 10px; font-size:12.5px; color: var(--muted);">
+              Quando estiver online, destrave novos Hanzi ou Palavras direto no Supabase e baixe-os automaticamente para o modo offline.
+            </p>
+            <div id="hsk-msg"></div>
+            <div id="hsk-list"></div>
+          </div>
+        </div>
+
+        <!-- Aba 3: Conta, Pacote Offline & Sync -->
+        <div id="pane-sync" class="hidden">
+          <div class="card">
+            <h2 class="card-title">Pacote Offline &amp; Sincronização Direta</h2>
+            <div style="font-size:13px; color:#cbd5e1; margin-bottom:10px;">
+              <div>Conta: <strong id="sync-user-email">-</strong></div>
+              <div>Cards no aparelho: <strong id="sync-cards-cnt">0</strong></div>
+              <div>Dicionário offline no aparelho: <strong id="sync-dict-cnt">Não baixado</strong></div>
+              <div>Itens offline pendentes: <strong id="sync-pending-cnt">0</strong></div>
+              <div>Última sincronização: <strong id="sync-last-at">Nunca</strong></div>
+            </div>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+              <button id="btn-download-bundle" class="btn btn-blue btn-sm" type="button">📥 Baixar Cards</button>
+              <button id="btn-sync-now" class="btn btn-primary btn-sm" type="button">🔄 Sincronizar</button>
+            </div>
+
+            <div style="margin-top:10px; padding-top:10px; border-top:1px solid var(--border);">
+              <div style="font-size:12px; color:var(--muted); margin-bottom:6px;">
+                Pacote Offline para Pleco, Canvas SVG &amp; Jogos (sem internet):
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <select id="sel-pack-hsk" class="input" style="flex:1; min-width:130px; padding:7px 10px;">
+                  <option value="3">Leve: HSK 1–3 + 214 Radicais + Jogos</option>
+                  <option value="7">Completo: HSK 1–9 + SVG + Jogos</option>
+                </select>
+                <button id="btn-download-dict" class="btn btn-ghost btn-sm" type="button">📚 Baixar Dicionário &amp; Jogos</button>
+              </div>
+            </div>
+
+            <div id="pwa-progress-wrap" class="hidden" style="margin-top:10px;">
+              <div id="pwa-progress-text" style="font-size:11.5px; color: var(--muted);">Preparando...</div>
+              <div class="progress-track">
+                <div id="pwa-progress-fill" class="progress-fill-hanzi" style="width:0%;"></div>
+              </div>
+            </div>
+            <div id="sync-msg"></div>
+          </div>
+
+          <div class="card">
+            <h2 class="card-title">Projeto Supabase &amp; Sessão</h2>
+            <div style="font-size:12px; color: var(--muted); word-break:break-all; margin-bottom:10px;">
+              URL: <span id="cfg-url-display">-</span>
+            </div>
+            <button id="btn-logout" class="btn btn-ghost btn-sm btn-full" type="button">Sair desta conta</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script src="./config.js"></script>
+    <script src="./wasm/wasm_exec.js" defer></script>
+    <script type="module" src="./js/app.js"></script>
+    <script>
+      if (window.isSecureContext && "serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+          navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch(() => {});
+        });
+      }
+    </script>
+  </body>
+</html>

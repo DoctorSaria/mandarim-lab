@@ -1,0 +1,46 @@
+package templates
+
+import (
+	"fmt"
+
+	"github.com/rubuska/mandarim-lab/internal/supabase"
+)
+
+templ HanziDrawer(detail supabase.HanziDetail) {
+	<div class="meanings-box" style="margin-top: 10px;">
+		<div class="hanzi-grid-back" style="margin-top: 0;">
+			<div>
+				if paths := parseStrokePaths(detail.StrokesSVG); len(paths) > 0 {
+					<svg id="drawer-hanzi-svg" class="svg-box" style="width: 112px; height: 112px;" viewBox="0 0 1024 1024">
+						<line x1="0" y1="512" x2="1024" y2="512" stroke="#263554" stroke-dasharray="18 18" stroke-width="5"/>
+						<line x1="512" y1="0" x2="512" y2="1024" stroke="#263554" stroke-dasharray="18 18" stroke-width="5"/>
+						<g transform="scale(1, -1) translate(0, -900)">
+							for i, d := range paths {
+								<path data-stroke={ fmt.Sprintf("%d", i) } d={ d } fill="#f8fafc" opacity="0.9"></path>
+							}
+						</g>
+					</svg>
+				}
+			</div>
+			<div>
+				<div style="display: flex; align-items: center; gap: 10px;">
+					<strong style="font-size: 24px; color: #fef3c7;">{ detail.Literal }</strong>
+					<span>{ joinStrings(detail.PinyinReadings, " · ") }</span>
+					if detail.Radical != "" {
+						<span class="badge">Radical { detail.Radical }</span>
+					}
+					if detail.Decomposition != "" {
+						<span class="badge">IDS { detail.Decomposition }</span>
+					}
+				</div>
+				if len(detail.MeaningsEN) > 0 {
+					<ul>
+						for _, m := range detail.MeaningsEN {
+							<li>{ m }</li>
+						}
+					</ul>
+				}
+			</div>
+		</div>
+	</div>
+}

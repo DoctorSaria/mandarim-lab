@@ -1,0 +1,89 @@
+package templates
+
+import (
+	"fmt"
+
+	"github.com/rubuska/mandarim-lab/internal/domain"
+)
+
+templ SettingsPage(cfg domain.UserSettings, pwaSetupHash string) {
+	@Layout("Configurações", "settings", SettingsPanel(cfg, pwaSetupHash, ""))
+}
+
+templ SettingsPanel(cfg domain.UserSettings, pwaSetupHash string, flash string) {
+	<div id="settings-panel">
+		@SettingsForm(cfg, flash)
+
+		<section class="card" style="margin-top: 16px;">
+			<h2 class="card-title">App Android Offline (GitHub Pages / PWA)</h2>
+			<p style="margin: 0 0 12px; color: var(--muted); font-size: 13px;">
+				O App móvel em <code>apps/pwa/</code> roda <strong>100% independente do servidor Go</strong> no celular (usando Go FSRS WASM + IndexedDB + Supabase direto).
+			</p>
+			<div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+				<a class="btn btn-blue btn-sm" href="/pwa/">🚀 Abrir App PWA (/pwa/)</a>
+			</div>
+			if pwaSetupHash != "" {
+				<div style="margin-top: 12px;">
+					<div style="font-size: 12px; color: var(--muted); margin-bottom: 6px;">
+						Se publicar no GitHub Pages sem Repository Variables, adicione este trecho ao final da URL do Pages no celular para preencher URL e Anon Key automaticamente:
+					</div>
+					<input class="input" style="width: 100%; font-size: 11.5px;" type="text" readonly value={ pwaSetupHash } onclick="this.select()"/>
+				</div>
+			}
+		</section>
+	</div>
+}
+
+templ SettingsForm(cfg domain.UserSettings, flash string) {
+	<div id="settings-form-wrap">
+		if flash != "" {
+			<div class="flash">{ flash }</div>
+		}
+		<section class="card">
+			<h2 class="card-title">Configurações FSRS &amp; Filosofia Hanzi-First</h2>
+			<form hx-post="/settings" hx-target="#settings-form-wrap" hx-swap="outerHTML">
+				<div class="form-grid">
+					<div class="field">
+						<label for="daily_new_hanzi_limit">Limite diário de novos Hanzi</label>
+						<input class="input" id="daily_new_hanzi_limit" name="daily_new_hanzi_limit" type="number" min="0" max="200" value={ fmt.Sprintf("%d", cfg.DailyNewHanziLimit) }/>
+					</div>
+					<div class="field">
+						<label for="daily_new_vocab_limit">Limite diário de novas Palavras</label>
+						<input class="input" id="daily_new_vocab_limit" name="daily_new_vocab_limit" type="number" min="0" max="200" value={ fmt.Sprintf("%d", cfg.DailyNewVocabLimit) }/>
+					</div>
+					<div class="field">
+						<label for="daily_review_limit">Limite diário total de revisões</label>
+						<input class="input" id="daily_review_limit" name="daily_review_limit" type="number" min="10" max="2000" value={ fmt.Sprintf("%d", cfg.DailyReviewLimit) }/>
+					</div>
+					<div class="field">
+						<label for="desired_retention">Retenção desejada FSRS (0.75 a 0.97)</label>
+						<input class="input" id="desired_retention" name="desired_retention" type="number" step="0.01" min="0.75" max="0.97" value={ fmt.Sprintf("%.2f", cfg.DesiredRetention) }/>
+					</div>
+					<div class="field">
+						<label for="hanzi_unlock_min_stability">Estabilidade mínima do Hanzi (dias) para destravar palavra</label>
+						<input class="input" id="hanzi_unlock_min_stability" name="hanzi_unlock_min_stability" type="number" step="0.5" min="0" max="365" value={ fmt.Sprintf("%.1f", cfg.HanziUnlockMinStab) }/>
+					</div>
+				</div>
+
+				<div style="margin-top: 14px;">
+					<label class="check-row">
+						<input type="checkbox" name="enforce_hanzi_first_gate" value="true" checked?={ cfg.EnforceHanziFirstGate }/>
+						<span><strong>Ativar Gate Hanzi-First</strong> (só liberar palavras compostas após estudar seus Hanzi)</span>
+					</label>
+					<label class="check-row">
+						<input type="checkbox" name="show_traditional" value="true" checked?={ cfg.ShowTraditional }/>
+						<span>Mostrar caracteres Tradicionais quando diferentes do Simplificado</span>
+					</label>
+					<label class="check-row">
+						<input type="checkbox" name="show_zhuyin" value="true" checked?={ cfg.ShowZhuyin }/>
+						<span>Mostrar Zhuyin (Bopomofo) no verso dos cards</span>
+					</label>
+				</div>
+
+				<div style="margin-top: 16px;">
+					<button class="btn btn-primary" type="submit">Salvar Configurações</button>
+				</div>
+			</form>
+		</section>
+	</div>
+}

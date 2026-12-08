@@ -1,0 +1,69 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Raw Anki Decks, Dictionaries, Local DBs & Extracted Media (NEVER commit)
+*.apkg
+*.colpkg
+/data/raw/
+/data/media/
+/data/local/
+/data/models/
+*.mp3
+*.wav
+*.ogg
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+*.anki2
+*.anki21
+*.anki21b
+
+# Compiled Go binaries & build artifacts
+/bin/
+/dist/
+/tmp/
+tmp/
+cmd/api/api
+cmd/importer/importer
+cmd/game-translator/game-translator
+cmd/game-translator/mandarim-hud
+*.exe
+*.dll
+*.so
+*.dylib
+*.wasm
+apps/pwa/config.js
+apps/pwa/wasm/
+
+# Go test & coverage
+*.test
+*.out
+coverage.html
+
+# Templ generated files (optional: track in git during implementation or generate in build; keeping *_templ.go tracked once generated, ignoring temp artifacts)
+*_templ.txt
+
+# Supabase local dev state
+supabase/.branches
+supabase/.temp
+
+# Browser extension packaging
+apps/extension/dist/
+apps/extension/*.zip
+apps/extension/*.xpi
+
+# Future Game Translator Python sidecar (if used)
+__pycache__/
+.venv/
+venv/
+*.pyc
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp

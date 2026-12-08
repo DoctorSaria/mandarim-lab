@@ -1,0 +1,403 @@
+package templates
+
+import (
+	"fmt"
+	"net/url"
+
+	"github.com/rubuska/mandarim-lab/internal/dictionary"
+	"github.com/rubuska/mandarim-lab/internal/domain"
+	"github.com/rubuska/mandarim-lab/internal/supabase"
+)
+
+templ StudyPage(card *supabase.StudyCard, stats supabase.DashboardStats, mode string) {
+	@Layout("Estudar", "study", StudyStage(card, stats, mode, ""))
+}
+
+templ StudyStage(card *supabase.StudyCard, stats supabase.DashboardStats, mode string, toast string) {
+	<div id="study-stage" class="study-wrap">
+		<div class="study-meta">
+			<div class="mode-tabs">
+				<a class={ "btn btn-sm", templ.KV("btn-primary", mode == "all"), templ.KV("btn-ghost", mode != "all") } href="/study?mode=all">Hanzi-First</a>
+				<a class={ "btn btn-sm", templ.KV("btn-blue", mode == "hanzi"), templ.KV("btn-ghost", mode != "hanzi") } href="/study?mode=hanzi">Só Hanzi</a>
+				<a class={ "btn btn-sm", templ.KV("btn-primary", mode == "vocab"), templ.KV("btn-ghost", mode != "vocab") } href="/study?mode=vocab">Só Palavras</a>
+			</div>
+			<div style="font-size: 12px; color: var(--muted);">
+				<span>Hanzi: <strong class="num-new">{ fmt.Sprintf("%d", stats.HanziNew) }</strong>+<strong class="num-learn">{ fmt.Sprintf("%d", stats.HanziLearning) }</strong>+<strong class="num-due">{ fmt.Sprintf("%d", stats.HanziDue) }</strong></span>
+				<span style="margin-left: 10px;">Palavras: <strong class="num-new">{ fmt.Sprintf("%d", stats.VocabNewEligible) }</strong>+<strong class="num-learn">{ fmt.Sprintf("%d", stats.VocabLearning) }</strong>+<strong class="num-due">{ fmt.Sprintf("%d", stats.VocabDue) }</strong></span>
+			</div>
+		</div>
+
+		if toast != "" {
+			<div class="flash">{ toast }</div>
+		}
+
+		if card == nil {
+			<div class="flashcard" style="text-align: center; padding: 42px 24px;">
+				<h2 style="margin-top: 0; color: var(--gold);">Fila do dia concluída!</h2>
+				<p style="color: var(--muted);">
+					Não há mais cards vencidos ou novos elegíveis neste modo.
+					if stats.VocabNewGated > 0 {
+						<span> Há { fmt.Sprintf("%d", stats.VocabNewGated) } palavras aguardando você aprender seus Hanzi primeiro.</span>
+					}
+				</p>
+				<div class="cta-bar" style="justify-content: center;">
+					<a class="btn btn-primary" href="/">Voltar ao Dashboard e Destravar Lote</a>
+					<a class="btn btn-ghost" href="/collection">Explorar Coleção</a>
+				</div>
+			</div>
+		} else if card.Card.SubjectType == domain.CardSubjectHanzi && card.Hanzi != nil {
+			@studyHanziCard(card, stats.Settings, mode)
+		} else if card.Vocab != nil {
+			@studyVocabCard(card, stats.Settings, mode)
+		}
+	</div>
+}
+
+templ studyHanziCard(card *supabase.StudyCard, cfg domain.UserSettings, mode string) {
+	<div class="flashcard">
+		<div class="card-badges">
+			<div>
+				<span class="badge hanzi">HANZI · { formatFacetPT(card.Card.Facet) }</span>
+				if card.Hanzi.HSKLevelMin > 0 {
+					<span class="badge hsk" style="margin-left: 6px;">{ hskTag(card.Hanzi.HSKLevelMin) }</span>
+				}
+			</div>
+			<span class="badge">{ formatStatePT(card.Card.State) }</span>
+		</div>
+
+		<div class="card-front">
+			<div class="glyph-huge">{ card.Hanzi.Literal }</div>
+			if cfg.ShowTraditional && card.Hanzi.Traditional != "" && card.Hanzi.Traditional != card.Hanzi.Literal {
+				<div class="word-trad-sub">Tradicional: { card.Hanzi.Traditional }</div>
+			}
+			if card.Hanzi.Radical != "" {
+				<div class="hint-line">
+					Radical: <a href={ templ.SafeURL("/radicals?q=" + url.QueryEscape(card.Hanzi.Radical)) }><strong>{ card.Hanzi.Radical }</strong></a> · { fmt.Sprintf("%d", card.Hanzi.StrokeCount) } traços
+				</div>
+			}
+			if card.Sentence != nil {
+				<div class="sentence-front">{ card.Sentence.ChineseText }</div>
+			}
+		</div>
+
+		<div id="reveal-bar" class="reveal-bar">
+			<button id="btn-show-answer" class="btn btn-primary" type="button">Mostrar Resposta (Espaço)</button>
+		</div>
+
+		<div id="card-back" class="card-back hidden">
+			<div class="pinyin-row">
+				<span>{ joinStrings(card.Hanzi.PinyinReadings, " · ") }</span>
+				if card.Hanzi.AudioURL != "" {
+					<audio id="card-audio" src={ card.Hanzi.AudioURL } preload="auto"></audio>
+					<button class="btn btn-ghost btn-sm" type="button" data-play-audio="1" title="Atalho: R">🔊 Ouvir (R)</button>
+				}
+			</div>
+			if cfg.ShowZhuyin && len(card.Hanzi.ZhuyinReadings) > 0 {
+				<div class="zhuyin-line">{ joinStrings(card.Hanzi.ZhuyinReadings, " · ") }</div>
+			}
+			if len(card.Hanzi.PoS) > 0 {
+				<div class="pos-list">
+					for _, p := range card.Hanzi.PoS {
+						<span class="pos-chip">{ p.Code } · { p.LabelPT }</span>
+					}
+				</div>
+			}
+
+			<div class="hanzi-grid-back">
+				<div>
+					if paths := parseStrokePaths(card.Hanzi.StrokesSVG); len(paths) > 0 {
+						<svg id="study-hanzi-svg" class="svg-box" viewBox="0 0 1024 1024">
+							<line x1="0" y1="512" x2="1024" y2="512" stroke="#263554" stroke-dasharray="18 18" stroke-width="5"/>
+							<line x1="512" y1="0" x2="512" y2="1024" stroke="#263554" stroke-dasharray="18 18" stroke-width="5"/>
+							<g transform="scale(1, -1) translate(0, -900)">
+								for i, d := range paths {
+									<path data-stroke={ fmt.Sprintf("%d", i) } d={ d } fill="#f8fafc" opacity="0.9"></path>
+								}
+							</g>
+						</svg>
+						<div style="margin-top: 6px; text-align: center;">
+							<button class="btn btn-ghost btn-sm" type="button" data-animate-svg="study-hanzi-svg">▶ Animar traços</button>
+						</div>
+					}
+				</div>
+				<div>
+					<div class="meanings-box" style="margin-top: 0;">
+						<strong>Significado atômico &amp; Decomposição</strong>
+						if card.Hanzi.Decomposition != "" {
+							<div style="font-size: 12px; color: var(--muted); margin-top: 4px;">IDS: { card.Hanzi.Decomposition }</div>
+						}
+						if len(card.Hanzi.MeaningsEN) > 0 {
+							<ul>
+								for _, m := range card.Hanzi.MeaningsEN {
+									<li>{ m }</li>
+								}
+							</ul>
+						}
+					</div>
+
+					if len(card.Hanzi.RelatedWords) > 0 {
+						<div class="meanings-box">
+							<strong>Palavras que usam { card.Hanzi.Literal }</strong>
+							<div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px;">
+								for _, rw := range card.Hanzi.RelatedWords {
+									<span class="badge">{ rw.Simplified } ({ rw.Pinyin })</span>
+								}
+							</div>
+						</div>
+					}
+				</div>
+			</div>
+
+			@StudyConfusablesBox(card.Card.ID, card.Hanzi.Literal, card.Confusables, "")
+			@studyExamplesBox(card.Examples)
+
+			@ratingButtons(card, mode)
+		</div>
+	</div>
+}
+
+templ studyVocabCard(card *supabase.StudyCard, cfg domain.UserSettings, mode string) {
+	<div class="flashcard">
+		<div class="card-badges">
+			<div>
+				<span class="badge vocab">PALAVRA · { formatFacetPT(card.Card.Facet) }</span>
+				if card.Vocab.HSKLevelMin > 0 {
+					<span class="badge hsk" style="margin-left: 6px;">{ hskTag(card.Vocab.HSKLevelMin) }</span>
+				}
+			</div>
+			<span class="badge">{ formatStatePT(card.Card.State) }</span>
+		</div>
+
+		<div class="card-front">
+			if card.Card.Facet == "audio" && card.Vocab.AudioURL != "" {
+				<div class="hint-line">Ouça o áudio e identifique a palavra:</div>
+				<div style="margin-top: 14px;">
+					<button class="btn btn-blue" type="button" data-play-audio="1">🔊 Tocar Áudio (R)</button>
+				</div>
+			} else {
+				<div class="word-huge">{ card.Vocab.Simplified }</div>
+				if cfg.ShowTraditional && card.Vocab.Traditional != "" && card.Vocab.Traditional != card.Vocab.Simplified {
+					<div class="word-trad-sub">{ card.Vocab.Traditional }</div>
+				}
+			}
+			if card.Sentence != nil {
+				<div class="sentence-front">{ card.Sentence.ChineseText }</div>
+			}
+		</div>
+
+		<div id="reveal-bar" class="reveal-bar">
+			<button id="btn-show-answer" class="btn btn-primary" type="button">Mostrar Resposta (Espaço)</button>
+		</div>
+
+		<div id="card-back" class="card-back hidden">
+			if card.Card.Facet == "audio" {
+				<div style="text-align: center; margin-bottom: 10px;">
+					<span class="word-huge">{ card.Vocab.Simplified }</span>
+				</div>
+			}
+			<div class="pinyin-row">
+				if len(card.Vocab.Syllables) > 0 {
+					<span>
+						for _, syl := range card.Vocab.Syllables {
+							<span class={ toneClass(syl.Tone) }>{ syl.Text }</span>
+							<span> </span>
+						}
+					</span>
+				} else {
+					<span>{ card.Vocab.Pinyin }</span>
+				}
+				if card.Vocab.AudioURL != "" {
+					<audio id="card-audio" src={ card.Vocab.AudioURL } preload="auto"></audio>
+					<button class="btn btn-ghost btn-sm" type="button" data-play-audio="1" title="Atalho: R">🔊 Ouvir (R)</button>
+				}
+			</div>
+			if cfg.ShowZhuyin && card.Vocab.Zhuyin != "" {
+				<div class="zhuyin-line">{ card.Vocab.Zhuyin }</div>
+			}
+
+			if len(card.Vocab.PoS) > 0 {
+				<div class="pos-list">
+					for _, p := range card.Vocab.PoS {
+						<span class="pos-chip">{ p.Code } · { p.LabelPT }</span>
+					}
+				</div>
+			}
+
+			<div class="meanings-box">
+				<strong>Definições</strong>
+				<ul>
+					for _, m := range card.Vocab.MeaningsEN {
+						<li>{ m }</li>
+					}
+				</ul>
+				if card.Sentence != nil && card.Sentence.SourceTitle != "" {
+					<div style="margin-top: 8px; font-size: 12px; color: var(--muted);">
+						Fonte minerada: { card.Sentence.SourceTitle }
+					</div>
+				}
+			</div>
+
+			if len(card.Vocab.HanziBreakdown) > 0 {
+				<div style="margin-top: 14px;">
+					<div style="font-size: 12px; color: var(--muted); font-weight: 700;">Decomposição Hanzi (clique para ver traços):</div>
+					<div class="hanzi-chips-row">
+						for _, hl := range card.Vocab.HanziBreakdown {
+							<button
+								class="hanzi-chip-btn"
+								type="button"
+								hx-get={ fmt.Sprintf("/web/hanzi/%s/drawer", hl.Literal) }
+								hx-target="#hanzi-drawer-slot"
+								hx-swap="innerHTML"
+							>
+								<span class="hanzi-chip-char">{ hl.Literal }</span>
+								<span>{ joinStrings(hl.PinyinReadings, "/") }</span>
+							</button>
+						}
+					</div>
+					<div id="hanzi-drawer-slot"></div>
+				</div>
+			}
+
+			@studyExamplesBox(card.Examples)
+
+			@ratingButtons(card, mode)
+		</div>
+	</div>
+}
+
+templ ratingButtons(card *supabase.StudyCard, mode string) {
+	<div class="rating-bar">
+		for i, prev := range card.Previews {
+			<form
+				hx-post={ fmt.Sprintf("/study/cards/%s/review", card.Card.ID) }
+				hx-target="#study-stage"
+				hx-swap="outerHTML"
+			>
+				<input type="hidden" name="rating" value={ fmt.Sprintf("%d", prev.Rating) }/>
+				<input type="hidden" name="mode" value={ mode }/>
+				<input type="hidden" name="duration_ms" value="0" class="js-duration-ms"/>
+				<button
+					id={ fmt.Sprintf("rate-btn-%d", i+1) }
+					class={ "rate-btn", fmt.Sprintf("rate-%d", i+1) }
+					type="submit"
+					style="width: 100%;"
+				>
+					<kbd>{ fmt.Sprintf("%d", i+1) }</kbd>
+					<strong>{ prev.Label }</strong>
+					<span>{ prev.IntervalLabel }</span>
+				</button>
+			</form>
+		}
+	</div>
+}
+
+templ StudyConfusablesBox(cardID, hanziLiteral string, list []dictionary.ConfusableHint, flash string) {
+	<div id="confusables-box" class="confusables-box">
+		<div class="confusables-head">
+			<strong>⚠️ Não Confunda { hanziLiteral }!</strong>
+			<span style="font-size: 11px; color: var(--muted);"> Sósias visuais &amp; fonéticos</span>
+		</div>
+		if flash != "" {
+			<div class="flash" style="margin: 8px 0; padding: 6px 10px; font-size: 12px;">{ flash }</div>
+		}
+		if len(list) > 0 {
+			<div class="confusables-list">
+				for _, c := range list {
+					<div class="confusable-item">
+						<button
+							type="button"
+							class="confusable-char-btn"
+							title="Clique para inspecionar os traços deste Hanzi"
+							hx-get={ fmt.Sprintf("/web/hanzi/%s/drawer", c.Literal) }
+							hx-target="#study-confusable-drawer"
+							hx-swap="innerHTML"
+						>
+							{ c.Literal }
+						</button>
+						<div class="confusable-body">
+							<div class="confusable-meta">
+								<strong>{ c.Pinyin }</strong>
+								if c.Meaning != "" {
+									<span> · { c.Meaning }</span>
+								}
+								if c.Radical != "" {
+									<span class="badge" style="margin-left: 6px;">Rad. { c.Radical }</span>
+								}
+								if c.IsUserLogged {
+									<span class="badge hsk" style="margin-left: 4px;">Seu alerta</span>
+								}
+							</div>
+							if c.NotePT != "" {
+								<div class="confusable-note">{ c.NotePT }</div>
+							}
+						</div>
+					</div>
+				}
+			</div>
+		} else {
+			<div style="font-size: 12px; color: var(--muted); margin-top: 4px;">
+				Nenhum sósia registrado para { hanziLiteral } ainda. Confundiu com outro caractere? Registre abaixo:
+			</div>
+		}
+
+		<form
+			class="confusable-form"
+			hx-post={ fmt.Sprintf("/study/cards/%s/confuse", cardID) }
+			hx-target="#confusables-box"
+			hx-swap="outerHTML"
+		>
+			<input type="hidden" name="hanzi_a" value={ hanziLiteral }/>
+			<input
+				class="input"
+				style="width: 78px; padding: 5px 8px; font-size: 14px; text-align: center;"
+				type="text"
+				name="hanzi_b"
+				maxlength="2"
+				placeholder="Ex: 找"
+				required
+			/>
+			<input
+				class="input"
+				style="flex: 1; min-width: 160px; padding: 5px 10px; font-size: 12px;"
+				type="text"
+				name="note_pt"
+				placeholder="Dica opcional (ex: tem radical 扌 de mão)"
+			/>
+			<button class="btn btn-ghost btn-sm" type="submit">+ Confundi com este</button>
+		</form>
+		<div id="study-confusable-drawer"></div>
+	</div>
+}
+
+templ studyExamplesBox(examples []supabase.ExampleSentence) {
+	if len(examples) > 0 {
+		<div class="examples-box">
+			<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px;">
+				<strong>Frases Reais i+1 (Tatoeba)</strong>
+				<span style="font-size: 11px; color: var(--muted);">Priorizando PT-BR e Hanzi que você já conhece</span>
+			</div>
+			<div class="examples-list">
+				for _, ex := range examples {
+					<div class="example-item">
+						<div class="example-zh-row">
+							<span class="example-zh">{ ex.ChineseText }</span>
+							if ex.IsIPlusOne {
+								<span class="badge" style="border-color: #22c55e; color: #86efac;">i+1 ideal</span>
+							} else {
+								<span class="badge">{ fmt.Sprintf("%d%% conhecido", ex.KnownPercent) }</span>
+							}
+						</div>
+						if ex.PinyinText != "" {
+							<div class="example-py">{ ex.PinyinText }</div>
+						}
+						if ex.TranslationPT != "" {
+							<div class="example-tr"><span class="lang-tag pt">PT</span> { ex.TranslationPT }</div>
+						} else if ex.TranslationEN != "" {
+							<div class="example-tr"><span class="lang-tag en">EN</span> { ex.TranslationEN }</div>
+						}
+					</div>
+				}
+			</div>
+		</div>
+	}
+}

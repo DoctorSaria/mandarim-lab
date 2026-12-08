@@ -1,0 +1,429 @@
+(function () {
+  "use strict";
+
+  const {
+    isHanziChar,
+    extractSentenceContext,
+  } = globalThis.MandarimTextUtils;
+
+  const ext = globalThis.MandarimLabExt;
+  const state = ext.state;
+  const ROOT_ID = ext.popup.ROOT_ID;
+  const CJK_REGEX = /[\u3400-\u9fff]/;
+  const BLOCK_TAGS = new Set([
+    "P", "DIV", "LI", "TD", "TH", "H1", "H2", "H3", "H4", "H5", "H6",
+    "BLOCKQUOTE", "ARTICLE", "SECTION", "MAIN", "HEADER", "FOOTER", "PRE", "DD", "DT",
+  ]);
+
+  let hoverTimer = null;
+  let lastClientX = 0;
+  let lastClientY = 0;
+  let mutationTimer = null;
+
+  function sendMsg(payload) {
+    return new Promise((resolve) => {
+      try {
+        chrome.runtime.sendMessage(payload, (resp) => {
+          if (chrome.runtime.lastError) {
+            resolve({ ok: false, error: chrome.runtime.lastError.message });
+            return;
+          }
+          resolve(resp || { ok: false, error: "Sem resposta do background" });
+        });
+      } catch (err) {
+        resolve({ ok: false, error: err?.message || String(err) });
+      }
+    });
+  }
+
+  ext.sendMsg = sendMsg;
+
+  function getCaretTextPoint(x, y) {
+    let node = null;
+    let offset = 0;
+
+    if (document.caretPositionFromPoint) {
+      const pos = document.caretPositionFromPoint(x, y);
+      if (pos) {
+        node = pos.offsetNode;
+        offset = pos.offset;
+      }
+    } else if (document.caretRangeFromPoint) {
+      const range = document.caretRangeFromPoint(x, y);
+      if (range) {
+        node = range.startContainer;
+        offset = range.startOffset;
+      }
+    }
+
+    if (!node || node.nodeType !== Node.TEXT_NODE) return null;
+    const data = node.data || "";
+    if (!data.trim()) return null;
+
+    let charOffset = offset;
+    if (charOffset >= data.length) {
+      charOffset = data.length - 1;
+    }
+    if (charOffset < 0) return null;
+
+    const code = data.charCodeAt(charOffset);
+    if (code >= 0xdc00 && code <= 0xdfff && charOffset > 0) {
+      charOffset--;
+    }
+
+    const cp = data.codePointAt(charOffset);
+    if (cp === undefined) return null;
+    const ch = String.fromCodePoint(cp);
+    if (!isHanziChar(ch)) return null;
+
+    const charRange = document.createRange();
+    const charLen = cp > 0xffff ? 2 : 1;
+    charRange.setStart(node, charOffset);
+    charRange.setEnd(node, Math.min(data.length, charOffset + charLen));
+    const rect = charRange.getBoundingClientRect();
+    const tol = 10;
+    if (
+      x < rect.left - tol ||
+      x > rect.right + tol ||
+      y < rect.top - tol ||
+      y > rect.bottom + tol
+    ) {
+      return null;
+    }
+
+    return { node, charOffset, ch };
+  }
+
+  function collectContextFromNode(targetNode, targetOffset) {
+    let container = targetNode.parentElement;
+    while (
+      container &&
+      container.parentElement &&
+      (container.classList.contains("mlab-xr") || !BLOCK_TAGS.has(container.tagName))
+    ) {
+      if (!container.classList.contains("mlab-xr") && (container.textContent || "").length > 260) {
+        break;
+      }
+      container = container.parentElement;
+    }
+    if (!container) {
+      return extractSentenceContext(targetNode.data, targetOffset);
+    }
+
+    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, {
+      acceptNode(n) {
+        const p = n.parentElement;
+        if (!p || SKIP_TAGS.has(p.tagName) || p.closest(`#${ROOT_ID}`)) {
+          return NodeFilter.FILTER_REJECT;
+        }
+        return NodeFilter.FILTER_ACCEPT;
+      },
+    });
+
+    let fullText = "";
+    let globalOffset = -1;
+    let cur;
+    while ((cur = walker.nextNode())) {
+      if (cur === targetNode) {
+        globalOffset = fullText.length + targetOffset;
+      }
+      fullText += cur.data;
+      if (fullText.length > 2000 && globalOffset >= 0) break;
+    }
+
+    if (globalOffset < 0) {
+      return extractSentenceContext(targetNode.data, targetOffset);
+    }
+    return extractSentenceContext(fullText, globalOffset);
+  }
+
+  async function onMouseMove(e) {
+    lastClientX = e.clientX;
+    lastClientY = e.clientY;
+
+    if (!state.settings.enabled || state.isPinned) return;
+    if (state.settings.requireShift && !e.shiftKey) return;
+
+    const target = e.target;
+    if (target && target.closest && target.closest(`#${ROOT_ID}`)) {
+      return;
+    }
+
+    clearTimeout(hoverTimer);
+    hoverTimer = setTimeout(async () => {
+      const hit = getCaretTextPoint(lastClientX, lastClientY);
+      if (!hit) {
+        if (!state.isMouseOverPopup) ext.popup.scheduleHide(200);
+        return;
+      }
+
+      clearTimeout(state.hideTimer);
+      const { sentence, cursorRune } = collectContextFromNode(hit.node, hit.charOffset);
+      if (!sentence) return;
+
+      const qKey = `${cursorRune}|${sentence}`;
+      if (qKey === state.lastQueryKey && state.cardEl && !state.cardEl.classList.contains("hidden")) {
+        return;
+      }
+      state.lastQueryKey = qKey;
+
+      const resp = await sendMsg({ type: "ANALYZE", text: sentence, cursor: cursorRune });
+      if (!resp.ok) {
+        ext.popup.renderError(resp.error || "Falha ao consultar API local");
+        ext.popup.positionPopup(lastClientX, lastClientY);
+        return;
+      }
+
+      state.currentAnalyze = resp.data;
+      state.expandedStrokesChar = "";
+      state.selectedHanziIndex = findHoveredHanziIndex(state.currentAnalyze?.active_token);
+      ext.popup.renderPopup();
+      ext.popup.positionPopup(lastClientX, lastClientY);
+    }, 45);
+  }
+
+  function findHoveredHanziIndex(token) {
+    if (!token || !Array.isArray(token.hanzi) || token.hanzi.length === 0) return 0;
+    const idx = token.hanzi.findIndex((h) => h.is_hovered);
+    return idx >= 0 ? idx : 0;
+  }
+
+  async function requestExamplesForPopup(wordText) {
+    if (!wordText || state.popupExamplesMap.has(wordText)) return;
+    state.popupExamplesMap.set(wordText, []); // in-flight guard
+    const resp = await sendMsg({ type: "GET_EXAMPLES", text: wordText });
+    if (resp.ok && Array.isArray(resp.data?.examples)) {
+      state.popupExamplesMap.set(wordText, resp.data.examples);
+    }
+    ext.popup.updateExampleSlot(wordText);
+  }
+
+  async function handlePopupClick(e) {
+    const btn = e.target.closest("[data-action]");
+    if (!btn) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    const action = btn.dataset.action;
+    if (action === "close") {
+      ext.popup.hidePopup();
+      return;
+    }
+    if (action === "toggle-pin") {
+      state.isPinned = !state.isPinned;
+      ext.popup.renderPopup();
+      return;
+    }
+    if (action === "select-hanzi") {
+      state.selectedHanziIndex = Number(btn.dataset.idx) || 0;
+      state.expandedStrokesChar = "";
+      ext.popup.renderPopup();
+      return;
+    }
+    if (action === "play-audio") {
+      const path = btn.dataset.audio;
+      if (path) await ext.popup.playAudio(path);
+      return;
+    }
+    if (action === "translate-sentence") {
+      const sentence = (state.currentAnalyze?.text || "").trim();
+      if (!sentence) return;
+      state.sentenceTranslations.set(sentence, { loading: true });
+      ext.popup.updateTranslationSlot(sentence);
+      const resp = await sendMsg({ type: "TRANSLATE", text: sentence, from_lang: "zh", to_lang: "en" });
+      if (resp.ok && resp.data) {
+        state.sentenceTranslations.set(sentence, resp.data);
+      } else {
+        state.sentenceTranslations.set(sentence, { error: resp.error || "Tradutor offline" });
+      }
+      ext.popup.updateTranslationSlot(sentence);
+      return;
+    }
+    if (action === "toggle-strokes") {
+      const lit = btn.dataset.lit;
+      if (!lit) return;
+      if (state.expandedStrokesChar === lit) {
+        state.expandedStrokesChar = "";
+        ext.popup.renderPopup();
+        return;
+      }
+      state.expandedStrokesChar = lit;
+      ext.popup.renderPopup();
+      if (!state.strokeCache.has(lit)) {
+        const resp = await sendMsg({ type: "HANZI_DETAIL", char: lit });
+        if (resp.ok) {
+          state.strokeCache.set(lit, resp.data);
+        } else {
+          state.strokeCache.set(lit, { error: resp.error || "Erro ao carregar traços" });
+        }
+        ext.popup.renderPopup();
+      }
+      return;
+    }
+    if (action === "mine-hanzi") {
+      const lit = btn.dataset.lit;
+      if (!lit) return;
+      btn.disabled = true;
+      btn.textContent = "Salvando...";
+      const resp = await sendMsg({
+        type: "MINE_HANZI",
+        payload: {
+          literal: lit,
+          sentence_text: state.currentAnalyze?.text || "",
+          source_type: "web_extension",
+          source_title: document.title || "",
+          source_url: location.href || "",
+        },
+      });
+      if (!resp.ok) {
+        ext.popup.renderPopup(`Erro: ${resp.error}`, "err");
+        return;
+      }
+      const token = state.currentAnalyze?.active_token;
+      if (token && Array.isArray(token.hanzi)) {
+        for (const h of token.hanzi) {
+          if (h.literal === lit && h.card_status === "none") {
+            h.card_status = "new";
+          }
+        }
+      }
+      state.popupExamplesMap.clear();
+      ext.popup.renderPopup(`Hanzi ${lit} adicionado ao SRS!`, "ok");
+      if (state.settings.xrayMode !== "off") ext.xray.applyPageXRay(true);
+      return;
+    }
+    if (action === "mine-vocab") {
+      const token = state.currentAnalyze?.active_token;
+      const word = token?.word;
+      const simplified = word?.simplified || token?.text;
+      if (!simplified) return;
+
+      btn.disabled = true;
+      btn.textContent = "Salvando...";
+      const posCodes = (token?.pos || []).map((p) => p.code);
+      const resp = await sendMsg({
+        type: "MINE_VOCAB",
+        payload: {
+          simplified,
+          traditional: word?.traditional || simplified,
+          pinyin: word?.pinyin || "",
+          pos_tags: posCodes,
+          meanings_en: word?.meanings_en || [],
+          sentence_text: state.currentAnalyze?.text || "",
+          target_pos: posCodes.join("、"),
+          source_type: "web_extension",
+          source_title: document.title || "",
+          source_url: location.href || "",
+        },
+      });
+      if (!resp.ok) {
+        ext.popup.renderPopup(`Erro: ${resp.error}`, "err");
+        return;
+      }
+      if (word) {
+        word.card_status = word.card_status === "none" ? "new" : word.card_status;
+      }
+      const queued = resp.data?.enqueued_hanzi || [];
+      if (token && Array.isArray(token.hanzi)) {
+        for (const h of token.hanzi) {
+          if (queued.includes(h.literal) && h.card_status === "none") {
+            h.card_status = "new";
+          }
+        }
+      }
+      state.popupExamplesMap.clear();
+      const extra = queued.length ? ` (+ Hanzi na fila: ${queued.join(" ")})` : "";
+      ext.popup.renderPopup(`Palavra "${simplified}" + frase salvas!${extra}`, "ok");
+      if (state.settings.xrayMode !== "off") ext.xray.applyPageXRay(true);
+    }
+  }
+
+  ext.requestExamples = requestExamplesForPopup;
+  ext.onPopupClick = handlePopupClick;
+
+  // Incremental observer for dynamically loaded content (SPAs, infinite scroll)
+  const observer = new MutationObserver((mutations) => {
+    if (ext.xray.isApplying() || !state.settings.enabled || state.settings.xrayMode === "off" || isOwnSRSInterface()) return;
+    let hasNewCJK = false;
+    for (const m of mutations) {
+      if (m.target?.closest?.(`#${ROOT_ID}`)) continue;
+      for (const node of m.addedNodes) {
+        if (node.nodeType === Node.ELEMENT_NODE) {
+          if (node.id === ROOT_ID || node.classList?.contains("mlab-xr")) continue;
+          if (CJK_REGEX.test(node.textContent || "")) {
+            hasNewCJK = true;
+            break;
+          }
+        } else if (node.nodeType === Node.TEXT_NODE && CJK_REGEX.test(node.data || "")) {
+          hasNewCJK = true;
+          break;
+        }
+      }
+      if (hasNewCJK) break;
+    }
+    if (hasNewCJK) {
+      clearTimeout(mutationTimer);
+      mutationTimer = setTimeout(() => {
+        if (state.settings.enabled && state.settings.xrayMode !== "off" && document.body) {
+          ext.xray.colorizeCJKNodes(document.body, ext.xray.currentVersion());
+        }
+      }, 650);
+    }
+  });
+
+  // ============================================================================
+  // Initialization & Event Listeners
+  // ============================================================================
+
+  document.addEventListener("mousemove", onMouseMove, { passive: true });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      ext.popup.hidePopup();
+    }
+  });
+  document.addEventListener("mousedown", (e) => {
+    if (state.cardEl && !state.cardEl.classList.contains("hidden")) {
+      const target = e.target;
+      if (!target?.closest?.(`#${ROOT_ID}`)) {
+        ext.popup.hidePopup();
+      }
+    }
+  });
+
+  chrome.runtime.onMessage.addListener((msg) => {
+    if (msg?.type === "SETTINGS_CHANGED" && msg.settings) {
+      const prevMode = state.settings.xrayMode;
+      const prevSpacing = state.settings.xraySpacing;
+      const prevEnabled = state.settings.enabled;
+      state.settings = { ...settings, ...msg.settings };
+      if (!state.settings.enabled) {
+        ext.popup.hidePopup();
+        ext.xray.clearPageXRay();
+        return;
+      }
+      if (
+        prevMode !== state.settings.xrayMode ||
+        prevSpacing !== state.settings.xraySpacing ||
+        prevEnabled !== state.settings.enabled
+      ) {
+        ext.xray.applyPageXRay(true);
+      } else {
+        ext.xray.renderFloatingLegend();
+      }
+    } else if (msg?.type === "REFRESH_HIGHLIGHTS") {
+      ext.xray.applyPageXRay(true);
+    }
+  });
+
+  sendMsg({ type: "GET_SETTINGS" }).then((resp) => {
+    if (resp.ok && resp.settings) {
+      state.settings = { ...settings, ...resp.settings };
+    }
+    if (document.body) {
+      observer.observe(document.body, { childList: true, subtree: true });
+    }
+    if (state.settings.enabled && state.settings.xrayMode !== "off") {
+      ext.xray.applyPageXRay(false);
+    }
+  });
+})();

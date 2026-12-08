@@ -1,0 +1,45 @@
+package templates
+
+templ Layout(title, activeNav string, body templ.Component) {
+	<!doctype html>
+	<html lang="pt-BR">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+			<meta name="theme-color" content="#0b1120"/>
+			<title>{ title } · Mandarim Lab</title>
+			<link rel="stylesheet" href="/static/css/app.css"/>
+			<script src="/static/js/htmx.min.js" defer></script>
+			<script src="/static/js/study.js" defer></script>
+			<script src="/static/js/writing_pad.js" defer></script>
+			<script src="/static/js/games.js" defer></script>
+		</head>
+		<body>
+			<header class="topbar">
+				<div class="topbar-inner">
+					<a class="brand" href="/">
+						<span>汉字</span>
+						<span>Mandarim Lab</span>
+					</a>
+					<nav class="nav">
+						<a class={ "nav-link", templ.KV("active", activeNav == "dashboard") } href="/">Dashboard</a>
+						<a class={ "nav-link", templ.KV("active", activeNav == "study") } href="/study">Estudar</a>
+						<a class={ "nav-link", templ.KV("active", activeNav == "radicals") } href="/radicals">Radicais</a>
+						<a class={ "nav-link", templ.KV("active", activeNav == "dictionary") } href="/dictionary">Dicionário</a>
+						<a class={ "nav-link", templ.KV("active", activeNav == "games") } href="/games">Jogos</a>
+						<a class={ "nav-link", templ.KV("active", activeNav == "collection") } href="/collection">Coleção</a>
+						<a class={ "nav-link", templ.KV("active", activeNav == "game_hud") } href="/game-hud">Game HUD</a>
+						<a class="nav-link" href="/pwa/">App Mobile</a>
+						<a class={ "nav-link", templ.KV("active", activeNav == "settings") } href="/settings">Configurações</a>
+						<span id="sync-badge-host" hx-get="/web/sync-badge" hx-trigger="load, every 15s" hx-swap="innerHTML">
+							<span class="sync-pill is-syncing">● Local</span>
+						</span>
+					</nav>
+				</div>
+			</header>
+			<main class="container">
+				@body
+			</main>
+		</body>
+	</html>
+}

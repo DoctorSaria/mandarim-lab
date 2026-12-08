@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mandarim HUD</title>
+  <link rel="stylesheet" href="./overlay.css" />
+</head>
+<body>
+  <div id="hud-root" class="mode-above passive-mode">
+    <div id="hud-ar-layer" class="hud-ar-layer hidden"></div>
+    <div id="hud-bar" class="hud-bar">
+      <div id="hud-toolbar" class="hud-toolbar">
+        <div class="hud-left">
+          <span class="hud-brand">汉字 HUD</span>
+          <span id="hud-game-badge" class="hud-pill">default</span>
+          <span id="hud-mode-badge" class="hud-pill mode-pill">Passivo</span>
+          <span id="hud-outbox-badge" class="hud-pill outbox">0 pendentes</span>
+        </div>
+        <div class="hud-actions">
+          <button id="btn-capture-full" class="hud-btn primary" type="button" title="Capturar tela inteira ([)">🖥</button>
+          <button id="btn-capture" class="hud-btn" type="button" title="Capturar região marcada (])">📸</button>
+          <button id="btn-auto" class="hud-btn" type="button" title="Alternar Auto-OCR">Auto</button>
+          <button id="btn-region" class="hud-btn" type="button" title="Selecionar área da legenda">⬚ Região</button>
+          <button id="btn-cover" class="hud-btn" type="button" title="Alternar Cobrir / Acima">Acima</button>
+          <button id="btn-interactive" class="hud-btn" type="button" title="Voltar para modo passivo (click-through)">🔒 Passivo</button>
+          <button id="btn-menu" class="hud-btn" type="button" title="Abrir menu rápido">⚙</button>
+          <button id="btn-quit" class="hud-btn danger" type="button" title="Fechar HUD">✕</button>
+        </div>
+      </div>
+
+      <div id="hud-subtitles" class="hud-subtitles">
+        <div id="hud-zh-line" class="hud-zh-line empty">
+          HUD passivo — <code>[</code> tela toda · <code>]</code> região · <code>Alt+Shift+C</code> ativar/desativar · <code>/control</code>.
+        </div>
+        <div id="hud-tr-row" class="hud-tr-row">
+          <span id="hud-tr-text" class="hud-tr-text"></span>
+          <span id="hud-tr-meta" class="hud-tr-meta"></span>
+        </div>
+      </div>
+
+      <div id="hud-drawer" class="hud-drawer hidden">
+        <div class="drawer-grid">
+          <label class="drawer-field">
+            <span>Cores na legenda (Raio-X)</span>
+            <select id="sel-xray">
+              <option value="grammar">Gramática (Sujeito / Verbo / Partícula)</option>
+              <option value="srs">Meu Banco SRS (Estudado / Fila)</option>
+              <option value="off">Sem cores (Texto limpo)</option>
+            </select>
+          </label>
+
+          <label class="drawer-field">
+            <span>Posição do Overlay</span>
+            <select id="sel-overlay-mode">
+              <option value="above">Flutuar acima (blur transparente)</option>
+              <option value="cover">Cobrir legenda original (opaco)</option>
+              <option value="inplace">Em cima das palavras (AR)</option>
+            </select>
+          </label>
+
+          <label class="drawer-field">
+            <span>Direção da Tradução</span>
+            <select id="sel-direction">
+              <option value="zh:en">Mandarim → Inglês (Padrão)</option>
+              <option value="zh:pt">Mandarim → Português</option>
+              <option value="en:zh">Inglês → Mandarim</option>
+              <option value="pt:zh">Português → Mandarim</option>
+            </select>
+          </label>
+
+          <label class="drawer-field">
+            <span>Motor Tradutor</span>
+            <select id="sel-provider">
+              <option value="local_ct2">CTranslate2 Local (Offline)</option>
+              <option value="off">Desligado (Só Dicionário/Hanzi)</option>
+              <option value="cloud_api">Cloud API (Espaço futuro)</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="drawer-checks">
+          <label><input id="chk-pinyin" type="checkbox" checked /> Pinyin acima</label>
+          <label><input id="chk-zhuyin" type="checkbox" /> Zhuyin</label>
+          <label><input id="chk-cover-auto" type="checkbox" /> Auto OCR em Cobrir</label>
+          <span id="hud-region-label" class="drawer-meta">Região: não definida</span>
+          <span id="hud-health-label" class="drawer-meta">OCR/CT2: verificando...</span>
+        </div>
+
+        <form id="quick-form" class="quick-form">
+          <input id="quick-input" class="quick-input" type="text" placeholder="Testar frase ou traduzir rápido..." />
+          <button class="hud-btn primary" type="submit">Analisar</button>
+        </form>
+        <div id="hud-feedback" class="hud-feedback hidden"></div>
+      </div>
+    </div>
+
+    <div id="hud-toast" class="hud-toast hidden"></div>
+    <div id="hud-popup" class="hud-popup hidden"></div>
+  </div>
+
+  <script src="./overlay.js"></script>
+</body>
+</html>

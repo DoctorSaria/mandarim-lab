@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mandarim HUD · Controle Externo</title>
+  <style>
+    :root { color-scheme: dark; --bg: #0b1120; --card: #111a2e; --border: #24324d; --text: #f8fafc; --muted: #94a3b8; --blue: #2563eb; --gold: #fbbf24; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); padding: 18px; }
+    .wrap { max-width: 1020px; margin: 0 auto; display: grid; gap: 14px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+    h1, h2 { margin: 0 0 10px; font-size: 16px; color: var(--gold); }
+    h1 { font-size: 20px; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .btn { border: 1px solid #334155; background: #1e293b; color: #f8fafc; border-radius: 8px; padding: 7px 11px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+    .btn:hover { background: #334155; }
+    .btn.primary { background: var(--blue); border-color: #60a5fa; }
+    .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
+    label.fld { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+    input[type="text"], input[type="number"], select {
+      background: #0b1222; color: var(--text); border: 1px solid #334155; border-radius: 7px; padding: 6px 8px; font-size: 13px;
+    }
+    .hk-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 8px; }
+    .hk-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #0d1629; border: 1px solid #1e293b; border-radius: 8px; padding: 7px 10px; }
+    .hk-row small { display: block; color: var(--muted); font-size: 11px; }
+    .hk-row input { width: 135px; font-family: monospace; text-align: center; }
+    .hist-item { padding: 7px 10px; border-radius: 8px; background: #0d1629; border: 1px solid #1e293b; cursor: pointer; display: flex; justify-content: space-between; gap: 10px; }
+    .hist-item:hover { border-color: #3b82f6; }
+    .sub-box { font-size: 22px; font-weight: 700; margin-bottom: 4px; }
+    .muted { color: var(--muted); font-size: 12.5px; }
+    .msg { font-size: 12.5px; color: #86efac; min-height: 18px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <div class="row" style="justify-content: space-between;">
+        <h1>🎮 Mandarim HUD · Controle &amp; Edição Fora do Jogo</h1>
+        <span id="status-pill" class="muted">Conectando...</span>
+      </div>
+      <div class="sub-box" id="cur-zh">Nenhuma legenda ativa ainda</div>
+      <div class="muted" id="cur-tr"></div>
+      <div id="ctl-msg" class="msg" style="margin-top:6px;"></div>
+    </div>
+
+    <div class="card">
+      <h2>Comandos Ao Vivo (Controle Remoto)</h2>
+      <div class="row">
+        <button class="btn primary" data-act="capture_full">🖥 Tela Toda</button>
+        <button class="btn" data-act="capture">📸 Capturar Região</button>
+        <button class="btn" data-act="toggle_visible">👁 Ativar / Desativar HUD</button>
+        <button class="btn" data-act="toggle_auto">⏯ Auto-OCR</button>
+        <button class="btn" data-act="toggle_mode">🔄 Cobrir / Acima</button>
+        <button class="btn" data-act="toggle_xray">🎨 Cores Raio-X</button>
+        <button class="btn" data-act="toggle_interactive">🖱 Passivo / Clicável</button>
+        <button class="btn" data-act="select_region">⬚ Região (slurp)</button>
+      </div>
+      <div class="row" style="margin-top:8px;">
+        <button class="btn" data-act="prev_word">◀ Palavra</button>
+        <button class="btn" data-act="next_word">Palavra ▶</button>
+        <button class="btn" data-act="prev_line">▲ Linha Anterior</button>
+        <button class="btn" data-act="next_line">Linha Seguinte ▼</button>
+        <button class="btn primary" data-act="mine_word">+ Minerar Palavra</button>
+        <button class="btn" data-act="mine_hanzi">+ Minerar Hanzi</button>
+        <button class="btn" data-act="play_audio">🔊 Ouvir Áudio</button>
+        <button class="btn" data-act="cycle_lang">🌐 Trocar Idioma</button>
+      </div>
+      <form id="sub-form" class="row" style="margin-top:10px;">
+        <input id="sub-input" type="text" style="flex:1; min-width:220px;" placeholder="Enviar frase manual para testar ou traduzir no HUD..." />
+        <button class="btn primary" type="submit">Enviar ao HUD</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>Aparência Blur Sem Moldura &amp; Comportamento</h2>
+      <form id="cfg-form">
+        <div class="grid2">
+          <label class="fld">Blur de fundo (0 a 32 px)
+            <input id="c-blur" type="number" min="0" max="32" />
+          </label>
+          <label class="fld">Opacidade modo Acima (0.00 a 0.95)
+            <input id="c-bg-alpha" type="number" step="0.02" min="0" max="0.95" />
+          </label>
+          <label class="fld">Opacidade modo Cobrir (0.30 a 0.98)
+            <input id="c-cover-alpha" type="number" step="0.02" min="0.30" max="0.98" />
+          </label>
+          <label class="fld">Fonte Chinês (px)
+            <input id="c-zh-size" type="number" min="16" max="48" />
+          </label>
+          <label class="fld">Fonte Tradução (px)
+            <input id="c-tr-size" type="number" min="11" max="28" />
+          </label>
+        </div>
+        <div class="row" style="margin-top:10px; gap:16px;">
+          <label><input id="c-clickthrough" type="checkbox" /> Puramente visual por padrão (click-through)</label>
+          <label><input id="c-toolbar" type="checkbox" /> Mostrar barra de botões mesmo passivo</label>
+          <label><input id="c-clipboard" type="checkbox" /> Monitorar Clipboard (wl-paste)</label>
+          <label><input id="c-thumb" type="checkbox" /> Salvar recorte PNG ao minerar</label>
+          <label><input id="c-evdev" type="checkbox" /> Atalhos globais evdev</label>
+        </div>
+        <h2 style="margin-top:16px;">Comandos &amp; Atalhos Padrão</h2>
+        <div id="hk-list" class="hk-grid"></div>
+        <div class="row" style="margin-top:12px;">
+          <button class="btn primary" type="submit">💾 Salvar Configurações no Disco</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>Histórico da Sessão (clique para reexibir no HUD)</h2>
+      <div id="hist-list" style="display:grid; gap:6px;"></div>
+    </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let actions = [];
+    let cfg = null;
+
+    function msg(t) { $("ctl-msg").textContent = t; }
+
+    async function postJSON(url, body) {
+      const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || "HTTP " + r.status);
+      return d;
+    }
+
+    function renderConfig(c, acts) {
+      cfg = c;
+      if (Array.isArray(acts)) actions = acts;
+      $("c-blur").value = c.blur_px;
+      $("c-bg-alpha").value = c.bg_opacity;
+      $("c-cover-alpha").value = c.cover_opacity;
+      $("c-zh-size").value = c.font_size_zh;
+      $("c-tr-size").value = c.font_size_tr;
+      $("c-clickthrough").checked = c.click_through_default;
+      $("c-toolbar").checked = c.show_toolbar;
+      $("c-clipboard").checked = c.watch_clipboard;
+      $("c-thumb").checked = c.save_capture_thumb;
+      $("c-evdev").checked = c.enable_evdev_hotkeys;
+
+      $("hk-list").innerHTML = actions.map((a) => `
+        <div class="hk-row">
+          <div>
+            <strong>${a.label_pt}</strong>
+            <small><code>mandarim-hud ctl ${a.ctl_command}</code></small>
+          </div>
+          <input type="text" data-hk="${a.action}" value="${(c.hotkeys && c.hotkeys[a.action]) || ""}" placeholder="Sem atalho" />
+        </div>
+      `).join("");
+    }
+
+    async function refreshHistory() {
+      const d = await fetch("/api/history").then((r) => r.json());
+      const items = (d.items || []).slice().reverse();
+      $("hist-list").innerHTML = items.length === 0
+        ? '<span class="muted">Nenhuma legenda capturada ainda nesta sessão.</span>'
+        : items.map((it) => `
+          <div class="hist-item" data-sub="${encodeURIComponent(it.text)}">
+            <span>${it.text}</span>
+            <span class="muted">${it.translation?.target_text || ""}</span>
+          </div>
+        `).join("");
+    }
+
+    async function boot() {
+      const st = await fetch("/api/state").then((r) => r.json());
+      renderConfig(st.config, st.actions || []);
+      if (st.subtitle) {
+        $("cur-zh").textContent = st.subtitle.text;
+        $("cur-tr").textContent = st.subtitle.translation?.target_text || "";
+      }
+      $("status-pill").textContent = `Jogo: ${st.profile.game_id} · ${st.hud_ui.interactive ? "Clicável" : "Passivo"} · Outbox: ${st.pending_outbox}`;
+      refreshHistory();
+
+      const es = new EventSource("/api/events");
+      es.addEventListener("subtitle", (e) => {
+        const s = JSON.parse(e.data);
+        $("cur-zh").textContent = s.text;
+        $("cur-tr").textContent = s.translation?.target_text || "";
+        refreshHistory();
+      });
+      es.addEventListener("config", (e) => renderConfig(JSON.parse(e.data)));
+      es.addEventListener("hud_ui", (e) => {
+        const ui = JSON.parse(e.data);
+        $("status-pill").textContent = `${ui.interactive ? "Clicável" : "Passivo"} · ${ui.visible ? "Visível" : "Oculto"} · Seleção: ${ui.selected_token_idx}`;
+      });
+      es.addEventListener("toast", (e) => msg(JSON.parse(e.data).text || ""));
+    }
+
+    document.addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-act]");
+      if (btn) {
+        try {
+          const r = await postJSON("/api/action", { action: btn.dataset.act });
+          msg(r.message || "OK");
+        } catch (err) { msg("Erro: " + err.message); }
+        return;
+      }
+      const hi = e.target.closest("[data-sub]");
+      if (hi) {
+        await postJSON("/api/subtitle", { text: decodeURIComponent(hi.dataset.sub), source: "history" }).catch(() => {});
+      }
+    });
+
+    $("sub-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const t = $("sub-input").value.trim();
+      if (!t) return;
+      try {
+        await postJSON("/api/subtitle", { text: t, source: "control_panel" });
+        $("sub-input").value = "";
+      } catch (err) { msg("Erro: " + err.message); }
+    });
+
+    $("cfg-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const hotkeys = {};
+      for (const inp of document.querySelectorAll("[data-hk]")) {
+        hotkeys[inp.dataset.hk] = inp.value.trim();
+      }
+      try {
+        await postJSON("/api/config", {
+          blur_px: Number($("c-blur").value),
+          bg_opacity: Number($("c-bg-alpha").value),
+          cover_opacity: Number($("c-cover-alpha").value),
+          font_size_zh: Number($("c-zh-size").value),
+          font_size_tr: Number($("c-tr-size").value),
+          click_through_default: $("c-clickthrough").checked,
+          show_toolbar: $("c-toolbar").checked,
+          watch_clipboard: $("c-clipboard").checked,
+          save_capture_thumb: $("c-thumb").checked,
+          enable_evdev_hotkeys: $("c-evdev").checked,
+          hotkeys,
+        });
+        msg("Configurações e atalhos salvos com sucesso!");
+      } catch (err) { msg("Erro ao salvar: " + err.message); }
+    });
+
+    boot();
+  </script>
+</body>
+</html>
