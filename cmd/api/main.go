@@ -172,7 +172,7 @@ func run() error {
 		return fmt.Errorf("falha ao pré-aquecer knownCache: %w", err)
 	}
 
-	port := envOrDefault("PORT", "8080")
+	port := envOrDefault("PORT", "18760")
 	httpSrv := &http.Server{
 		Addr:              ":" + port,
 		Handler:           withLocalAuth(uid, srv.Routes()),

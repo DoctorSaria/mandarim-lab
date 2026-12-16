@@ -14,6 +14,9 @@
     "P", "DIV", "LI", "TD", "TH", "H1", "H2", "H3", "H4", "H5", "H6",
     "BLOCKQUOTE", "ARTICLE", "SECTION", "MAIN", "HEADER", "FOOTER", "PRE", "DD", "DT",
   ]);
+  const SKIP_TAGS = new Set([
+    "SCRIPT", "STYLE", "NOSCRIPT", "TEXTAREA", "INPUT", "SELECT", "OPTION", "SVG", "CODE", "PRE",
+  ]);
 
   let hoverTimer = null;
   let lastClientX = 0;
@@ -343,7 +346,7 @@
 
   // Incremental observer for dynamically loaded content (SPAs, infinite scroll)
   const observer = new MutationObserver((mutations) => {
-    if (ext.xray.isApplying() || !state.settings.enabled || state.settings.xrayMode === "off" || isOwnSRSInterface()) return;
+    if (ext.xray.isApplying() || !state.settings.enabled || state.settings.xrayMode === "off" || ext.xray.isOwnSRSInterface()) return;
     let hasNewCJK = false;
     for (const m of mutations) {
       if (m.target?.closest?.(`#${ROOT_ID}`)) continue;

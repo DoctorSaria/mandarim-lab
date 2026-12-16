@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"github.com/rubuska/mandarim-lab/internal/dictionary"
@@ -19,6 +20,7 @@ import (
 	"github.com/rubuska/mandarim-lab/internal/supabase"
 	"github.com/rubuska/mandarim-lab/internal/translator"
 	"github.com/rubuska/mandarim-lab/web"
+	"github.com/rubuska/mandarim-lab/web/templates"
 )
 
 // Server serves the 3-layer lexical REST API, local-first audio files, Web SRS UI, and Mobile PWA.
@@ -38,6 +40,13 @@ type Server struct {
 
 	detailMu         sync.RWMutex
 	hanziDetailCache map[string]supabase.HanziDetail
+
+	sidecarMu        sync.Mutex
+	sidecarCached    templates.SidecarBadgeStatus
+	sidecarCheckedAt time.Time
+
+	ttsEndpoint   string
+	ttsHTTPClient *http.Client
 }
 
 // SetSyncController attaches the background sync controller for status badges and sync triggers.
@@ -68,6 +77,45 @@ func (s *Server) currentSyncStatus() localdb.SyncStatus {
 	return s.syncCtrl.Status()
 }
 
+func (s *Server) currentSidecarBadge(ctx context.Context) templates.SidecarBadgeStatus {
+	s.sidecarMu.Lock()
+	if !s.sidecarCheckedAt.IsZero() && time.Since(s.sidecarCheckedAt) < 5*time.Second {
+		cached := s.sidecarCached
+		s.sidecarMu.Unlock()
+		return cached
+	}
+	s.sidecarMu.Unlock()
+
+	var next templates.SidecarBadgeStatus
+	if s.translator == nil {
+		next = templates.SidecarBadgeStatus{
+			Available: false,
+			Message:   "Tradutor não inicializado",
+		}
+	} else {
+		probeCtx, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
+		defer cancel()
+		providers := s.translator.Status(probeCtx)
+		for _, p := range providers {
+			if p.Name == translator.ProviderLocalCT2 {
+				next = templates.SidecarBadgeStatus{
+					Available: p.Available,
+					Model:     p.Model,
+					Device:    p.Device,
+					Message:   p.Message,
+				}
+				break
+			}
+		}
+	}
+
+	s.sidecarMu.Lock()
+	s.sidecarCached = next
+	s.sidecarCheckedAt = time.Now()
+	s.sidecarMu.Unlock()
+	return next
+}
+
 // NewServer constructs a configured Server instance.
 func NewServer(engine *dictionary.Engine, store APIStore, authMode, mediaDir, supabaseURL, audioBucket string) *Server {
 	return &Server{
@@ -79,7 +127,14 @@ func NewServer(engine *dictionary.Engine, store APIStore, authMode, mediaDir, su
 		audioBucket:      audioBucket,
 		knownCache:       make(map[string]*dictionary.UserKnownSnapshot),
 		hanziDetailCache: make(map[string]supabase.HanziDetail),
+		ttsEndpoint:      defaultTTSEndpoint,
+		ttsHTTPClient:    &http.Client{Timeout: 4 * time.Second},
 	}
+}
+
+// SetTTSEndpoint overrides the online zh-CN TTS endpoint (or disables it when empty, e.g. in offline tests).
+func (s *Server) SetTTSEndpoint(endpoint string) {
+	s.ttsEndpoint = strings.TrimSpace(endpoint)
 }
 
 // Routes registers all HTTP endpoints (JSON API, Web SRS UI, static assets, and local-first media).
@@ -99,6 +154,11 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /dictionary/entry", s.handleDictionaryEntry)
 	mux.HandleFunc("POST /dictionary/mine-hanzi", s.handleDictionaryMineHanzi)
 	mux.HandleFunc("POST /dictionary/mine-vocab", s.handleDictionaryMineVocab)
+	mux.HandleFunc("GET /reader", s.handleReaderPage)
+	mux.HandleFunc("POST /reader/analyze", s.handleReaderAnalyze)
+	mux.HandleFunc("DELETE /reader/texts/{id}", s.handleReaderDeleteText)
+	mux.HandleFunc("GET /reader/inspect", s.handleReaderInspect)
+	mux.HandleFunc("POST /reader/unlock-hanzi", s.handleReaderUnlockHanzi)
 	mux.HandleFunc("GET /games", s.handleGamesPage)
 	mux.HandleFunc("GET /web/hanzi/{char}/drawer", s.handleHanziDrawer)
 	mux.HandleFunc("GET /collection", s.handleCollection)
@@ -136,6 +196,11 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/dictionary/search", s.handleDictionarySearchAPI)
 	mux.HandleFunc("GET /api/v1/dictionary/lookup", s.handleLookup)
 	mux.HandleFunc("GET /api/v1/games/session", s.handleGamesSessionAPI)
+	mux.HandleFunc("POST /api/v1/games/check-typing", s.handleGamesCheckTypingAPI)
+	mux.HandleFunc("POST /api/v1/games/progress", s.handleGamesProgressAPI)
+	mux.HandleFunc("GET /api/v1/games/custom-sentences", s.handleGamesCustomListAPI)
+	mux.HandleFunc("POST /api/v1/games/custom-sentences", s.handleGamesCustomCreateAPI)
+	mux.HandleFunc("DELETE /api/v1/games/custom-sentences/{id}", s.handleGamesCustomDeleteAPI)
 	mux.HandleFunc("GET /api/v1/examples", s.handleExamples)
 	mux.HandleFunc("GET /api/v1/hanzi/{char}", s.handleHanziDetail)
 	mux.HandleFunc("GET /api/v1/user/known-map", s.handleKnownMap)
@@ -144,6 +209,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/ocr/analyze", s.handleOCRAnalyze)
 	mux.HandleFunc("POST /api/v1/translate", s.handleTranslate)
 	mux.HandleFunc("GET /api/v1/translate/status", s.handleTranslateStatus)
+	mux.HandleFunc("GET /api/v1/tts", s.handleTTS)
 	mux.HandleFunc("GET /media/{path...}", s.handleMedia)
 	return withCORS(mux)
 }

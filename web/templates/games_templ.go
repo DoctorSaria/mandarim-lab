@@ -9,9 +9,13 @@ package templates
 import "github.com/a-h/templ"
 import templruntime "github.com/a-h/templ/runtime"
 
-import "github.com/rubuska/mandarim-lab/internal/supabase"
+import (
+	"fmt"
 
-func GamesPage(stats supabase.DashboardStats) templ.Component {
+	"github.com/rubuska/mandarim-lab/internal/supabase"
+)
+
+func GamesPage(stats supabase.DashboardStats, prog supabase.GameProgressSummary) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -28,7 +32,7 @@ func GamesPage(stats supabase.DashboardStats) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = Layout("Jogos Ativos", "games", gamesBody(stats)).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = Layout("Jornada de Frases", "games", gamesBody(stats, prog)).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -36,7 +40,7 @@ func GamesPage(stats supabase.DashboardStats) templ.Component {
 	})
 }
 
-func gamesBody(stats supabase.DashboardStats) templ.Component {
+func gamesBody(stats supabase.DashboardStats, prog supabase.GameProgressSummary) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -53,7 +57,72 @@ func gamesBody(stats supabase.DashboardStats) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div data-games-root><div class=\"card\" style=\"margin-bottom: 16px;\"><div style=\"display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;\"><div><h1 class=\"card-title\" style=\"font-size: 20px; margin-bottom: 4px;\">Treino Ativo (Jogos com seus Dados Reais)</h1><p style=\"margin: 0; color: var(--muted); font-size: 13px;\">Usa diretamente suas frases <code>i+1</code> do Tatoeba, pares sósias de <code>hanzi_confusables</code> e os 214 radicais de Kangxi — 100% local e zero tokens.</p></div><div style=\"display: flex; gap: 8px; flex-wrap: wrap; align-items: center;\"><span class=\"badge hsk\">Pontos: <strong id=\"game-score\">0</strong></span> <span class=\"badge hanzi\">Combo: <strong id=\"game-combo\">0x</strong></span> <span class=\"badge\">Rodada: <strong id=\"game-progress\">1/10</strong></span> <span id=\"game-timer-pill\" class=\"badge vocab hidden\">Tempo: <strong id=\"game-timer\">45s</strong></span></div></div><div class=\"games-mode-tabs\" style=\"margin-top: 14px;\"><button type=\"button\" class=\"game-mode-btn active\" data-game-mode=\"sentence_builder\">🧩 Montagem de Frases (Tatoeba)</button> <button type=\"button\" class=\"game-mode-btn\" data-game-mode=\"audio_confusables\">🎧 Áudio &amp; Tons vs Sósias</button> <button type=\"button\" class=\"game-mode-btn\" data-game-mode=\"radical_sprint\">⚡ Sprint de Radicais Kangxi</button></div></div><div id=\"games-stage\"></div></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div data-games-root><div class=\"card\" style=\"margin-bottom: 16px;\"><div style=\"display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;\"><div><h1 class=\"card-title\" style=\"font-size: 20px; margin-bottom: 4px;\">Jornada Progressiva de Frases</h1><p style=\"margin: 0; color: var(--muted); font-size: 13px;\">Frases reais <strong>sem repetição</strong> (PT-BR prioritário + EN para ampliar cobertura <code>i+1</code>), pronúncia <strong>Putonghua</strong> e mineração direta para o seu SRS.</p></div><div style=\"display: flex; gap: 8px; flex-wrap: wrap; align-items: center;\"><span class=\"badge hanzi\">Nv. <strong id=\"game-level\">")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		var templ_7745c5c3_Var3 string
+		templ_7745c5c3_Var3, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", prog.Level))
+		if templ_7745c5c3_Err != nil {
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/games.templ`, Line: 24, Col: 90}
+		}
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var3))
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "</strong></span> <span class=\"badge\">Vencidas: <strong id=\"game-mastered\">")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		var templ_7745c5c3_Var4 string
+		templ_7745c5c3_Var4, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", prog.MasteredCount))
+		if templ_7745c5c3_Err != nil {
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/games.templ`, Line: 25, Col: 101}
+		}
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var4))
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "</strong></span> <span class=\"badge hsk\">Pontos: <strong id=\"game-score\">0</strong></span> <span class=\"badge\">Combo: <strong id=\"game-combo\">0x</strong></span> <span class=\"badge\">Rodada: <strong id=\"game-progress\">1/10</strong></span></div></div><div class=\"game-xp-row\"><div class=\"progress-track\" style=\"flex: 1; height: 8px;\"><div id=\"game-xp-bar\" class=\"progress-fill-vocab\" style=\"")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		var templ_7745c5c3_Var5 string
+		templ_7745c5c3_Var5, templ_7745c5c3_Err = templruntime.SanitizeStyleAttributeValues(pctAttr(prog.LevelXP, prog.NextLevelXP))
+		if templ_7745c5c3_Err != nil {
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/games.templ`, Line: 34, Col: 102}
+		}
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var5))
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "\"></div></div><span id=\"game-xp-label\" style=\"font-size: 11.5px; color: var(--muted); white-space: nowrap;\">")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		var templ_7745c5c3_Var6 string
+		templ_7745c5c3_Var6, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d / %d XP", prog.LevelXP, prog.NextLevelXP))
+		if templ_7745c5c3_Err != nil {
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/games.templ`, Line: 37, Col: 64}
+		}
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var6))
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "</span></div><div class=\"game-toolbar-group\" style=\"margin-top: 12px;\"><span class=\"game-toolbar-lbl\">Formato:</span><div class=\"games-mode-tabs\"><button type=\"button\" class=\"game-mode-btn active\" data-game-format=\"mixed\">🎯 Jornada Mista</button> <button type=\"button\" class=\"game-mode-btn\" data-game-format=\"assemble\">🧩 Montagem</button> <button type=\"button\" class=\"game-mode-btn\" data-game-format=\"cloze\">🕳️ Lacuna</button> <button type=\"button\" class=\"game-mode-btn\" data-game-format=\"typing\">⌨️ Digitação (Hanzi/Pinyin)</button></div></div><div class=\"game-toolbar-group\" style=\"margin-top: 8px;\"><span class=\"game-toolbar-lbl\">Faixa:</span><div class=\"games-mode-tabs\" style=\"flex: 1;\"><button type=\"button\" class=\"game-track-btn active\" data-game-track=\"auto\">✨ Avançar (Auto)</button> <button type=\"button\" class=\"game-track-btn\" data-game-track=\"consolidation\">🟢 Consolidação (90–100%)</button> <button type=\"button\" class=\"game-track-btn\" data-game-track=\"expansion\">🟡 Expansão i+1 (70–90%)</button> <button type=\"button\" class=\"game-track-btn\" data-game-track=\"challenge\">🔥 Desafio</button> <button type=\"button\" class=\"game-track-btn\" data-game-track=\"custom\">📌 Minhas Frases (<span id=\"game-custom-count\">")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		var templ_7745c5c3_Var7 string
+		templ_7745c5c3_Var7, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", prog.CustomCount))
+		if templ_7745c5c3_Err != nil {
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/games.templ`, Line: 59, Col: 92}
+		}
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var7))
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "</span>)</button></div><button type=\"button\" class=\"btn btn-blue btn-sm\" id=\"btn-toggle-custom-panel\">＋ Adicionar Frase</button></div><div id=\"custom-sentence-panel\" class=\"game-custom-panel hidden\"><div style=\"display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;\"><strong style=\"font-size: 13.5px; color: #fef3c7;\">Adicionar frase da internet, jogo ou estudo</strong> <button type=\"button\" class=\"btn btn-ghost btn-sm\" id=\"btn-play-custom-track\">▶ Jogar Minhas Frases</button></div><div class=\"game-custom-form\"><input id=\"custom-zh\" class=\"input\" type=\"text\" placeholder=\"Frase em mandarim (ex.: 我在学一个新的词。)\"><div style=\"display: flex; gap: 6px;\"><input id=\"custom-pt\" class=\"input\" style=\"flex: 1;\" type=\"text\" placeholder=\"Tradução em PT/EN (opcional — pode traduzir com IA)\"> <button type=\"button\" class=\"btn btn-ghost btn-sm\" id=\"btn-custom-translate\">🌐 Traduzir IA</button></div><div style=\"display: flex; gap: 6px; flex-wrap: wrap;\"><input id=\"custom-note\" class=\"input\" style=\"flex: 1; min-width: 180px;\" type=\"text\" placeholder=\"Origem opcional (ex.: Internet, HSK 3, Endfield)\"> <button type=\"button\" class=\"btn btn-primary btn-sm\" id=\"btn-custom-save\">💾 Salvar Frase</button></div></div><div id=\"custom-sentence-msg\" style=\"margin-top: 6px;\"></div><div id=\"custom-sentences-list\" class=\"custom-sent-list\"></div></div></div><div id=\"games-stage\"></div></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

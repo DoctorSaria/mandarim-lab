@@ -1,6 +1,6 @@
 # Mandarim Lab Companion (`apps/extension`)
 
-Extensão **Manifest V3** (Chrome / **Brave** / Chromium / Firefox) em **Vanilla JS enxuto** (zero frameworks pesados), integrada diretamente ao backend Go do Mandarim Lab (`http://localhost:8080`).
+Extensão **Manifest V3** (Chrome / **Brave** / Chromium / Firefox) em **Vanilla JS enxuto** (zero frameworks pesados), integrada diretamente ao backend Go do Mandarim Lab (`http://localhost:18760`).
 
 ## Como Instalar e Testar no Brave
 
@@ -27,6 +27,6 @@ Extensão **Manifest V3** (Chrome / **Brave** / Chromium / Firefox) em **Vanilla
   - `src/text_utils.js` — detecção Unicode CJK e extração de contexto.
   - `src/popup_view.js` — renderização isolada em Shadow DOM, áudio e traços SVG.
   - `src/xray.js` — classificadores gramaticais/SRS e coloração DOM.
-  - `src/content.js` & `src/background.js` — coordenador hover/mineração e ponte CORS com `localhost:8080`.
+  - `src/content.js` & `src/background.js` — coordenador hover/mineração e ponte CORS com `localhost:18760`.
 - **Atalho Rápido**: `Alt+Shift+M` liga/desliga o leitor hover a qualquer momento.
 - **Testes**: `node --test apps/extension/tests/*.test.mjs`.

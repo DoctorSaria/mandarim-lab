@@ -116,3 +116,10 @@ func firstNStrings(items []string, n int) []string {
 func domainState(raw string) domain.FSRSState {
 	return domain.FSRSState(raw)
 }
+
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}

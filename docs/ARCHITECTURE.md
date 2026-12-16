@@ -82,7 +82,7 @@ flowchart TD
   - `src/text_utils.js`: helpers puros de detecção CJK, extração de sentença e badge SRS.
   - `src/popup_view.js`: renderização em **Shadow DOM** isolado do popup 3 camadas (Hanzi → Palavra → PoS), áudio, traços SVG, sósias e exemplo Tatoeba `i+1`.
   - `src/xray.js`: classificadores puros + motor DOM do **Modo Raio-X** (coloração por Função Gramatical ou Progresso SRS + legenda flutuante).
-  - `src/content.js` & `src/background.js`: coordenador leve de hover/clique, cache local e comunicação segura com `localhost:8080`.
+  - `src/content.js` & `src/background.js`: coordenador leve de hover/clique, cache local e comunicação segura com `localhost:18760`.
 
 ### Pilar 4: PWA Unificado (`apps/pwa/`) & Game HUD Linux (`apps/game-translator/`)
 - **PWA Offline Standalone em ES Modules Nativo (`apps/pwa/js/`)**:
@@ -123,7 +123,7 @@ Texto Bruto ("中国企业发展很快")
    - No startup do `cmd/api`, o servidor carrega a Trie em memória (a partir do banco ou arquivo local), oferecendo segmentação de frases inteiras e lookup em **sub-milissegundo (< 0.2 ms)** sem bater no Postgres a cada hover.
    - Endpoints como `GET /api/v1/dictionary/lookup?text=...` e `POST /api/v1/dictionary/segment` servem tanto o Web SRS, quanto o Game Translator Linux e a Extensão MV3.
 2. **Na Extensão de Navegador (`apps/extension/`) — Cache Local + Sync Incremental**:
-   - **Fase Inicial (M4.1)**: a extensão consulta `http://localhost:8080/api/v1/dictionary/lookup` (ou a instância publicada) com cache LRU no memória/IndexedDB do Service Worker + sincroniza um mapa compacto `Map<simplified, card_state>` (~200 KB) das palavras conhecidas/em estudo do usuário para fazer o *Known-Word Highlighting* instantâneo na página inteira sem N chamadas HTTP.
+   - **Fase Inicial (M4.1)**: a extensão consulta `http://localhost:18760/api/v1/dictionary/lookup` (ou a instância publicada) com cache LRU no memória/IndexedDB do Service Worker + sincroniza um mapa compacto `Map<simplified, card_state>` (~200 KB) das palavras conhecidas/em estudo do usuário para fazer o *Known-Word Highlighting* instantâneo na página inteira sem N chamadas HTTP.
    - **Evolução Offline Opcional (M4.2)**: como `internal/dictionary` em Go é puro (sem CGO), ele pode ser compilado diretamente para `dictionary.wasm` (ou exportar um snapshot JSON compacto para IndexedDB) permitindo hover popup 100% offline dentro do Service Worker da extensão.
 
 ---
@@ -140,7 +140,7 @@ Como o **Supabase Cloud** é o hub central para sincronizar **PC Principal, outr
 3. **Identidade Compatível com `auth.users` Desde o Dia 1**:
    - No MVP local (`AUTH_MODE=local_single_user`), usamos o UUID real do seu usuário em `auth.users` do Supabase (`LOCAL_USER_ID` no `.env`). Dessa forma, todo card estudado localmente já fica salvo na sua conta real na nuvem, pronto para sincronizar com o celular sem migração de dados.
 4. **Compatibilidade Brave / Chromium na Extensão MV3**:
-   - `content.js` renderiza o popup em **Shadow DOM** isolado e nunca faz `fetch` direto para `http://localhost:8080` a partir de páginas `https://` (evitando bloqueio do **Brave Shields** e Mixed Content). Toda chamada passa via `chrome.runtime.sendMessage` pelo Service Worker `background.js`.
+   - `content.js` renderiza o popup em **Shadow DOM** isolado e nunca faz `fetch` direto para `http://localhost:18760` a partir de páginas `https://` (evitando bloqueio do **Brave Shields** e Mixed Content). Toda chamada passa via `chrome.runtime.sendMessage` pelo Service Worker `background.js`.
 
 ---
 

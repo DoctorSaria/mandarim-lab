@@ -14,6 +14,7 @@ type CardSummary struct {
 	CardID    string           `json:"card_id"`
 	State     domain.FSRSState `json:"state"`
 	Reps      int32            `json:"reps"`
+	Lapses    int32            `json:"lapses,omitempty"`
 	Stability float64          `json:"stability"`
 }
 
@@ -55,6 +56,7 @@ type HanziLayer struct {
 	CardStatus       string           `json:"card_status"`
 	CardID           string           `json:"card_id,omitempty"`
 	Reps             int32            `json:"reps,omitempty"`
+	Lapses           int32            `json:"lapses,omitempty"`
 	Stability        float64          `json:"stability,omitempty"`
 	Confusables      []ConfusableHint `json:"confusables,omitempty"`
 }
@@ -87,6 +89,7 @@ type WordLayer struct {
 	AlternateReadings []AlternateReading `json:"alternate_readings,omitempty"`
 	CardStatus        string             `json:"card_status"`
 	CardID            string             `json:"card_id,omitempty"`
+	Lapses            int32              `json:"lapses,omitempty"`
 	HanziGateReady    bool               `json:"hanzi_gate_ready"`
 	MissingHanzi      []string           `json:"missing_hanzi,omitempty"`
 }
@@ -590,11 +593,13 @@ func (e *Engine) lookupWordLocked(surface string, known *UserKnownSnapshot) (*Wo
 				hl.CardStatus = string(cs.State)
 				hl.CardID = cs.CardID
 				hl.Reps = cs.Reps
+				hl.Lapses = cs.Lapses
 				hl.Stability = cs.Stability
 			} else if cs, ok := known.Hanzi[lit]; ok {
 				hl.CardStatus = string(cs.State)
 				hl.CardID = cs.CardID
 				hl.Reps = cs.Reps
+				hl.Lapses = cs.Lapses
 				hl.Stability = cs.Stability
 			}
 		}
@@ -607,12 +612,14 @@ func (e *Engine) lookupWordLocked(surface string, known *UserKnownSnapshot) (*Wo
 				if cs, ok := known.VocabByID[word.VocabID]; ok {
 					word.CardStatus = string(cs.State)
 					word.CardID = cs.CardID
+					word.Lapses = cs.Lapses
 				}
 			}
 			if word.CardStatus == "none" {
 				if cs, ok := known.VocabBySimplified[word.Simplified]; ok {
 					word.CardStatus = string(cs.State)
 					word.CardID = cs.CardID
+					word.Lapses = cs.Lapses
 				}
 			}
 		}

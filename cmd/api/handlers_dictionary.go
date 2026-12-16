@@ -139,6 +139,10 @@ func (s *Server) handleDictionaryMineHanzi(w http.ResponseWriter, r *http.Reques
 	}
 	lit := strings.TrimSpace(r.FormValue("literal"))
 	sent := strings.TrimSpace(r.FormValue("sentence"))
+	sourceTitle := strings.TrimSpace(r.FormValue("source_title"))
+	if sourceTitle == "" {
+		sourceTitle = "Dicionário Pleco"
+	}
 	userID := userIDFromContext(r.Context())
 
 	var fallback *domain.Hanzi
@@ -157,7 +161,7 @@ func (s *Server) handleDictionaryMineHanzi(w http.ResponseWriter, r *http.Reques
 		Literal:      lit,
 		SentenceText: sent,
 		SourceType:   string(domain.SourceManual),
-		SourceTitle:  "Dicionário Pleco",
+		SourceTitle:  sourceTitle,
 	}, fallback); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
@@ -177,6 +181,14 @@ func (s *Server) handleDictionaryMineVocab(w http.ResponseWriter, r *http.Reques
 	simp := strings.TrimSpace(r.FormValue("simplified"))
 	trad := strings.TrimSpace(r.FormValue("traditional"))
 	py := strings.TrimSpace(r.FormValue("pinyin"))
+	sent := strings.TrimSpace(r.FormValue("sentence"))
+	if sent == "" {
+		sent = simp
+	}
+	sourceTitle := strings.TrimSpace(r.FormValue("source_title"))
+	if sourceTitle == "" {
+		sourceTitle = "Dicionário Pleco"
+	}
 	meanRaw := strings.TrimSpace(r.FormValue("meanings_en"))
 	var meanings []string
 	if meanRaw != "" {
@@ -189,9 +201,9 @@ func (s *Server) handleDictionaryMineVocab(w http.ResponseWriter, r *http.Reques
 		Traditional:  trad,
 		Pinyin:       py,
 		MeaningsEN:   meanings,
-		SentenceText: simp,
+		SentenceText: sent,
 		SourceType:   string(domain.SourceManual),
-		SourceTitle:  "Dicionário Pleco",
+		SourceTitle:  sourceTitle,
 	}, s.engine)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)

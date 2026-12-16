@@ -43,6 +43,7 @@ type DashboardStats struct {
 	HanziReadyTotal   int
 	Settings          domain.UserSettings
 	HSK               []HSKLevelProgress
+	FSRS              FSRSAnalytics
 }
 
 // StudyVocabPayload carries rich Mandarin fields for reviewing a vocabulary card.
@@ -345,7 +346,78 @@ func GetDashboardStats(ctx context.Context, pool *pgxpool.Pool, userID string) (
 	vRows.Close()
 
 	stats.HSK = levels
+
+	// Compute detailed FSRS analytics (retention, maturity, leeches, 14d forecast, 16-week heatmap)
+	cardInputs, err := loadAnalyticsCardsPG(ctx, pool, userID)
+	if err != nil {
+		return stats, err
+	}
+	logInputs, err := loadAnalyticsLogsPG(ctx, pool, userID, time.Now().UTC().AddDate(0, 0, -120))
+	if err != nil {
+		return stats, err
+	}
+	stats.FSRS = ComputeFSRSAnalytics(time.Now().Local(), cardInputs, logInputs)
 	return stats, nil
+}
+
+func loadAnalyticsCardsPG(ctx context.Context, pool *pgxpool.Pool, userID string) ([]AnalyticsCardInput, error) {
+	rows, err := pool.Query(ctx, `
+		SELECT
+			c.id::text,
+			c.subject_type::text,
+			c.state::text,
+			CASE WHEN c.subject_type = 'hanzi' THEN COALESCE(c.hanzi_literal, '') ELSE COALESCE(v.simplified, '') END AS display_txt,
+			CASE WHEN c.subject_type = 'hanzi' THEN COALESCE(h.pinyin_readings[1], '') ELSE COALESCE(v.pinyin, '') END AS pinyin_txt,
+			c.due_at,
+			c.stability,
+			c.lapses
+		FROM public.cards c
+		LEFT JOIN public.vocab_items v ON v.id = c.vocab_id
+		LEFT JOIN public.hanzi h ON h.literal = c.hanzi_literal
+		WHERE c.user_id = $1::uuid AND c.is_suspended = false AND c.is_buried = false
+	`, userID)
+	if err != nil {
+		return nil, fmt.Errorf("falha ao carregar cards para analytics: %w", err)
+	}
+	defer rows.Close()
+
+	var out []AnalyticsCardInput
+	for rows.Next() {
+		var item AnalyticsCardInput
+		if err := rows.Scan(&item.CardID, &item.SubjectType, &item.State, &item.Display, &item.Pinyin, &item.DueAt, &item.Stability, &item.Lapses); err != nil {
+			return nil, err
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
+func loadAnalyticsLogsPG(ctx context.Context, pool *pgxpool.Pool, userID string, since time.Time) ([]AnalyticsLogInput, error) {
+	rows, err := pool.Query(ctx, `
+		SELECT
+			rl.reviewed_at,
+			rl.rating,
+			rl.state_before::text,
+			COALESCE(c.subject_type::text, ''),
+			rl.review_duration_ms
+		FROM public.review_logs rl
+		LEFT JOIN public.cards c ON c.id = rl.card_id
+		WHERE rl.user_id = $1::uuid AND rl.reviewed_at >= $2
+	`, userID, since)
+	if err != nil {
+		return nil, fmt.Errorf("falha ao carregar review_logs para analytics: %w", err)
+	}
+	defer rows.Close()
+
+	var out []AnalyticsLogInput
+	for rows.Next() {
+		var item AnalyticsLogInput
+		if err := rows.Scan(&item.ReviewedAt, &item.Rating, &item.StateBefore, &item.SubjectType, &item.DurationMs); err != nil {
+			return nil, err
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
 }
 
 func computeStreakDays(ctx context.Context, pool *pgxpool.Pool, userID string) (int, error) {

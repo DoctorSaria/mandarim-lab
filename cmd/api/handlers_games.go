@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -21,13 +22,17 @@ func (s *Server) handleGamesPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	renderTempl(w, r, http.StatusOK, templates.GamesPage(stats))
+	prog, err := s.store.GetGameProgressSummary(r.Context(), userID)
+	if err != nil {
+		prog = supabase.GameProgressSummary{Level: 1, NextLevelXP: 250}
+	}
+	renderTempl(w, r, http.StatusOK, templates.GamesPage(stats, prog))
 }
 
 func (s *Server) handleGamesSessionAPI(w http.ResponseWriter, r *http.Request) {
 	mode := strings.TrimSpace(r.URL.Query().Get("mode"))
 	if mode == "" {
-		mode = games.ModeSentenceBuilder
+		mode = games.ModeJourney
 	}
 	count, _ := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("count")))
 	if count <= 0 || count > 20 {
@@ -43,6 +48,29 @@ func (s *Server) handleGamesSessionAPI(w http.ResponseWriter, r *http.Request) {
 	seed := time.Now().UnixNano()
 
 	switch mode {
+	case games.ModeJourney:
+		format := strings.TrimSpace(r.URL.Query().Get("format"))
+		track := strings.TrimSpace(r.URL.Query().Get("track"))
+		candidates, err := s.store.ListProgressiveGameCandidates(r.Context(), userID, known, track, 900)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		if len(candidates) == 0 && track != games.TrackCustom {
+			candidates = fallbackJourneyCandidates()
+		}
+		sess := games.BuildJourneySession(candidates, s.engine, known, games.JourneyOptions{
+			Format: format,
+			Track:  track,
+			Count:  count,
+			Seed:   seed,
+			Now:    time.Now().UTC(),
+		})
+		if prog, pErr := s.store.GetGameProgressSummary(r.Context(), userID); pErr == nil {
+			sess.Progress = &prog
+		}
+		writeJSON(w, http.StatusOK, sess)
+
 	case games.ModeSentenceBuilder:
 		sentences, err := s.store.ListGameSentences(r.Context(), known, count*2)
 		if err != nil {
@@ -79,6 +107,116 @@ func (s *Server) handleGamesSessionAPI(w http.ResponseWriter, r *http.Request) {
 
 	default:
 		writeError(w, fmt.Errorf("%w: modo de jogo inválido %q", domain.ErrInvalidInput, mode))
+	}
+}
+
+func (s *Server) handleGamesCheckTypingAPI(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		SentenceText string `json:"sentence_text"`
+		Answer       string `json:"answer"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024)).Decode(&req); err != nil {
+		writeError(w, fmt.Errorf("%w: JSON inválido", domain.ErrInvalidInput))
+		return
+	}
+	if strings.TrimSpace(req.SentenceText) == "" {
+		writeError(w, fmt.Errorf("%w: sentence_text é obrigatório", domain.ErrInvalidInput))
+		return
+	}
+	known, err := s.getUserKnown(r.Context(), userIDFromContext(r.Context()))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	res := games.CheckTypingAnswer(req.SentenceText, req.Answer, s.engine, known)
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) handleGamesProgressAPI(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		SentenceKey   string `json:"sentence_key"`
+		ChallengeType string `json:"challenge_type"`
+		Correct       bool   `json:"correct"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8*1024)).Decode(&req); err != nil {
+		writeError(w, fmt.Errorf("%w: JSON inválido", domain.ErrInvalidInput))
+		return
+	}
+	userID := userIDFromContext(r.Context())
+	prog, err := s.store.RecordGameSentenceResult(r.Context(), userID, req.SentenceKey, req.ChallengeType, req.Correct)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, prog)
+}
+
+func (s *Server) handleGamesCustomListAPI(w http.ResponseWriter, r *http.Request) {
+	userID := userIDFromContext(r.Context())
+	items, err := s.store.ListCustomGameSentences(r.Context(), userID, 100)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if items == nil {
+		items = []supabase.CustomGameSentence{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (s *Server) handleGamesCustomCreateAPI(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		ChineseText   string `json:"chinese_text"`
+		TranslationPT string `json:"translation_pt"`
+		SourceNote    string `json:"source_note"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024)).Decode(&req); err != nil {
+		writeError(w, fmt.Errorf("%w: JSON inválido", domain.ErrInvalidInput))
+		return
+	}
+	userID := userIDFromContext(r.Context())
+	known, _ := s.getUserKnown(r.Context(), userID)
+	phon := games.BuildSentencePhonology(req.ChineseText, s.engine, known)
+
+	item, err := s.store.AddCustomGameSentence(r.Context(), userID, req.ChineseText, phon.DisplayPinyinMarks, req.TranslationPT, req.SourceNote)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	prog, _ := s.store.GetGameProgressSummary(r.Context(), userID)
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"item":     item,
+		"progress": prog,
+	})
+}
+
+func (s *Server) handleGamesCustomDeleteAPI(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(r.PathValue("id"))
+	if id == "" {
+		writeError(w, fmt.Errorf("%w: id obrigatório", domain.ErrInvalidInput))
+		return
+	}
+	userID := userIDFromContext(r.Context())
+	if err := s.store.DeleteCustomGameSentence(r.Context(), userID, id); err != nil {
+		writeError(w, err)
+		return
+	}
+	prog, _ := s.store.GetGameProgressSummary(r.Context(), userID)
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": id, "progress": prog})
+}
+
+func fallbackJourneyCandidates() []supabase.GameCandidateSentence {
+	return []supabase.GameCandidateSentence{
+		{
+			ExampleSentence: supabase.ExampleSentence{TatoebaID: 1, ChineseText: "我今天和朋友一起去学校学习中文。", TranslationPT: "Hoje vou à escola estudar chinês junto com meus amigos."},
+			SentenceKey:     "tat:1",
+			Source:          "tatoeba",
+		},
+		{
+			ExampleSentence: supabase.ExampleSentence{TatoebaID: 2, ChineseText: "我们明天下午去书店买一本新书吧。", TranslationPT: "Vamos à livraria amanhã à tarde comprar um livro novo."},
+			SentenceKey:     "tat:2",
+			Source:          "tatoeba",
+		},
 	}
 }
 

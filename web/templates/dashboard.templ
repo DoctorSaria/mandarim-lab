@@ -2,6 +2,7 @@ package templates
 
 import (
 	"fmt"
+	"net/url"
 
 	"github.com/rubuska/mandarim-lab/internal/supabase"
 )
@@ -79,9 +80,177 @@ templ DashboardContent(stats supabase.DashboardStats, flash string) {
 			<a class="btn btn-primary" href="/study">▶ Estudar Agora (Hanzi-First)</a>
 			<a class="btn btn-blue" href="/study?mode=hanzi">Só Hanzi</a>
 			<a class="btn btn-ghost" href="/study?mode=vocab">Só Palavras</a>
+			<a class="btn btn-ghost" href="/reader">📖 Leitor Graduado i+1</a>
 			<a class="btn btn-ghost" href="/radicals">Atlas de Radicais</a>
 			<a class="btn btn-ghost" href="/test-page">Bancada de Leitura Raio-X</a>
 		</div>
+
+		<section class="card fsrs-health-card" style="margin-bottom: 16px;">
+			<div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px;">
+				<h2 class="card-title" style="margin: 0;">Saúde da Memória &amp; Constância FSRS</h2>
+				<span class="badge">Meta FSRS: { fmt.Sprintf("%.0f%%", stats.Settings.DesiredRetention*100) }</span>
+			</div>
+
+			<div class="fsrs-kpi-grid">
+				<div class="fsrs-kpi">
+					<span class="stat-lbl">Retenção (7 dias)</span>
+					<span class="stat-num num-learn">{ supabase.FormatRetentionPct(stats.FSRS.Retention7dPct, stats.FSRS.HasRetention7d) }</span>
+					<span class="fsrs-kpi-sub">
+						if stats.FSRS.HasRetention7d {
+							{ fmt.Sprintf("%d revisões · meta %.0f%%", stats.FSRS.Reviews7d, stats.Settings.DesiredRetention*100) }
+						} else {
+							Sem revisões na janela
+						}
+					</span>
+				</div>
+				<div class="fsrs-kpi">
+					<span class="stat-lbl">Retenção (30 dias)</span>
+					<span class="stat-num num-new">{ supabase.FormatRetentionPct(stats.FSRS.Retention30dPct, stats.FSRS.HasRetention30d) }</span>
+					<span class="fsrs-kpi-sub">
+						if stats.FSRS.HasRetention30d {
+							if stats.FSRS.IsMatureBasis {
+								{ fmt.Sprintf("Hanzi %.0f%% · Palavras %.0f%%", stats.FSRS.HanziRetention30dPct, stats.FSRS.VocabRetention30dPct) }
+							} else {
+								{ fmt.Sprintf("%d revisões iniciais", stats.FSRS.Reviews30d) }
+							}
+						} else {
+							Sem histórico de 30 dias
+						}
+					</span>
+				</div>
+				<div class="fsrs-kpi">
+					<span class="stat-lbl">Constância &amp; Ritmo</span>
+					<span class="stat-num num-due">{ fmt.Sprintf("%d / %dd", stats.FSRS.ActiveDaysWindow, stats.FSRS.WindowDays) }</span>
+					<span class="fsrs-kpi-sub">
+						if stats.FSRS.AvgDurationSec > 0 {
+							{ fmt.Sprintf("%d rev · %.1fs/card", stats.FSRS.TotalReviewsWindow, stats.FSRS.AvgDurationSec) }
+						} else {
+							{ fmt.Sprintf("%d revisões em 16 sem", stats.FSRS.TotalReviewsWindow) }
+						}
+					</span>
+				</div>
+				<div class="fsrs-kpi">
+					<span class="stat-lbl">Detector de Leeches (≥4 erros)</span>
+					<span class={ "stat-num", templ.KV("num-gated", stats.FSRS.LeechCount > 0), templ.KV("num-due", stats.FSRS.LeechCount == 0) }>
+						{ fmt.Sprintf("%d", stats.FSRS.LeechCount) }
+					</span>
+					<span class="fsrs-kpi-sub">
+						if stats.FSRS.LeechCount == 0 {
+							Nenhum card problemático
+						} else {
+							Clique para treinar escrita/sósias
+						}
+					</span>
+				</div>
+			</div>
+
+			if len(stats.FSRS.Leeches) > 0 {
+				<div class="leech-strip">
+					<span class="leech-strip-lbl">⚠ Leeches críticos:</span>
+					for _, l := range stats.FSRS.Leeches {
+						<a class="leech-chip" href={ templ.SafeURL("/dictionary?q=" + url.QueryEscape(l.Display)) } title={ fmt.Sprintf("%s · %d lapsos · estabilidade %.1fd", l.Pinyin, l.Lapses, l.Stability) }>
+							<strong>{ l.Display }</strong>
+							<span>×{ fmt.Sprintf("%d", l.Lapses) }</span>
+						</a>
+					}
+				</div>
+			}
+
+			if stats.FSRS.MaturityTotal > 0 {
+				<div class="maturity-wrap">
+					<div class="maturity-head">
+						<span>Maturidade da Coleção ({ fmt.Sprintf("%d cards", stats.FSRS.MaturityTotal) })</span>
+						<span class="maturity-legend">
+							<i class="dot-mature"></i> Maduros ≥21d: { fmt.Sprintf("%d", stats.FSRS.MaturityMature) }
+							<i class="dot-young"></i> Jovens &lt;21d: { fmt.Sprintf("%d", stats.FSRS.MaturityYoung) }
+							<i class="dot-learning"></i> Aprendendo: { fmt.Sprintf("%d", stats.FSRS.MaturityLearning) }
+							<i class="dot-new"></i> Novos: { fmt.Sprintf("%d", stats.FSRS.MaturityNew) }
+						</span>
+					</div>
+					<div class="maturity-bar">
+						if stats.FSRS.MaturityMature > 0 {
+							<div class="mat-seg seg-mature" style={ pctAttr(stats.FSRS.MaturityMature, stats.FSRS.MaturityTotal) } title={ fmt.Sprintf("Maduros: %d", stats.FSRS.MaturityMature) }></div>
+						}
+						if stats.FSRS.MaturityYoung > 0 {
+							<div class="mat-seg seg-young" style={ pctAttr(stats.FSRS.MaturityYoung, stats.FSRS.MaturityTotal) } title={ fmt.Sprintf("Jovens: %d", stats.FSRS.MaturityYoung) }></div>
+						}
+						if stats.FSRS.MaturityLearning > 0 {
+							<div class="mat-seg seg-learning" style={ pctAttr(stats.FSRS.MaturityLearning, stats.FSRS.MaturityTotal) } title={ fmt.Sprintf("Aprendendo: %d", stats.FSRS.MaturityLearning) }></div>
+						}
+						if stats.FSRS.MaturityNew > 0 {
+							<div class="mat-seg seg-new" style={ pctAttr(stats.FSRS.MaturityNew, stats.FSRS.MaturityTotal) } title={ fmt.Sprintf("Novos: %d", stats.FSRS.MaturityNew) }></div>
+						}
+					</div>
+				</div>
+			}
+
+			<div class="grid-2" style="margin-top: 14px;">
+				<div class="fsrs-panel">
+					<div class="fsrs-panel-head">
+						<span>Constância — 16 Semanas</span>
+						<span class="hm-legend">
+							Menos
+							<i class="hm-cell level-0"></i>
+							<i class="hm-cell level-1"></i>
+							<i class="hm-cell level-2"></i>
+							<i class="hm-cell level-3"></i>
+							<i class="hm-cell level-4"></i>
+							Mais
+						</span>
+					</div>
+					<div class="heatmap-grid" role="img" aria-label="Mapa de constância de revisões das últimas 16 semanas">
+						for _, week := range stats.FSRS.HeatmapWeeks {
+							<div class="heatmap-col">
+								for _, day := range week {
+									if day.IsFuture {
+										<span class="hm-cell is-future"></span>
+									} else {
+										<span class={ fmt.Sprintf("hm-cell level-%d", day.Level) } title={ fmt.Sprintf("%s: %d revisões", day.DateBR, day.Count) }></span>
+									}
+								}
+							</div>
+						}
+					</div>
+				</div>
+
+				<div class="fsrs-panel">
+					<div class="fsrs-panel-head">
+						<span>Previsão de Carga — Próximos 14 Dias</span>
+						<span style="color: var(--muted); font-size: 11.5px;">{ fmt.Sprintf("%d vencem em 7d", stats.FSRS.DueNext7dTotal) }</span>
+					</div>
+					<div class="forecast-chart">
+						for idx, fd := range stats.FSRS.Forecast14d {
+							<div class="forecast-col" title={ fmt.Sprintf("%s (%s): %d Hanzi + %d Palavras = %d", fd.Label, fd.DateISO, fd.HanziDue, fd.VocabDue, fd.Total) }>
+								<span class="forecast-num">
+									if fd.Total > 0 {
+										{ fmt.Sprintf("%d", fd.Total) }
+									}
+								</span>
+								<div class="forecast-track">
+									if fd.Total > 0 {
+										<div class="forecast-bar" style={ fmt.Sprintf("height: %d%%", maxInt(fd.HeightPct, 6)) }>
+											if fd.VocabDue > 0 {
+												<div class="forecast-seg-vocab" style={ pctAttr(fd.VocabDue, fd.Total) }></div>
+											}
+											if fd.HanziDue > 0 {
+												<div class="forecast-seg-hanzi" style={ pctAttr(fd.HanziDue, fd.Total) }></div>
+											}
+										</div>
+									}
+								</div>
+								<span class="forecast-lbl">
+									if idx == 0 {
+										Hoje
+									} else if idx%3 == 0 || idx == 13 {
+										{ fd.Label }
+									}
+								</span>
+							</div>
+						}
+					</div>
+				</div>
+			</div>
+		</section>
 
 		<section class="card">
 			<h2 class="card-title">Currículo New HSK (2025) — Destravar Sob Demanda</h2>

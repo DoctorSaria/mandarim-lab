@@ -274,6 +274,39 @@ func (s *Store) initSchema(ctx context.Context) error {
 			last_error   TEXT NOT NULL DEFAULT ''
 		);`,
 		`CREATE INDEX IF NOT EXISTS idx_local_outbox_entity ON sync_outbox (entity_type, entity_id);`,
+
+		`CREATE TABLE IF NOT EXISTS reader_texts (
+			id         TEXT PRIMARY KEY,
+			user_id    TEXT NOT NULL,
+			title      TEXT NOT NULL,
+			content    TEXT NOT NULL,
+			created_at TEXT NOT NULL,
+			updated_at TEXT NOT NULL
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_local_reader_texts_user ON reader_texts (user_id, updated_at DESC);`,
+
+		`CREATE TABLE IF NOT EXISTS game_sentence_progress (
+			user_id      TEXT NOT NULL,
+			sentence_key TEXT NOT NULL,
+			seen_count   INTEGER NOT NULL DEFAULT 0,
+			pass_count   INTEGER NOT NULL DEFAULT 0,
+			fail_count   INTEGER NOT NULL DEFAULT 0,
+			mastery_tier INTEGER NOT NULL DEFAULT 0,
+			last_seen_at TEXT NOT NULL DEFAULT '',
+			PRIMARY KEY (user_id, sentence_key)
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_local_game_prog_user ON game_sentence_progress (user_id, last_seen_at DESC);`,
+
+		`CREATE TABLE IF NOT EXISTS custom_game_sentences (
+			id             TEXT PRIMARY KEY,
+			user_id        TEXT NOT NULL,
+			chinese_text   TEXT NOT NULL,
+			pinyin_text    TEXT NOT NULL DEFAULT '',
+			translation_pt TEXT NOT NULL DEFAULT '',
+			source_note    TEXT NOT NULL DEFAULT '',
+			created_at     TEXT NOT NULL
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_local_custom_game_user ON custom_game_sentences (user_id, created_at DESC);`,
 	}
 
 	for _, stmt := range stmts {

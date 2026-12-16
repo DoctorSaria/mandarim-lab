@@ -7,7 +7,7 @@
   const ext = (globalThis.MandarimLabExt = globalThis.MandarimLabExt || {});
   const state = (ext.state = ext.state || {
     settings: {
-      apiBaseUrl: "http://localhost:8080",
+      apiBaseUrl: "http://localhost:18760",
       enabled: true,
       requireShift: false,
       showZhuyin: false,

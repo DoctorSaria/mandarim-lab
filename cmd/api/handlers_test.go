@@ -39,6 +39,9 @@ type mockAPIStore struct {
 	mineVocabCalls int
 	loadKnownCalls int
 	reviewCalls    int
+	readerTexts    []supabase.SavedReaderText
+	gameProgress   map[string]supabase.SentenceProgressRecord
+	customGameSent []supabase.CustomGameSentence
 }
 
 func (m *mockAPIStore) GetHanziDetail(_ context.Context, _, literal string) (supabase.HanziDetail, error) {
@@ -254,6 +257,163 @@ func (m *mockAPIStore) GetRadicalDetail(_ context.Context, _, radicalChar string
 
 func (m *mockAPIStore) UnlockRadicalHanzi(_ context.Context, _, _ string, _ int) (int, error) {
 	return 5, nil
+}
+
+func (m *mockAPIStore) ListReaderTexts(_ context.Context, _ string, limit int) ([]supabase.SavedReaderText, error) {
+	if limit <= 0 || limit > len(m.readerTexts) {
+		limit = len(m.readerTexts)
+	}
+	out := make([]supabase.SavedReaderText, limit)
+	copy(out, m.readerTexts[:limit])
+	return out, nil
+}
+
+func (m *mockAPIStore) GetReaderText(_ context.Context, _, textID string) (supabase.SavedReaderText, error) {
+	for _, it := range m.readerTexts {
+		if it.ID == textID {
+			return it, nil
+		}
+	}
+	return supabase.SavedReaderText{}, domain.ErrNotFound
+}
+
+func (m *mockAPIStore) SaveReaderText(_ context.Context, _, textID, title, content string) (supabase.SavedReaderText, error) {
+	clean := strings.TrimSpace(content)
+	if clean == "" {
+		return supabase.SavedReaderText{}, domain.ErrInvalidInput
+	}
+	if strings.TrimSpace(title) == "" {
+		title = "Texto salvo"
+	}
+	if textID == "" {
+		textID = "rt-1"
+	}
+	item := supabase.SavedReaderText{
+		ID:        textID,
+		Title:     title,
+		Content:   clean,
+		CharCount: len([]rune(clean)),
+		UpdatedAt: time.Now(),
+	}
+	for i := range m.readerTexts {
+		if m.readerTexts[i].ID == textID {
+			m.readerTexts[i] = item
+			return item, nil
+		}
+	}
+	m.readerTexts = append([]supabase.SavedReaderText{item}, m.readerTexts...)
+	return item, nil
+}
+
+func (m *mockAPIStore) DeleteReaderText(_ context.Context, _, textID string) error {
+	for i := range m.readerTexts {
+		if m.readerTexts[i].ID == textID {
+			m.readerTexts = append(m.readerTexts[:i], m.readerTexts[i+1:]...)
+			return nil
+		}
+	}
+	return domain.ErrNotFound
+}
+
+func (m *mockAPIStore) GetGameProgressSummary(_ context.Context, _ string) (supabase.GameProgressSummary, error) {
+	return computeMemGameSummary(m.gameProgress, len(m.customGameSent)), nil
+}
+
+func (m *mockAPIStore) RecordGameSentenceResult(_ context.Context, _, sentenceKey, challengeType string, correct bool) (supabase.GameProgressSummary, error) {
+	if m.gameProgress == nil {
+		m.gameProgress = make(map[string]supabase.SentenceProgressRecord)
+	}
+	rec := m.gameProgress[sentenceKey]
+	rec.SentenceKey = sentenceKey
+	rec.SeenCount++
+	if correct {
+		rec.PassCount++
+		tier := 1
+		if challengeType == "typing" || challengeType == "cloze" {
+			tier = 2
+		}
+		if tier > rec.MasteryTier {
+			rec.MasteryTier = tier
+		}
+	} else {
+		rec.FailCount++
+	}
+	rec.LastSeenAt = time.Now().UTC()
+	m.gameProgress[sentenceKey] = rec
+	return computeMemGameSummary(m.gameProgress, len(m.customGameSent)), nil
+}
+
+func (m *mockAPIStore) ListCustomGameSentences(_ context.Context, _ string, limit int) ([]supabase.CustomGameSentence, error) {
+	if limit <= 0 || limit > len(m.customGameSent) {
+		limit = len(m.customGameSent)
+	}
+	out := make([]supabase.CustomGameSentence, limit)
+	copy(out, m.customGameSent[:limit])
+	return out, nil
+}
+
+func (m *mockAPIStore) AddCustomGameSentence(_ context.Context, _, chineseText, pinyinText, translationPT, sourceNote string) (supabase.CustomGameSentence, error) {
+	zh := strings.TrimSpace(chineseText)
+	if len(domain.ExtractHanziRunes(zh)) < 2 {
+		return supabase.CustomGameSentence{}, domain.ErrInvalidInput
+	}
+	item := supabase.CustomGameSentence{
+		ID:            "custom-1",
+		ChineseText:   zh,
+		PinyinText:    strings.TrimSpace(pinyinText),
+		TranslationPT: strings.TrimSpace(translationPT),
+		SourceNote:    strings.TrimSpace(sourceNote),
+		CreatedAt:     time.Now().UTC(),
+	}
+	m.customGameSent = append([]supabase.CustomGameSentence{item}, m.customGameSent...)
+	return item, nil
+}
+
+func (m *mockAPIStore) DeleteCustomGameSentence(_ context.Context, _, id string) error {
+	for i := range m.customGameSent {
+		if m.customGameSent[i].ID == id {
+			m.customGameSent = append(m.customGameSent[:i], m.customGameSent[i+1:]...)
+			return nil
+		}
+	}
+	return domain.ErrNotFound
+}
+
+func (m *mockAPIStore) ListProgressiveGameCandidates(_ context.Context, _ string, _ *dictionary.UserKnownSnapshot, track string, _ int) ([]supabase.GameCandidateSentence, error) {
+	var out []supabase.GameCandidateSentence
+	for _, c := range m.customGameSent {
+		key := "custom:" + c.ID
+		out = append(out, supabase.GameCandidateSentence{
+			ExampleSentence: supabase.ExampleSentence{
+				ChineseText:   c.ChineseText,
+				PinyinText:    c.PinyinText,
+				TranslationPT: c.TranslationPT,
+			},
+			SentenceKey: key,
+			Source:      "custom",
+			SourceNote:  c.SourceNote,
+			Progress:    m.gameProgress[key],
+		})
+	}
+	if track == "custom" {
+		return out, nil
+	}
+	samples := []supabase.ExampleSentence{
+		{TatoebaID: 1, ChineseText: "我今天和朋友去学校学习中文。", PinyinText: "Wǒ jīntiān hé péngyou qù xuéxiào xuéxí Zhōngwén.", TranslationPT: "Hoje vou à escola estudar chinês com meus amigos.", KnownPercent: 90},
+		{TatoebaID: 2, ChineseText: "我们明天一起喝茶聊天吧。", PinyinText: "Wǒmen míngtiān yìqǐ hē chá liáotiān ba.", TranslationPT: "Vamos tomar chá e conversar juntos amanhã.", KnownPercent: 80},
+		{TatoebaID: 3, ChineseText: "他在图书馆看了一本很有意思的书。", PinyinText: "Tā zài túshūguǎn kànle yì běn hěn yǒuyìsi de shū.", TranslationEN: "He read a very interesting book at the library.", KnownPercent: 75},
+		{TatoebaID: 4, ChineseText: "我想知道你现在在哪里工作。", PinyinText: "Wǒ xiǎng zhīdào nǐ xiànzài zài nǎlǐ gōngzuò.", TranslationPT: "Eu quero saber onde você trabalha agora.", KnownPercent: 65},
+	}
+	for _, ex := range samples {
+		key := "tat:" + string(rune('0'+ex.TatoebaID))
+		out = append(out, supabase.GameCandidateSentence{
+			ExampleSentence: ex,
+			SentenceKey:     key,
+			Source:          "tatoeba",
+			Progress:        m.gameProgress[key],
+		})
+	}
+	return out, nil
 }
 
 func newTestServer(t *testing.T) (*Server, *mockAPIStore, string) {
@@ -839,5 +999,258 @@ func TestOCRAnalyzeAndGameHUDPreset(t *testing.T) {
 	mc := profStore.Get("minecraft")
 	if mc.OverlayMode != gametranslator.OverlayModeInPlace || !mc.AutoCapture || mc.EnableEvdev == nil || !*mc.EnableEvdev {
 		t.Fatalf("unexpected persisted minecraft preset: %+v", mc)
+	}
+}
+
+
+func TestReaderAndDashboardFSRSWebRoutes(t *testing.T) {
+	srv, store, _ := newTestServer(t)
+	handler := withLocalAuth("user-1", srv.Routes())
+
+	// 1. Dashboard includes FSRS health panel and /reader button
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET / failed: code=%d", rec.Code)
+	}
+	dashBody := rec.Body.String()
+	if !strings.Contains(dashBody, "Saúde da Memória") || !strings.Contains(dashBody, "/reader") {
+		t.Fatalf("GET / missing FSRS health panel or /reader CTA")
+	}
+
+	// 2. Sync badge includes Modo Leve / IA status pill alongside Sync
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/web/sync-badge", nil)
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Modo Leve") {
+		t.Fatalf("GET /web/sync-badge expected Modo Leve pill, got code=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	// 3. GET /reader renders preset workspace & embedded /static/js/reader.js
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/static/js/reader.js", nil)
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || rec.Body.Len() == 0 {
+		t.Fatalf("GET /static/js/reader.js failed: code=%d len=%d", rec.Code, rec.Body.Len())
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/reader", nil)
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "reader-paper") {
+		t.Fatalf("GET /reader failed: code=%d", rec.Code)
+	}
+
+	// 4. POST /reader/analyze with action=save persists text and returns workspace fragment
+	form := url.Values{
+		"title":  {"Meu Texto"},
+		"text":   {"我很喜欢发展中文。"},
+		"action": {"save"},
+	}
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/reader/analyze", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("HX-Request", "true")
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "salvo na sua biblioteca local") {
+		t.Fatalf("POST /reader/analyze save failed: code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if len(store.readerTexts) != 1 {
+		t.Fatalf("expected 1 saved reader text, got %d", len(store.readerTexts))
+	}
+	savedID := store.readerTexts[0].ID
+
+	// 5. GET /reader/inspect renders 3-layer inspector with context sentence
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/reader/inspect?q=%E5%8F%91%E5%B1%95&char=%E5%8F%91&sentence=%E6%88%91%E5%BE%88%E5%96%9C%E6%AC%A2%E5%8F%91%E5%B1%95%E4%B8%AD%E6%96%87%E3%80%82&title=Meu+Texto", nil)
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "reader-sentence-translation") || !strings.Contains(rec.Body.String(), "data-writing-pad") {
+		t.Fatalf("GET /reader/inspect failed: code=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	// 6. POST /reader/unlock-hanzi enqueues top new hanzi from text
+	unlockForm := url.Values{
+		"id":    {savedID},
+		"title": {"Meu Texto"},
+		"text":  {"我很喜欢发展中文。"},
+		"limit": {"5"},
+	}
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/reader/unlock-hanzi", strings.NewReader(unlockForm.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("HX-Request", "true")
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Hanzi enfileirados no FSRS") {
+		t.Fatalf("POST /reader/unlock-hanzi failed: code=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	// 7. DELETE /reader/texts/{id} removes saved text
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodDelete, "/reader/texts/"+savedID, nil)
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || len(store.readerTexts) != 0 {
+		t.Fatalf("DELETE /reader/texts/%s failed: code=%d len=%d", savedID, rec.Code, len(store.readerTexts))
+	}
+}
+
+
+func TestProgressiveGamesJourneyAndCustomEndpoints(t *testing.T) {
+	srv, _, _ := newTestServer(t)
+	handler := withLocalAuth("user-1", srv.Routes())
+
+	// 1. GET /games hides Audio/Tons and Sprint de Radicais from UI and shows Jornada Progressiva
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/games", nil)
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /games failed: code=%d", rec.Code)
+	}
+	gamesHTML := rec.Body.String()
+	if !strings.Contains(gamesHTML, "Jornada Progressiva de Frases") || strings.Contains(gamesHTML, "radical_sprint") || strings.Contains(gamesHTML, "audio_confusables") {
+		t.Fatalf("GET /games UI mismatch: expected Journey UI without legacy mode buttons")
+	}
+
+	// 2. POST /api/v1/games/custom-sentences adds sentence and computes Pinyin
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/games/custom-sentences", bytes.NewBufferString(`{"chinese_text":"我很喜欢发展中文。","translation_pt":"Gosto muito de desenvolver chinês.","source_note":"Internet"}`))
+	req.Header.Set("Content-Type", "application/json")
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"id":"custom-1"`) {
+		t.Fatalf("POST /api/v1/games/custom-sentences failed: code=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	// 3. GET /api/v1/games/session?mode=journey returns progressive questions + progress summary
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/games/session?mode=journey&format=mixed&track=auto&count=5", nil)
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"questions"`) || !strings.Contains(rec.Body.String(), `"progress"`) {
+		t.Fatalf("GET /api/v1/games/session?mode=journey failed: code=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	// 4. POST /api/v1/games/check-typing validates numbered Pinyin and rejects toneless
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/games/check-typing", bytes.NewBufferString(`{"sentence_text":"很快","answer":"hen3 kuai4"}`))
+	req.Header.Set("Content-Type", "application/json")
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"correct":true`) {
+		t.Fatalf("POST /api/v1/games/check-typing expected correct=true, got code=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/games/check-typing", bytes.NewBufferString(`{"sentence_text":"很快","answer":"hen kuai"}`))
+	req.Header.Set("Content-Type", "application/json")
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"correct":false`) {
+		t.Fatalf("POST /api/v1/games/check-typing expected correct=false for toneless, got code=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	// 5. POST /api/v1/games/progress records XP and returns updated summary
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/games/progress", bytes.NewBufferString(`{"sentence_key":"custom:custom-1","challenge_type":"typing","correct":true}`))
+	req.Header.Set("Content-Type", "application/json")
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"mastered_count":1`) {
+		t.Fatalf("POST /api/v1/games/progress failed: code=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	// 6. DELETE /api/v1/games/custom-sentences/{id}
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodDelete, "/api/v1/games/custom-sentences/custom-1", nil)
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"deleted":"custom-1"`) {
+		t.Fatalf("DELETE /api/v1/games/custom-sentences failed: code=%d body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+
+func TestTTSEndpointNativeCacheOnlineAndOfflineConcat(t *testing.T) {
+	eng := dictionary.NewEngine(
+		[]domain.Hanzi{
+			{Literal: "发", PinyinReadings: []string{"fā"}, AudioStorageKey: "cmn/cmn-发.mp3"},
+			{Literal: "展", PinyinReadings: []string{"zhǎn"}, AudioStorageKey: "cmn/cmn-展.mp3"},
+		},
+		[]domain.VocabItem{
+			{ID: "v1", Simplified: "发展", Pinyin: "fāzhǎn", AudioStorageKey: "cmn/cmn-发展.mp3"},
+		},
+		nil,
+	)
+
+	mediaDir := t.TempDir()
+	cmnDir := filepath.Join(mediaDir, "cmn")
+	if err := os.MkdirAll(cmnDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cmnDir, "cmn-发展.mp3"), []byte("NATIVE-WORD-MP3"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Put ID3v2 + ID3v1 tags around offline char MP3s to verify stripMP3ID3 + concatenation
+	faBytes := append([]byte("ID3\x03\x00\x00\x00\x00\x00\x02XX"), []byte("FRAME-FA-")...)
+	faBytes = append(faBytes, append([]byte("TAG"), make([]byte, 125)...)...)
+	if err := os.WriteFile(filepath.Join(cmnDir, "cmn-发.mp3"), faBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cmnDir, "cmn-展.mp3"), []byte("FRAME-ZHAN"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	fakePayload := append([]byte("ID3FAKE"), make([]byte, 160)...)
+	onlineCalls := 0
+	mockTTS := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		onlineCalls++
+		if r.URL.Query().Get("tl") != "zh-CN" {
+			http.Error(w, "bad lang", http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "audio/mpeg")
+		_, _ = w.Write(fakePayload)
+	}))
+	defer mockTTS.Close()
+
+	store := &mockAPIStore{
+		known: &dictionary.UserKnownSnapshot{
+			Hanzi:             make(map[string]dictionary.CardSummary),
+			VocabBySimplified: make(map[string]dictionary.CardSummary),
+			VocabByID:         make(map[string]dictionary.CardSummary),
+		},
+	}
+	srv := NewServer(eng, store, "local_single_user", mediaDir, "", "mandarim-audio")
+	srv.SetTTSEndpoint(mockTTS.URL)
+	handler := withLocalAuth("user-1", srv.Routes())
+
+	// 1. Layer 1: Exact native .mp3 served directly offline
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/tts?text=%E5%8F%91%E5%B1%95", nil)
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || rec.Header().Get("X-MLAB-Audio-Source") != "native-mp3" || rec.Body.String() != "NATIVE-WORD-MP3" {
+		t.Fatalf("expected native-mp3 for 发展, got code=%d src=%q body=%q", rec.Code, rec.Header().Get("X-MLAB-Audio-Source"), rec.Body.String())
+	}
+
+	// 2. Layer 3 -> Layer 2: Online TTS fetched once, cached on disk, and served from cache after server closes
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/tts?text=%E5%BE%88%E5%BF%AB", nil)
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || rec.Header().Get("X-MLAB-Audio-Source") != "tts-online" || onlineCalls != 1 {
+		t.Fatalf("expected tts-online on first call, got code=%d src=%q calls=%d", rec.Code, rec.Header().Get("X-MLAB-Audio-Source"), onlineCalls)
+	}
+
+	mockTTS.Close()
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/tts?text=%E5%BE%88%E5%BF%AB", nil)
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || rec.Header().Get("X-MLAB-Audio-Source") != "tts-cache" {
+		t.Fatalf("expected tts-cache on second call offline, got code=%d src=%q", rec.Code, rec.Header().Get("X-MLAB-Audio-Source"))
+	}
+
+	// 3. Layer 4: Offline concatenation fallback when online TTS is disabled/unavailable
+	srv.SetTTSEndpoint("")
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/tts?text=%E5%B1%95%E5%8F%91", nil) // "展发" (not an exact word MP3, segments into 展 + 发)
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || rec.Header().Get("X-MLAB-Audio-Source") != "local-concat" {
+		t.Fatalf("expected local-concat offline fallback, got code=%d src=%q", rec.Code, rec.Header().Get("X-MLAB-Audio-Source"))
+	}
+	if rec.Body.String() != "FRAME-ZHANFRAME-FA-" {
+		t.Fatalf("unexpected concatenated MP3 payload: %q", rec.Body.String())
 	}
 }

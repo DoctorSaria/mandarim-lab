@@ -91,6 +91,7 @@ func LoadUserKnownSnapshot(ctx context.Context, pool *pgxpool.Pool, userID strin
 			COALESCE(v.simplified, ''),
 			c.state::text,
 			c.reps,
+			c.lapses,
 			c.stability
 		FROM public.cards c
 		LEFT JOIN public.vocab_items v ON v.id = c.vocab_id
@@ -103,9 +104,9 @@ func LoadUserKnownSnapshot(ctx context.Context, pool *pgxpool.Pool, userID strin
 
 	for rows.Next() {
 		var cardID, subjType, hanziLit, vocabID, simplified, stateStr string
-		var reps int32
+		var reps, lapses int32
 		var stab float64
-		if err := rows.Scan(&cardID, &subjType, &hanziLit, &vocabID, &simplified, &stateStr, &reps, &stab); err != nil {
+		if err := rows.Scan(&cardID, &subjType, &hanziLit, &vocabID, &simplified, &stateStr, &reps, &lapses, &stab); err != nil {
 			return nil, fmt.Errorf("falha ao ler card do usuário: %w", err)
 		}
 
@@ -113,6 +114,7 @@ func LoadUserKnownSnapshot(ctx context.Context, pool *pgxpool.Pool, userID strin
 			CardID:    cardID,
 			State:     domain.FSRSState(stateStr),
 			Reps:      reps,
+			Lapses:    lapses,
 			Stability: stab,
 		}
 
@@ -139,9 +141,20 @@ func LoadUserKnownSnapshot(ctx context.Context, pool *pgxpool.Pool, userID strin
 
 func mergeCardSummary(dst map[string]dictionary.CardSummary, key string, candidate dictionary.CardSummary) {
 	cur, exists := dst[key]
-	if !exists || candidate.Stability > cur.Stability || (candidate.Stability == cur.Stability && candidate.Reps > cur.Reps) {
+	if !exists {
 		dst[key] = candidate
+		return
 	}
+	maxLapses := cur.Lapses
+	if candidate.Lapses > maxLapses {
+		maxLapses = candidate.Lapses
+	}
+	winner := cur
+	if candidate.Stability > cur.Stability || (candidate.Stability == cur.Stability && candidate.Reps > cur.Reps) {
+		winner = candidate
+	}
+	winner.Lapses = maxLapses
+	dst[key] = winner
 }
 
 // MineHanzi ensures the Hanzi exists and creates/activates FSRS card(s) for the user.

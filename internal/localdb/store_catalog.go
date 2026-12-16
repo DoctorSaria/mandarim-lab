@@ -296,7 +296,7 @@ func (s *Store) LoadUserKnownSnapshot(ctx context.Context, userID string) (*dict
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT
 			c.id, c.subject_type, c.hanzi_literal, c.vocab_id,
-			COALESCE(v.simplified, ''), c.state, c.reps, c.stability
+			COALESCE(v.simplified, ''), c.state, c.reps, c.lapses, c.stability
 		FROM cards c
 		LEFT JOIN vocab_items v ON v.id = c.vocab_id
 		WHERE c.user_id = ? AND c.is_suspended = 0
@@ -308,15 +308,16 @@ func (s *Store) LoadUserKnownSnapshot(ctx context.Context, userID string) (*dict
 
 	for rows.Next() {
 		var cardID, subjType, hanziLit, vocabID, simplified, stateStr string
-		var reps int32
+		var reps, lapses int32
 		var stab float64
-		if err := rows.Scan(&cardID, &subjType, &hanziLit, &vocabID, &simplified, &stateStr, &reps, &stab); err != nil {
+		if err := rows.Scan(&cardID, &subjType, &hanziLit, &vocabID, &simplified, &stateStr, &reps, &lapses, &stab); err != nil {
 			return nil, err
 		}
 		sum := dictionary.CardSummary{
 			CardID:    cardID,
 			State:     domain.FSRSState(stateStr),
 			Reps:      reps,
+			Lapses:    lapses,
 			Stability: stab,
 		}
 		switch domain.CardSubjectType(subjType) {
@@ -338,7 +339,18 @@ func (s *Store) LoadUserKnownSnapshot(ctx context.Context, userID string) (*dict
 
 func mergeCardSum(dst map[string]dictionary.CardSummary, key string, cand dictionary.CardSummary) {
 	cur, ok := dst[key]
-	if !ok || cand.Stability > cur.Stability || (cand.Stability == cur.Stability && cand.Reps > cur.Reps) {
+	if !ok {
 		dst[key] = cand
+		return
 	}
+	maxLapses := cur.Lapses
+	if cand.Lapses > maxLapses {
+		maxLapses = cand.Lapses
+	}
+	winner := cur
+	if cand.Stability > cur.Stability || (cand.Stability == cur.Stability && cand.Reps > cur.Reps) {
+		winner = cand
+	}
+	winner.Lapses = maxLapses
+	dst[key] = winner
 }

@@ -48,7 +48,7 @@ Para controlar o HUD sem sair do jogo, há **3 caminhos integrados**:
    Se seu usuário tiver leitura em `/dev/input/event*` (`sudo usermod -aG input $USER` + relogin), o próprio `mandarim-hud` captura os atalhos mesmo com o jogo em tela cheia.
 3. **Painel ao vivo fora do jogo (`http://127.0.0.1:18765/control`) e Editor Web (`/game-hud`):**
    - Enquanto o jogo roda, abra `http://127.0.0.1:18765/control` no navegador (ou segundo monitor) para clicar nos botões, testar legendas e navegar no histórico.
-   - Para editar visual (blur, opacidade, fontes) e remapear todos os atalhos padrão fora do jogo, acesse **`http://localhost:8080/game-hud`** no Web App principal (salva em `data/local/game_hud_config.json`).
+   - Para editar visual (blur, opacidade, fontes) e remapear todos os atalhos padrão fora do jogo, acesse **`http://localhost:18760/game-hud`** no Web App principal (salva em `data/local/game_hud_config.json`).
 
 ### Lista de Comandos & Atalhos Padrão
 

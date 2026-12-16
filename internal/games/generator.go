@@ -14,17 +14,35 @@ import (
 
 // Supported active game modes.
 const (
+	ModeJourney          = "journey"
 	ModeSentenceBuilder  = "sentence_builder"
 	ModeAudioConfusables = "audio_confusables"
 	ModeRadicalSprint    = "radical_sprint"
 )
 
-// SentenceTokenChip is one segmented Chinese word chip in the Sentence Builder mode.
+// TokenHanziMini holds one constituent Hanzi summary for one-click in-game mining.
+type TokenHanziMini struct {
+	Literal    string `json:"literal"`
+	Pinyin     string `json:"pinyin,omitempty"`
+	Meaning    string `json:"meaning,omitempty"`
+	AudioURL   string `json:"audio_url,omitempty"`
+	CardStatus string `json:"card_status"`
+	IsNew      bool   `json:"is_new,omitempty"`
+}
+
+// SentenceTokenChip is one segmented Chinese word chip in sentence games & in-game mining.
 type SentenceTokenChip struct {
-	Text         string `json:"text"`
-	Pinyin       string `json:"pinyin,omitempty"`
-	GrammarClass string `json:"grammar_class"`
-	PoSLabel     string `json:"pos_label,omitempty"`
+	Text           string           `json:"text"`
+	Pinyin         string           `json:"pinyin,omitempty"`
+	PinyinNumbered string           `json:"pinyin_numbered,omitempty"`
+	GrammarClass   string           `json:"grammar_class"`
+	PoSLabel       string           `json:"pos_label,omitempty"`
+	Meaning        string           `json:"meaning,omitempty"`
+	AudioURL       string           `json:"audio_url,omitempty"`
+	CardStatus     string           `json:"card_status,omitempty"`
+	IsNew          bool             `json:"is_new,omitempty"`
+	IsDistractor   bool             `json:"is_distractor,omitempty"`
+	Hanzi          []TokenHanziMini `json:"hanzi,omitempty"`
 }
 
 // GameOption represents one multiple-choice answer option.
@@ -36,26 +54,41 @@ type GameOption struct {
 
 // GameQuestion represents one challenge item inside a game session.
 type GameQuestion struct {
-	ID            string              `json:"id"`
-	Prompt        string              `json:"prompt"`
-	PromptSub     string              `json:"prompt_sub,omitempty"`
-	AnswerText    string              `json:"answer_text,omitempty"`
-	Pinyin        string              `json:"pinyin,omitempty"`
-	AudioURL      string              `json:"audio_url,omitempty"`
-	TTSText       string              `json:"tts_text,omitempty"`
-	HintPT        string              `json:"hint_pt,omitempty"`
-	AnswerIdx     int                 `json:"answer_idx,omitempty"`
-	Options       []GameOption        `json:"options,omitempty"`
-	CorrectTokens []SentenceTokenChip `json:"correct_tokens,omitempty"`
-	ShuffledChips []SentenceTokenChip `json:"shuffled_chips,omitempty"`
+	ID                    string              `json:"id"`
+	SentenceKey           string              `json:"sentence_key,omitempty"`
+	Source                string              `json:"source,omitempty"`
+	SourceNote            string              `json:"source_note,omitempty"`
+	Track                 string              `json:"track,omitempty"`
+	ChallengeType         string              `json:"challenge_type,omitempty"` // "assemble", "cloze", "typing"
+	Prompt                string              `json:"prompt"`
+	PromptSub             string              `json:"prompt_sub,omitempty"`
+	AnswerText            string              `json:"answer_text,omitempty"`
+	Pinyin                string              `json:"pinyin,omitempty"`
+	DisplayPinyin         string              `json:"display_pinyin,omitempty"`
+	DisplayPinyinNumbered string              `json:"display_pinyin_numbered,omitempty"`
+	SandhiNotes           []string            `json:"sandhi_notes,omitempty"`
+	AudioURL              string              `json:"audio_url,omitempty"`
+	TTSText               string              `json:"tts_text,omitempty"`
+	HintPT                string              `json:"hint_pt,omitempty"`
+	HasPT                 bool                `json:"has_pt,omitempty"`
+	KnownPercent          int                 `json:"known_percent,omitempty"`
+	UnknownCount          int                 `json:"unknown_count,omitempty"`
+	ClozeBlankIdx         int                 `json:"cloze_blank_idx,omitempty"`
+	ClozeTarget           string              `json:"cloze_target,omitempty"`
+	AnswerIdx             int                 `json:"answer_idx,omitempty"`
+	Options               []GameOption        `json:"options,omitempty"`
+	CorrectTokens         []SentenceTokenChip `json:"correct_tokens,omitempty"`
+	ShuffledChips         []SentenceTokenChip `json:"shuffled_chips,omitempty"`
+	FullTokens            []SentenceTokenChip `json:"full_tokens,omitempty"`
 }
 
 // GameSession carries the full batch of questions for one interactive play session.
 type GameSession struct {
-	Mode      string         `json:"mode"`
-	Title     string         `json:"title"`
-	Subtitle  string         `json:"subtitle"`
-	Questions []GameQuestion `json:"questions"`
+	Mode      string                        `json:"mode"`
+	Title     string                        `json:"title"`
+	Subtitle  string                        `json:"subtitle"`
+	Progress  *supabase.GameProgressSummary `json:"progress,omitempty"`
+	Questions []GameQuestion                `json:"questions"`
 }
 
 // AudioQuizItem provides one audio/character prompt item for Audio & Confusables.

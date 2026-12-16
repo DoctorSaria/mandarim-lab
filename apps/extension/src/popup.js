@@ -137,7 +137,7 @@
     elZhuyin.checked = Boolean(s.showZhuyin);
     elOcrMode.checked = Boolean(s.ocrModeEnabled);
     elYtCaptions.checked = s.youtubeCaptionsEnabled !== false;
-    elApiUrl.value = s.apiBaseUrl || "http://localhost:8080";
+    elApiUrl.value = s.apiBaseUrl || "http://localhost:18760";
     elSupabaseUrl.value = s.supabaseUrl || "";
     elSupabaseKey.value = s.supabaseAnonKey || "";
     elPwaUrl.value = s.pwaUrl || "https://doctorsaria.github.io/mandarim-lab/";
@@ -213,7 +213,7 @@
     });
 
     btnOpenSrs.addEventListener("click", () => {
-      const url = (elApiUrl.value || "http://localhost:8080").trim().replace(/\/+$/, "");
+      const url = (elApiUrl.value || "http://localhost:18760").trim().replace(/\/+$/, "");
       chrome.tabs.create({ url });
     });
 

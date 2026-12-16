@@ -390,7 +390,7 @@ func buildPublicPWASetupHash(supabaseURL, anonKey, bucket string) string {
 }
 
 func (s *Server) handleSyncBadge(w http.ResponseWriter, r *http.Request) {
-	renderTempl(w, r, http.StatusOK, templates.SyncBadge(s.currentSyncStatus()))
+	renderTempl(w, r, http.StatusOK, templates.SyncBadge(s.currentSyncStatus(), s.currentSidecarBadge(r.Context())))
 }
 
 func (s *Server) handleSyncNowWeb(w http.ResponseWriter, r *http.Request) {
@@ -399,7 +399,7 @@ func (s *Server) handleSyncNowWeb(w http.ResponseWriter, r *http.Request) {
 			log.Printf("[web] sync now warning: %v", err)
 		}
 	}
-	renderTempl(w, r, http.StatusOK, templates.SyncBadge(s.currentSyncStatus()))
+	renderTempl(w, r, http.StatusOK, templates.SyncBadge(s.currentSyncStatus(), s.currentSidecarBadge(r.Context())))
 }
 
 func hudStorePaths() (string, string) {

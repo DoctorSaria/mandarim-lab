@@ -64,14 +64,14 @@ make tools-check
    *(Na Steam/Lutris, use `"/mnt/Jogos/Mandarim Lab/bin/mandarim-hud" %command%` como opção de inicialização; veja detalhes em [`apps/game-translator/README.md`](./apps/game-translator/README.md)).*
 5. **App Android Offline no GitHub Pages (`apps/pwa/` — Zero Servidor Go)**:
    - Em **Settings → Pages → Source**, selecione **GitHub Actions** e crie as Repository Variables `SUPABASE_URL` e `SUPABASE_ANON_KEY`.
-   - O workflow [`.github/workflows/deploy-pages.yml`](./.github/workflows/deploy-pages.yml) compila `fsrs.wasm` e publica o PWA estático (`apps/pwa/js/` em ES Modules nativos) no GitHub Pages (com preview local em `http://localhost:8080/pwa/`, para onde `/mobile` também redireciona).
+   - O workflow [`.github/workflows/deploy-pages.yml`](./.github/workflows/deploy-pages.yml) compila `fsrs.wasm` e publica o PWA estático (`apps/pwa/js/` em ES Modules nativos) no GitHub Pages (com preview local em `http://localhost:18760/pwa/`, para onde `/mobile` também redireciona).
    - Para subir os áudios `.mp3` para o Supabase Storage:
      ```bash
      ./bin/importer upload-audio -hsk-max 3 -email="seu@email.com" -password="sua_senha"
      ```
 6. **Extensão Chromium / Brave (`apps/extension/`)**:
    - Abra `brave://extensions`, ative o **Modo do desenvolvedor**, clique em **Carregar sem compactação** e selecione a pasta `apps/extension`.
-   - Acesse `http://localhost:8080/test-page` (ou qualquer site em chinês) para testar o **Modo Raio-X** (Gramática vs Meu SRS), o popup em 3 camadas e a mineração em 1 clique.
+   - Acesse `http://localhost:18760/test-page` (ou qualquer site em chinês) para testar o **Modo Raio-X** (Gramática vs Meu SRS), o popup em 3 camadas e a mineração em 1 clique.
 
 ---
 

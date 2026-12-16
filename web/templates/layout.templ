@@ -13,6 +13,7 @@ templ Layout(title, activeNav string, body templ.Component) {
 			<script src="/static/js/study.js" defer></script>
 			<script src="/static/js/writing_pad.js" defer></script>
 			<script src="/static/js/games.js" defer></script>
+			<script src="/static/js/reader.js" defer></script>
 		</head>
 		<body>
 			<header class="topbar">
@@ -24,6 +25,7 @@ templ Layout(title, activeNav string, body templ.Component) {
 					<nav class="nav">
 						<a class={ "nav-link", templ.KV("active", activeNav == "dashboard") } href="/">Dashboard</a>
 						<a class={ "nav-link", templ.KV("active", activeNav == "study") } href="/study">Estudar</a>
+						<a class={ "nav-link", templ.KV("active", activeNav == "reader") } href="/reader">Leitor i+1</a>
 						<a class={ "nav-link", templ.KV("active", activeNav == "radicals") } href="/radicals">Radicais</a>
 						<a class={ "nav-link", templ.KV("active", activeNav == "dictionary") } href="/dictionary">Dicionário</a>
 						<a class={ "nav-link", templ.KV("active", activeNav == "games") } href="/games">Jogos</a>

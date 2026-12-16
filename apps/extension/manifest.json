@@ -5,8 +5,8 @@
   "description": "Leitor chinês Hanzi-First em 3 camadas (Hanzi -> Palavra -> PoS), áudio local e Sentence Mining em 1 clique para o Mandarim Lab.",
   "permissions": ["storage", "activeTab"],
   "host_permissions": [
-    "http://localhost:8080/*",
-    "http://127.0.0.1:8080/*",
+    "http://localhost:18760/*",
+    "http://127.0.0.1:18760/*",
     "https://*.supabase.co/*",
     "<all_urls>"
   ],

@@ -1,6 +1,6 @@
 const DEFAULT_SETTINGS = {
   backendMode: "local", // "local" | "cloud"
-  apiBaseUrl: "http://localhost:8080",
+  apiBaseUrl: "http://localhost:18760",
   pwaUrl: "https://doctorsaria.github.io/mandarim-lab/",
   supabaseUrl: "",
   supabaseAnonKey: "",

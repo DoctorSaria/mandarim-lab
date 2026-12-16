@@ -206,3 +206,99 @@ func TestLocalStoreEnrichQueries(t *testing.T) {
 		t.Fatalf("FindIPlusOneSentences unexpected: %+v err=%v", exs, err)
 	}
 }
+
+
+func TestLocalStoreReaderTextsAndFSRSAnalytics(t *testing.T) {
+	ctx := context.Background()
+	st, _, userID := seedTestLocalStore(t)
+
+	// Reader texts CRUD
+	saved, err := st.SaveReaderText(ctx, userID, "", "Diálogo 1", "今天喝水，明天学习。")
+	if err != nil || saved.ID == "" || saved.CharCount == 0 {
+		t.Fatalf("SaveReaderText failed: %+v err=%v", saved, err)
+	}
+	list, err := st.ListReaderTexts(ctx, userID, 10)
+	if err != nil || len(list) != 1 || list[0].Title != "Diálogo 1" {
+		t.Fatalf("ListReaderTexts unexpected: %+v err=%v", list, err)
+	}
+	got, err := st.GetReaderText(ctx, userID, saved.ID)
+	if err != nil || got.Content != saved.Content {
+		t.Fatalf("GetReaderText unexpected: %+v err=%v", got, err)
+	}
+
+	// Mine + review with Again (rating 1) and check DashboardStats FSRS analytics & Lapses in known snapshot
+	if _, err := st.MineHanzi(ctx, userID, supabase.MineHanziRequest{Literal: "水"}, nil); err != nil {
+		t.Fatalf("MineHanzi: %v", err)
+	}
+	sc, err := st.GetNextStudyCard(ctx, userID, "hanzi", nil)
+	if err != nil || sc == nil {
+		t.Fatalf("GetNextStudyCard: %v", err)
+	}
+	if _, err := st.SubmitCardReview(ctx, userID, sc.Card.ID, 1, 2200); err != nil {
+		t.Fatalf("SubmitCardReview: %v", err)
+	}
+
+	dash, err := st.GetDashboardStats(ctx, userID)
+	if err != nil {
+		t.Fatalf("GetDashboardStats: %v", err)
+	}
+	if dash.FSRS.TotalReviewsWindow < 1 || !dash.FSRS.HasRetention7d {
+		t.Fatalf("expected populated FSRS analytics in GetDashboardStats, got %+v", dash.FSRS)
+	}
+	snap, err := st.LoadUserKnownSnapshot(ctx, userID)
+	if err != nil {
+		t.Fatalf("LoadUserKnownSnapshot: %v", err)
+	}
+	if snap.Hanzi["水"].CardID == "" {
+		t.Fatalf("expected 水 in UserKnownSnapshot, got %+v", snap.Hanzi)
+	}
+
+	if err := st.DeleteReaderText(ctx, userID, saved.ID); err != nil {
+		t.Fatalf("DeleteReaderText: %v", err)
+	}
+	listAfter, err := st.ListReaderTexts(ctx, userID, 10)
+	if err != nil || len(listAfter) != 0 {
+		t.Fatalf("expected 0 reader texts after delete, got %d err=%v", len(listAfter), err)
+	}
+}
+
+
+func TestLocalStoreProgressiveGamesAndCustomSentences(t *testing.T) {
+	ctx := context.Background()
+	st, _, userID := seedTestLocalStore(t)
+
+	// Add custom internet sentence
+	custom, err := st.AddCustomGameSentence(ctx, userID, "我喜欢喝水。", "Wǒ xǐhuan hē shuǐ.", "Eu gosto de beber água.", "Internet")
+	if err != nil || custom.ID == "" {
+		t.Fatalf("AddCustomGameSentence failed: %+v err=%v", custom, err)
+	}
+	customList, err := st.ListCustomGameSentences(ctx, userID, 20)
+	if err != nil || len(customList) != 1 {
+		t.Fatalf("ListCustomGameSentences unexpected: len=%d err=%v", len(customList), err)
+	}
+
+	// Record sentence mastery and check XP / Level progression
+	prog, err := st.RecordGameSentenceResult(ctx, userID, "custom:"+custom.ID, "typing", true)
+	if err != nil {
+		t.Fatalf("RecordGameSentenceResult: %v", err)
+	}
+	if prog.MasteredCount != 1 || prog.TotalXP < 50 || prog.CustomCount != 1 {
+		t.Fatalf("unexpected GameProgressSummary: %+v", prog)
+	}
+
+	snap, err := st.LoadUserKnownSnapshot(ctx, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cands, err := st.ListProgressiveGameCandidates(ctx, userID, snap, "auto", 50)
+	if err != nil || len(cands) == 0 {
+		t.Fatalf("ListProgressiveGameCandidates failed: len=%d err=%v", len(cands), err)
+	}
+	if cands[0].Source != "custom" || cands[0].Progress.PassCount != 1 {
+		t.Fatalf("expected custom candidate with progress first, got %+v", cands[0])
+	}
+
+	if err := st.DeleteCustomGameSentence(ctx, userID, custom.ID); err != nil {
+		t.Fatalf("DeleteCustomGameSentence: %v", err)
+	}
+}

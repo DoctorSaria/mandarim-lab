@@ -6,19 +6,59 @@ import (
 	"github.com/rubuska/mandarim-lab/internal/localdb"
 )
 
-templ SyncBadge(st localdb.SyncStatus) {
-	<button
-		id="sync-pill"
-		type="button"
-		class={ "sync-pill", syncPillClass(st) }
-		hx-post="/web/sync-now"
-		hx-target="#sync-pill"
-		hx-swap="outerHTML"
-		title={ syncPillTitle(st) }
-	>
-		<span>{ syncPillIcon(st) }</span>
-		<span>{ syncPillLabel(st) }</span>
-	</button>
+// SidecarBadgeStatus summarizes live availability of the optional local OCR/CTranslate2 sidecar (:18766).
+type SidecarBadgeStatus struct {
+	Available bool
+	Model     string
+	Device    string
+	Message   string
+}
+
+templ SyncBadge(st localdb.SyncStatus, sidecar SidecarBadgeStatus) {
+	<span style="display: inline-flex; align-items: center; gap: 6px;">
+		<a
+			href="/game-hud"
+			class={ "sync-pill", templ.KV("is-sidecar-on", sidecar.Available), templ.KV("is-sidecar-lite", !sidecar.Available) }
+			title={ sidecarPillTitle(sidecar) }
+		>
+			if sidecar.Available {
+				<span>🧠</span>
+				<span>IA Ativa</span>
+			} else {
+				<span>🍃</span>
+				<span>Modo Leve</span>
+			}
+		</a>
+		<button
+			id="sync-pill"
+			type="button"
+			class={ "sync-pill", syncPillClass(st) }
+			hx-post="/web/sync-now"
+			hx-target="#sync-badge-host"
+			hx-swap="innerHTML"
+			title={ syncPillTitle(st) }
+		>
+			<span>{ syncPillIcon(st) }</span>
+			<span>{ syncPillLabel(st) }</span>
+		</button>
+	</span>
+}
+
+func sidecarPillTitle(sc SidecarBadgeStatus) string {
+	if sc.Available {
+		info := "Sidecar IA ativo (:18766)"
+		if sc.Model != "" {
+			info += " · Modelo: " + sc.Model
+		}
+		if sc.Device != "" {
+			info += " (" + sc.Device + ")"
+		}
+		return info + " · Clique para abrir Game HUD"
+	}
+	if sc.Message != "" {
+		return "Sidecar IA desligado (Modo Leve) · " + sc.Message + " · Use mlab-full para ativar OCR/CTranslate2"
+	}
+	return "Sidecar IA desligado (Modo Leve) · Use mlab-full para ativar OCR/CTranslate2"
 }
 
 func syncPillClass(st localdb.SyncStatus) string {

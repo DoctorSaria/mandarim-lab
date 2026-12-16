@@ -143,21 +143,46 @@ func (s *Store) GetDashboardStats(ctx context.Context, userID string) (supabase.
 	dayStart := formatTimeUTC(time.Date(nowUTC.Year(), nowUTC.Month(), nowUTC.Day(), 0, 0, 0, 0, time.UTC))
 
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT subject_type, state, due_at, reps, stability
-		FROM cards
-		WHERE user_id = ? AND is_suspended = 0 AND is_buried = 0
+		SELECT
+			c.id, c.subject_type, c.state, c.due_at, c.reps, c.stability, c.lapses,
+			COALESCE(c.hanzi_literal, ''), COALESCE(v.simplified, ''), COALESCE(v.pinyin, ''), COALESCE(h.pinyin_readings, '[]')
+		FROM cards c
+		LEFT JOIN vocab_items v ON v.id = c.vocab_id
+		LEFT JOIN hanzi h ON h.literal = c.hanzi_literal
+		WHERE c.user_id = ? AND c.is_suspended = 0 AND c.is_buried = 0
 	`, userID)
 	if err != nil {
 		return stats, err
 	}
+	var cardInputs []supabase.AnalyticsCardInput
 	for rows.Next() {
-		var subj, st, dueStr string
-		var reps int
+		var cardID, subj, st, dueStr, hLit, vSimp, vPin, hPinJSON string
+		var reps, lapses int
 		var stab float64
-		if err := rows.Scan(&subj, &st, &dueStr, &reps, &stab); err != nil {
+		if err := rows.Scan(&cardID, &subj, &st, &dueStr, &reps, &stab, &lapses, &hLit, &vSimp, &vPin, &hPinJSON); err != nil {
 			rows.Close()
 			return stats, err
 		}
+		display := vSimp
+		pinyin := vPin
+		if subj == "hanzi" {
+			display = hLit
+			if py := unmarshalStringSlice(hPinJSON); len(py) > 0 {
+				pinyin = py[0]
+			} else {
+				pinyin = ""
+			}
+		}
+		cardInputs = append(cardInputs, supabase.AnalyticsCardInput{
+			CardID:      cardID,
+			SubjectType: subj,
+			State:       st,
+			Display:     display,
+			Pinyin:      pinyin,
+			DueAt:       parseTimeUTC(dueStr),
+			Stability:   stab,
+			Lapses:      lapses,
+		})
 		if subj == "hanzi" {
 			stats.TotalHanziCards++
 			if reps > 0 && stab >= cfg.HanziUnlockMinStab {
@@ -301,6 +326,39 @@ func (s *Store) GetDashboardStats(ctx context.Context, userID string) (supabase.
 	vRows.Close()
 
 	stats.HSK = levels
+
+	sinceWindow := formatTimeUTC(nowUTC.AddDate(0, 0, -120))
+	lRows, err := s.db.QueryContext(ctx, `
+		SELECT rl.reviewed_at, rl.rating, rl.state_before, COALESCE(c.subject_type, ''), rl.review_duration_ms
+		FROM review_logs rl
+		LEFT JOIN cards c ON c.id = rl.card_id
+		WHERE rl.user_id = ? AND rl.reviewed_at >= ?
+	`, userID, sinceWindow)
+	if err != nil {
+		return stats, err
+	}
+	var logInputs []supabase.AnalyticsLogInput
+	for lRows.Next() {
+		var revStr, stateBefore, subj string
+		var rating, durMs int
+		if err := lRows.Scan(&revStr, &rating, &stateBefore, &subj, &durMs); err != nil {
+			lRows.Close()
+			return stats, err
+		}
+		logInputs = append(logInputs, supabase.AnalyticsLogInput{
+			ReviewedAt:  parseTimeUTC(revStr),
+			Rating:      rating,
+			StateBefore: stateBefore,
+			SubjectType: subj,
+			DurationMs:  durMs,
+		})
+	}
+	lRows.Close()
+	if err := lRows.Err(); err != nil {
+		return stats, err
+	}
+
+	stats.FSRS = supabase.ComputeFSRSAnalytics(time.Now().Local(), cardInputs, logInputs)
 	return stats, nil
 }
 
