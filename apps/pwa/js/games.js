@@ -160,11 +160,14 @@ function segmentSentence(text, vocabMap, hanziMap, known) {
         literal: r,
         pinyin: hRec?.pinyin_readings?.[0] || "",
         meaning: hRec?.meanings_en?.[0] || "",
+        hasCard: Boolean(hc),
         isKnown: Boolean(hc),
       });
     }
 
     const vc = known.knownVocab.get(matched);
+    const hasVocabCard = Boolean(vc);
+    const inCatalog = Boolean(vRec || (wordRunes.length === 1 && hanziMap.has(matched)));
     const isWordKnown = Boolean(vc || allHKnown);
     if (!isWordKnown) unknownWords++;
 
@@ -187,8 +190,11 @@ function segmentSentence(text, vocabMap, hanziMap, known) {
       pinyin,
       pinyinNumbered: pinyinNum,
       meaning,
+      hskLevel: vRec?.hsk_level_min || 0,
       audioKey: vRec?.audio_storage_key || (wordRunes.length === 1 ? hanziMap.get(matched)?.audio_storage_key || "" : ""),
       isKnown: isWordKnown,
+      hasVocabCard,
+      inCatalog,
       hanzi: hanziDetails,
       isDistractor: false,
     });
@@ -592,19 +598,24 @@ export function initGamesModule({ getCards, playAudio, mineHanzi, mineVocab }) {
               <strong style="font-size:20px; color:#fef3c7;">${escapeHTML(ch.text)}</strong>
               <span style="margin-left:6px; color:#93c5fd;">${escapeHTML(ch.pinyin)}</span>
             </div>
-            <div style="display:flex; gap:6px;">
+            <div style="display:flex; gap:6px; align-items:center;">
               <button type="button" class="btn btn-ghost btn-sm" id="pwa-mine-chip-audio">🔊</button>
-              <button type="button" class="btn btn-primary btn-sm" id="pwa-mine-chip-vocab">+ Palavra</button>
+              ${
+                ch.hasVocabCard
+                  ? `<span class="badge" style="border-color:rgba(34,197,94,0.55); color:#86efac;">✓ Já nos cards</span>`
+                  : ch.inCatalog
+                    ? `<button type="button" class="btn btn-primary btn-sm" id="pwa-mine-chip-vocab">＋ Puxar p/ Estudar${ch.hskLevel ? ` (HSK ${ch.hskLevel === 7 ? "7-9" : ch.hskLevel})` : ""}</button>`
+                    : `<span class="badge">Fora do catálogo</span>`
+              }
             </div>
           </div>
           ${ch.meaning ? `<div style="font-size:12.5px; color:#cbd5e1; margin-top:4px;">${escapeHTML(ch.meaning)}</div>` : ""}
           <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
             ${ch.hanzi
-              .map(
-                (h) => `
-              <button type="button" class="btn btn-ghost btn-sm" data-mine-hanzi="${escapeHTML(h.literal)}">
-                <strong>${escapeHTML(h.literal)}</strong> (${escapeHTML(h.pinyin)}) · + Hanzi
-              </button>`
+              .map((h) =>
+                h.hasCard
+                  ? `<span class="badge" style="border-color:rgba(34,197,94,0.45); color:#86efac;"><strong>${escapeHTML(h.literal)}</strong> (${escapeHTML(h.pinyin)}) ✓ Nos cards</span>`
+                  : `<button type="button" class="btn btn-ghost btn-sm" data-mine-hanzi="${escapeHTML(h.literal)}"><strong>${escapeHTML(h.literal)}</strong> (${escapeHTML(h.pinyin)}) · ＋ Estudar Hanzi</button>`
               )
               .join("")}
           </div>
@@ -647,7 +658,11 @@ export function initGamesModule({ getCards, playAudio, mineHanzi, mineVocab }) {
           sentence: q.tts,
         });
         ch.isKnown = true;
-        if (msg) msg.innerHTML = `<div class="msg-ok">${escapeHTML(res)}</div>`;
+        ch.hasVocabCard = true;
+        for (const h of ch.hanzi || []) h.hasCard = true;
+        renderQuestion();
+        const msgAfter = $("pwa-game-mine-msg");
+        if (msgAfter) msgAfter.innerHTML = `<div class="msg-ok">${escapeHTML(res)}</div>`;
       } catch (err) {
         if (msg) msg.innerHTML = `<div class="msg-err">${escapeHTML(err.message)}</div>`;
       }
@@ -658,7 +673,12 @@ export function initGamesModule({ getCards, playAudio, mineHanzi, mineVocab }) {
         const msg = $("pwa-game-mine-msg");
         try {
           const res = await mineHanzi(lit, q.tts);
-          if (msg) msg.innerHTML = `<div class="msg-ok">${escapeHTML(res)}</div>`;
+          for (const h of ch.hanzi || []) {
+            if (h.literal === lit) h.hasCard = true;
+          }
+          renderQuestion();
+          const msgAfter = $("pwa-game-mine-msg");
+          if (msgAfter) msgAfter.innerHTML = `<div class="msg-ok">${escapeHTML(res)}</div>`;
         } catch (err) {
           if (msg) msg.innerHTML = `<div class="msg-err">${escapeHTML(err.message)}</div>`;
         }

@@ -95,7 +95,9 @@ export function initReaderModule({ getCards, playAudio, mineHanzi, mineVocab }) 
         };
       });
 
-      const isKnown = knownVocab.has(matched) || allKnown;
+      const hasVocabCard = knownVocab.has(matched);
+      const inCatalog = Boolean(vRec || (runes.length === 1 && hanziMap.has(matched)));
+      const isKnown = hasVocabCard || allKnown;
       if (!isKnown) seenNew.add(matched);
 
       const py = vRec?.pinyin || hanziDetails.map((h) => h.pinyin).filter(Boolean).join(" ");
@@ -107,7 +109,10 @@ export function initReaderModule({ getCards, playAudio, mineHanzi, mineVocab }) 
         isChinese: true,
         pinyin: py,
         meaning: mean,
+        hskLevel: vRec?.hsk_level_min || 0,
         isKnown,
+        hasVocabCard,
+        inCatalog,
         hanzi: hanziDetails,
       });
       i += runes.length;
@@ -148,19 +153,24 @@ export function initReaderModule({ getCards, playAudio, mineHanzi, mineVocab }) 
             <strong style="font-size:24px; color:#fef3c7;">${escapeHTML(active.text)}</strong>
             <span style="margin-left:8px; color:#93c5fd;">${escapeHTML(active.pinyin)}</span>
           </div>
-          <div style="display:flex; gap:6px;">
+          <div style="display:flex; gap:6px; align-items:center;">
             <button type="button" class="btn btn-ghost btn-sm" id="pwa-reader-word-audio">🔊</button>
-            <button type="button" class="btn btn-primary btn-sm" id="pwa-reader-mine-word">+ Palavra</button>
+            ${
+              active.hasVocabCard
+                ? `<span class="badge" style="border-color:rgba(34,197,94,0.55); color:#86efac;">✓ Já nos cards</span>`
+                : active.inCatalog
+                  ? `<button type="button" class="btn btn-primary btn-sm" id="pwa-reader-mine-word">＋ Puxar p/ Estudar${active.hskLevel ? ` (HSK ${active.hskLevel === 7 ? "7-9" : active.hskLevel})` : ""}</button>`
+                  : `<span class="badge">Fora do catálogo</span>`
+            }
           </div>
         </div>
         ${active.meaning ? `<div style="font-size:13px; color:#cbd5e1; margin:6px 0;">${escapeHTML(active.meaning)}</div>` : ""}
         <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
           ${active.hanzi
-            .map(
-              (h) => `
-            <button type="button" class="btn btn-ghost btn-sm" data-rmine-hanzi="${escapeHTML(h.literal)}">
-              <strong>${escapeHTML(h.literal)}</strong> (${escapeHTML(h.pinyin)}) · + Hanzi
-            </button>`
+            .map((h) =>
+              h.isKnown
+                ? `<span class="badge" style="border-color:rgba(34,197,94,0.45); color:#86efac;"><strong>${escapeHTML(h.literal)}</strong> (${escapeHTML(h.pinyin)}) ✓ Nos cards</span>`
+                : `<button type="button" class="btn btn-ghost btn-sm" data-rmine-hanzi="${escapeHTML(h.literal)}"><strong>${escapeHTML(h.literal)}</strong> (${escapeHTML(h.pinyin)}) · ＋ Estudar Hanzi</button>`
             )
             .join("")}
         </div>

@@ -79,14 +79,22 @@ function hideProgress() {
 }
 
 function updateNetPill() {
-  const el = $("pwa-net-pill");
-  if (!el) return;
+  const dot = $("pwa-net-dot");
+  const syncTxt = $("sync-net-status");
   if (navigator.onLine) {
-    el.textContent = "🟢 Online";
-    el.className = "net-pill online";
+    if (dot) {
+      dot.className = "net-dot online";
+      dot.title = "Online";
+      dot.setAttribute("aria-label", "Status de rede: Online");
+    }
+    if (syncTxt) syncTxt.textContent = "🟢 Online";
   } else {
-    el.textContent = "✈️ Offline";
-    el.className = "net-pill offline";
+    if (dot) {
+      dot.className = "net-dot offline";
+      dot.title = "Offline";
+      dot.setAttribute("aria-label", "Status de rede: Offline");
+    }
+    if (syncTxt) syncTxt.textContent = "✈️ Offline";
   }
 }
 
@@ -244,9 +252,9 @@ async function updateSyncPanel() {
   ]);
   const cnt = pending.length + pendingMines.length;
   const session = getSession();
-  if ($("tab-pending-cnt")) $("tab-pending-cnt").textContent = String(cnt);
   if ($("drawer-pending-cnt")) $("drawer-pending-cnt").textContent = String(cnt);
   if ($("sync-pending-cnt")) $("sync-pending-cnt").textContent = String(cnt);
+  $("menu-pending-dot")?.classList.toggle("hidden", cnt === 0);
   if ($("sync-cards-cnt")) $("sync-cards-cnt").textContent = String(cards.length);
   if ($("sync-dict-cnt")) {
     $("sync-dict-cnt").textContent = dictMeta
@@ -262,7 +270,7 @@ function switchTab(tabName) {
   activeTab = tabName || "home";
   closeDrawer();
 
-  for (const b of document.querySelectorAll(".tab-btn[data-tab]")) {
+  for (const b of document.querySelectorAll(".bnav-btn[data-tab]")) {
     b.classList.toggle("active", b.dataset.tab === activeTab);
   }
   for (const dBtn of document.querySelectorAll(".pwa-drawer-item[data-tab]")) {
@@ -288,6 +296,8 @@ function switchTab(tabName) {
 function showView(isLoggedIn) {
   $("view-login").classList.toggle("hidden", isLoggedIn);
   $("view-app").classList.toggle("hidden", !isLoggedIn);
+  $("pwa-bottom-nav")?.classList.toggle("hidden", !isLoggedIn);
+  $("btn-pwa-menu")?.classList.toggle("hidden", !isLoggedIn);
 }
 
 function speakMandarinTTS(text) {
@@ -786,7 +796,7 @@ async function init() {
   });
   window.addEventListener("offline", updateNetPill);
 
-  for (const btn of document.querySelectorAll(".tab-btn[data-tab]")) {
+  for (const btn of document.querySelectorAll(".bnav-btn[data-tab]")) {
     btn.addEventListener("click", () => switchTab(btn.dataset.tab));
   }
   for (const dBtn of document.querySelectorAll(".pwa-drawer-item[data-tab]")) {

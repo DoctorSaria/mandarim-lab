@@ -15,15 +15,29 @@
   <body>
     <header class="topbar">
       <div class="topbar-inner">
-        <div class="brand">
-          <span>汉字</span>
-          <span>Mandarim Lab</span>
+        <div class="topbar-left">
+          <button
+            id="btn-pwa-menu"
+            type="button"
+            class="topbar-menu-btn hidden"
+            aria-expanded="false"
+            aria-controls="pwa-drawer"
+            aria-label="Abrir menu lateral"
+            title="Menu (Tab)"
+          >
+            <span>☰</span>
+            <span id="menu-pending-dot" class="menu-dot hidden" aria-hidden="true"></span>
+          </button>
+          <div class="brand">
+            <span>汉字</span>
+            <span>Mandarim Lab</span>
+          </div>
         </div>
-        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+        <div class="topbar-right">
           <button
             id="btn-pwa-ime"
             type="button"
-            class="net-pill ime-toggle-btn"
+            class="topbar-pill ime-toggle-btn"
             data-pwa-ime-toggle="1"
             aria-pressed="false"
             title="Alternar teclado Hanzi offline (Alt+Z ou Ctrl+Espaço)"
@@ -31,8 +45,7 @@
             <span>⌨️</span>
             <span data-pwa-ime-label>PT</span>
           </button>
-          <span id="pwa-wasm-badge" class="badge">WASM...</span>
-          <span id="pwa-net-pill" class="net-pill">Online</span>
+          <span id="pwa-net-dot" class="net-dot online" title="Online" aria-label="Status de rede: Online"></span>
         </div>
       </div>
     </header>
@@ -147,13 +160,6 @@
 
       <!-- App Principal Autenticado -->
       <section id="view-app" class="hidden">
-        <div class="tabs">
-          <button class="tab-btn active" type="button" data-tab="home">Início</button>
-          <button class="tab-btn" type="button" data-tab="study">Estudar (<span id="tab-queue-cnt">0</span>)</button>
-          <button class="tab-btn" type="button" data-tab="games">Jogos</button>
-          <button id="btn-pwa-menu" class="tab-btn" type="button" aria-expanded="false" aria-controls="pwa-drawer">☰ Menu (<span id="tab-pending-cnt">0</span>)</button>
-        </div>
-
         <!-- Aba 0: Início / Saúde da Memória FSRS -->
         <div id="pane-home">
           <div id="pwa-home-host"></div>
@@ -274,6 +280,7 @@
           <div class="card">
             <h2 class="card-title">Pacote Offline &amp; Sincronização Direta</h2>
             <div style="font-size:13px; color:#cbd5e1; margin-bottom:10px;">
+              <div>Status de rede: <strong id="sync-net-status">🟢 Online</strong> · Motor: <span id="pwa-wasm-badge" class="badge">WASM...</span></div>
               <div>Conta: <strong id="sync-user-email">-</strong></div>
               <div>Cards no aparelho: <strong id="sync-cards-cnt">0</strong></div>
               <div>Dicionário offline no aparelho: <strong id="sync-dict-cnt">Não baixado</strong></div>
@@ -318,6 +325,23 @@
         </div>
       </section>
     </main>
+
+    <nav id="pwa-bottom-nav" class="pwa-bottom-nav hidden" aria-label="Navegação principal">
+      <div class="pwa-bottom-nav-inner">
+        <button class="bnav-btn active" type="button" data-tab="home">
+          <span class="bnav-ico">🏠</span>
+          <span class="bnav-lbl">Início</span>
+        </button>
+        <button class="bnav-btn" type="button" data-tab="study">
+          <span class="bnav-ico">▶</span>
+          <span class="bnav-lbl">Estudar <span id="tab-queue-cnt" class="bnav-badge">0</span></span>
+        </button>
+        <button class="bnav-btn" type="button" data-tab="games">
+          <span class="bnav-ico">🎮</span>
+          <span class="bnav-lbl">Jogos</span>
+        </button>
+      </div>
+    </nav>
 
     <script src="./config.js"></script>
     <script src="./wasm/wasm_exec.js" defer></script>

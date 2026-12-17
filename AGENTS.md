@@ -97,3 +97,5 @@ O Mandarim Lab pensa em **Hanzi antes de Palavra**:
 2. Antes de iniciar uma nova Milestone ou alterar decisões estruturais de banco/arquitetura, alinhe o plano com o usuário (preferencialmente usando perguntas interativas de múltipla escolha quando houver trade-offs).
 3. Mantenha commits e entregas pequenas, compiláveis (`make build`) e verificadas (`make test` e `make lint`).
 4. Atualize `docs/DATABASE.md` e `docs/ROADMAP.md` sempre que uma migração SQL nova for adicionada ou uma Milestone for concluída.
+5. **Paridade Mobile PWA (`apps/pwa/`) — Regra Permanente**:
+   - Toda alteração relevante em UI/navegação, fluxo de estudo SRS, Jogos, Leitor `i+1`, Dicionário, regras pedagógicas ou atalhos/IME no Web (`web/`) DEVE também atualizar o Mobile PWA em `apps/pwa/`, incrementar `SHELL_CACHE` em `apps/pwa/sw.js` e recompilar `make pwa-build` na mesma entrega para que o celular (GitHub Pages) nunca fique defasado em relação ao desktop.

@@ -254,9 +254,19 @@ export function initDictionaryModule({ getCards, playAudio, onMined }) {
         ${posHTML ? `<div style="margin-top:6px; display:flex; gap:4px; flex-wrap:wrap;">${posHTML}</div>` : ""}
         ${defsHTML ? `<ul style="margin:8px 0 0 18px; padding:0; font-size:13px;">${defsHTML}</ul>` : ""}
 
-        <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;">
-          <button type="button" class="btn btn-primary btn-sm" id="dict-mine-vocab">+ Card Palavra</button>
-          ${activeChar ? `<button type="button" class="btn btn-blue btn-sm" id="dict-mine-hanzi">+ Card Hanzi (${escapeHTML(activeChar)})</button>` : ""}
+        <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; align-items:center;">
+          ${
+            hit.card_status && hit.card_status !== "none"
+              ? `<span class="badge" style="border-color:rgba(34,197,94,0.55); color:#86efac;">✓ Já nos seus cards</span>`
+              : `<button type="button" class="btn btn-primary btn-sm" id="dict-mine-vocab">＋ Puxar p/ Estudar${hit.hsk_level_min ? ` (HSK ${hit.hsk_level_min === 7 ? "7-9" : hit.hsk_level_min})` : ""}</button>`
+          }
+          ${
+            activeChar
+              ? (getCards?.() || []).some((sc) => sc?.Card?.SubjectType === "hanzi" && sc?.Hanzi?.literal === activeChar)
+                ? `<span class="badge" style="border-color:rgba(34,197,94,0.55); color:#86efac;">✓ Hanzi ${escapeHTML(activeChar)} já nos cards</span>`
+                : `<button type="button" class="btn btn-blue btn-sm" id="dict-mine-hanzi">＋ Incluir Hanzi (${escapeHTML(activeChar)})</button>`
+              : ""
+          }
         </div>
         <div id="dict-mine-status"></div>
 
