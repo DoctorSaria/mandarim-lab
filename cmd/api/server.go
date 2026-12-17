@@ -23,6 +23,11 @@ import (
 	"github.com/rubuska/mandarim-lab/web/templates"
 )
 
+type cachedKnownSnapshot struct {
+	snap      *dictionary.UserKnownSnapshot
+	fetchedAt time.Time
+}
+
 // Server serves the 3-layer lexical REST API, local-first audio files, Web SRS UI, and Mobile PWA.
 type Server struct {
 	engine      *dictionary.Engine
@@ -36,7 +41,7 @@ type Server struct {
 	audioBucket string
 
 	knownMu    sync.RWMutex
-	knownCache map[string]*dictionary.UserKnownSnapshot
+	knownCache map[string]cachedKnownSnapshot
 
 	detailMu         sync.RWMutex
 	hanziDetailCache map[string]supabase.HanziDetail
@@ -125,7 +130,7 @@ func NewServer(engine *dictionary.Engine, store APIStore, authMode, mediaDir, su
 		mediaDir:         mediaDir,
 		supabaseURL:      supabaseURL,
 		audioBucket:      audioBucket,
-		knownCache:       make(map[string]*dictionary.UserKnownSnapshot),
+		knownCache:       make(map[string]cachedKnownSnapshot),
 		hanziDetailCache: make(map[string]supabase.HanziDetail),
 		ttsEndpoint:      defaultTTSEndpoint,
 		ttsHTTPClient:    &http.Client{Timeout: 4 * time.Second},
@@ -529,8 +534,8 @@ func (s *Server) getUserKnown(ctx context.Context, userID string) (*dictionary.U
 	s.knownMu.RLock()
 	cached, ok := s.knownCache[userID]
 	s.knownMu.RUnlock()
-	if ok {
-		return cached, nil
+	if ok && time.Since(cached.fetchedAt) < 3*time.Second {
+		return cached.snap, nil
 	}
 
 	snap, err := s.store.LoadUserKnownSnapshot(ctx, userID)
@@ -539,7 +544,7 @@ func (s *Server) getUserKnown(ctx context.Context, userID string) (*dictionary.U
 	}
 
 	s.knownMu.Lock()
-	s.knownCache[userID] = snap
+	s.knownCache[userID] = cachedKnownSnapshot{snap: snap, fetchedAt: time.Now()}
 	s.knownMu.Unlock()
 	return snap, nil
 }

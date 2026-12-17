@@ -566,9 +566,11 @@
             </div>
             <div style="display:flex; gap:4px; align-items:center;">
               <button type="button" class="btn btn-ghost btn-sm" data-speak-hanzi="${escapeHTML(h.literal)}" data-speak-hanzi-url="${escapeHTML(h.audio_url || "")}" title="Ouvir Hanzi">🔊</button>
-              <button type="button" class="btn btn-sm ${h.is_new ? "btn-blue" : "btn-ghost"}" data-mine-hanzi="${escapeHTML(h.literal)}">
-                ${h.is_new ? "+ Hanzi" : "✓ SRS"}
-              </button>
+              ${
+                h.card_status && h.card_status !== "none"
+                  ? `<span class="badge" style="border-color:rgba(34,197,94,0.55); color:#86efac;">✓ Nos cards</span>`
+                  : `<button type="button" class="btn btn-sm btn-blue" data-mine-hanzi="${escapeHTML(h.literal)}">＋ Estudar Hanzi</button>`
+              }
             </div>
           </div>
         `
@@ -584,11 +586,13 @@
               ${tok.pos_label ? `<span class="badge" style="margin-left:6px;">${escapeHTML(tok.pos_label)}</span>` : ""}
               <div style="font-size:13px; color:#e2e8f0; margin-top:4px;">${escapeHTML(tok.meaning || "Sem definição curta")}</div>
             </div>
-            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
               <button type="button" class="btn btn-ghost btn-sm" data-speak-word="${escapeHTML(tok.text)}" data-speak-word-url="${escapeHTML(tok.audio_url || "")}" title="Ouvir palavra">🔊</button>
-              <button type="button" class="btn btn-sm ${tok.is_new ? "btn-primary" : "btn-ghost"}" id="btn-mine-word-ctx">
-                ${tok.is_new ? "+ Estudar Palavra (+ Frase)" : "✓ Já no SRS (Reforçar Frase)"}
-              </button>
+              ${
+                tok.card_status && tok.card_status !== "none"
+                  ? `<span class="badge" style="border-color:rgba(34,197,94,0.55); color:#86efac;">✓ Já nos seus cards</span>`
+                  : `<button type="button" class="btn btn-sm btn-primary" id="btn-mine-word-ctx">＋ Incluir no Estudo</button>`
+              }
             </div>
           </div>
           ${hanziHTML ? `<div class="mine-hz-grid">${hanziHTML}</div>` : ""}
@@ -652,12 +656,13 @@
         tok.card_status = "new";
         for (const h of tok.hanzi || []) {
           h.is_new = false;
+          h.card_status = h.card_status && h.card_status !== "none" ? h.card_status : "new";
         }
         renderPostAnswerMining(q);
         const st = $("mine-inline-status");
         if (st) {
           const extra = data.enqueued_hanzi?.length ? ` (+ Hanzi na fila: ${data.enqueued_hanzi.join(" ")})` : "";
-          st.innerHTML = `<div class="flash">✓ <strong>${escapeHTML(tok.text)}</strong> adicionada ao seu SRS com esta frase!${escapeHTML(extra)}</div>`;
+          st.innerHTML = `<div class="flash">✓ <strong>${escapeHTML(tok.text)}</strong> incluída na sua fila de estudo!${escapeHTML(extra)}</div>`;
         }
       } catch (err) {
         const st = $("mine-inline-status");
@@ -686,11 +691,14 @@
           if (!resp.ok) throw new Error(data.error || "Erro ao salvar Hanzi");
           const tok = toks[activeMiningTokenIdx];
           for (const h of tok?.hanzi || []) {
-            if (h.literal === lit) h.is_new = false;
+            if (h.literal === lit) {
+              h.is_new = false;
+              h.card_status = "new";
+            }
           }
           renderPostAnswerMining(q);
           const st = $("mine-inline-status");
-          if (st) st.innerHTML = `<div class="flash">✓ Hanzi <strong>${escapeHTML(lit)}</strong> salvo no seu SRS!</div>`;
+          if (st) st.innerHTML = `<div class="flash">✓ Hanzi <strong>${escapeHTML(lit)}</strong> incluído na sua fila de estudo!</div>`;
         } catch (err) {
           const st = $("mine-inline-status");
           if (st) st.innerHTML = `<div class="flash is-err-flash">${escapeHTML(err.message)}</div>`;

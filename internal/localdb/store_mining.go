@@ -32,16 +32,6 @@ func (s *Store) MineHanzi(ctx context.Context, userID string, req supabase.MineH
 		return res, err
 	}
 
-	var sentenceID string
-	if strings.TrimSpace(req.SentenceText) != "" {
-		sid, err := insertSentenceLocalTx(ctx, tx, userID, lit, "", req.SentenceText, lit, "", "", req.Translation, req.SourceType, req.SourceTitle, req.SourceURL)
-		if err != nil {
-			return res, err
-		}
-		sentenceID = sid
-		res.SentenceID = sid
-	}
-
 	hFacets, _, _, err := loadUserPrefsLocalTx(ctx, tx, userID)
 	if err != nil {
 		return res, err
@@ -53,8 +43,18 @@ func (s *Store) MineHanzi(ctx context.Context, userID string, req supabase.MineH
 		hFacets = []string{"meaning"}
 	}
 
+	var sentenceID string
+	if strings.TrimSpace(req.SentenceText) != "" && needsSentenceForSubjectTx(ctx, tx, userID, domain.CardSubjectHanzi, lit, "", hFacets) {
+		sid, err := insertSentenceLocalTx(ctx, tx, userID, lit, "", req.SentenceText, lit, "", "", req.Translation, req.SourceType, req.SourceTitle, req.SourceURL)
+		if err != nil {
+			return res, err
+		}
+		sentenceID = sid
+		res.SentenceID = sid
+	}
+
 	for _, f := range hFacets {
-		cid, created, err := insertCardLocalTx(ctx, tx, domain.Card{
+		cid, created, err := ensureUniqueFacetCardLocalTx(ctx, tx, domain.Card{
 			ID:           newUUID(),
 			UserID:       userID,
 			SubjectType:  domain.CardSubjectHanzi,
@@ -62,6 +62,7 @@ func (s *Store) MineHanzi(ctx context.Context, userID string, req supabase.MineH
 			SentenceID:   sentenceID,
 			Facet:        domain.CardFacet(f),
 			State:        domain.FSRSStateNew,
+			LearningStep: 1,
 			DueAt:        time.Now().UTC(),
 		})
 		if err != nil {
@@ -170,11 +171,14 @@ func (s *Store) MineVocab(ctx context.Context, userID string, req supabase.MineV
 	} else {
 		var existingID string
 		err := tx.QueryRowContext(ctx, `
-			SELECT id FROM vocab_items WHERE simplified = ? AND traditional = ? AND pinyin = ? LIMIT 1
-		`, simp, trad, pinyin).Scan(&existingID)
+			SELECT id FROM vocab_items WHERE simplified = ? ORDER BY hsk_level_min ASC LIMIT 1
+		`, simp).Scan(&existingID)
 		if err == nil {
 			vocabID = existingID
 		} else {
+			if engine != nil && lookedUp == nil {
+				return res, fmt.Errorf("%w: palavra %q não consta no catálogo do dicionário", domain.ErrNotFound, simp)
+			}
 			vocabID = newUUID()
 			if _, err := tx.ExecContext(ctx, `
 				INSERT INTO vocab_items (
@@ -217,16 +221,6 @@ func (s *Store) MineVocab(ctx context.Context, userID string, req supabase.MineV
 	}
 	res.VocabID = vocabID
 
-	var sentenceID string
-	if strings.TrimSpace(req.SentenceText) != "" {
-		sid, err := insertSentenceLocalTx(ctx, tx, userID, "", vocabID, req.SentenceText, simp, req.TargetPoS, pinyin, req.Translation, req.SourceType, req.SourceTitle, req.SourceURL)
-		if err != nil {
-			return res, err
-		}
-		sentenceID = sid
-		res.SentenceID = sid
-	}
-
 	hFacets, vFacets, enforceGate, err := loadUserPrefsLocalTx(ctx, tx, userID)
 	if err != nil {
 		return res, err
@@ -238,16 +232,27 @@ func (s *Store) MineVocab(ctx context.Context, userID string, req supabase.MineV
 		vFacets = []string{"meaning"}
 	}
 
+	var sentenceID string
+	if strings.TrimSpace(req.SentenceText) != "" && needsSentenceForSubjectTx(ctx, tx, userID, domain.CardSubjectVocab, "", vocabID, vFacets) {
+		sid, err := insertSentenceLocalTx(ctx, tx, userID, "", vocabID, req.SentenceText, simp, req.TargetPoS, pinyin, req.Translation, req.SourceType, req.SourceTitle, req.SourceURL)
+		if err != nil {
+			return res, err
+		}
+		sentenceID = sid
+		res.SentenceID = sid
+	}
+
 	for _, f := range vFacets {
-		cid, created, err := insertCardLocalTx(ctx, tx, domain.Card{
-			ID:          newUUID(),
-			UserID:      userID,
-			SubjectType: domain.CardSubjectVocab,
-			VocabID:     vocabID,
-			SentenceID:  sentenceID,
-			Facet:       domain.CardFacet(f),
-			State:       domain.FSRSStateNew,
-			DueAt:       time.Now().UTC(),
+		cid, created, err := ensureUniqueFacetCardLocalTx(ctx, tx, domain.Card{
+			ID:           newUUID(),
+			UserID:       userID,
+			SubjectType:  domain.CardSubjectVocab,
+			VocabID:      vocabID,
+			SentenceID:   sentenceID,
+			Facet:        domain.CardFacet(f),
+			State:        domain.FSRSStateNew,
+			LearningStep: 1,
+			DueAt:        time.Now().UTC(),
 		})
 		if err != nil {
 			return res, err
@@ -288,13 +293,14 @@ func (s *Store) MineVocab(ctx context.Context, userID string, req supabase.MineV
 
 			queued := false
 			for _, hf := range hFacets {
-				_, created, err := insertCardLocalTx(ctx, tx, domain.Card{
+				_, created, err := ensureUniqueFacetCardLocalTx(ctx, tx, domain.Card{
 					ID:           newUUID(),
 					UserID:       userID,
 					SubjectType:  domain.CardSubjectHanzi,
 					HanziLiteral: lit,
 					Facet:        domain.CardFacet(hf),
 					State:        domain.FSRSStateNew,
+					LearningStep: 1,
 					DueAt:        time.Now().UTC(),
 				})
 				if err != nil {
@@ -631,6 +637,100 @@ func insertSentenceLocalTx(
 		return "", err
 	}
 	return id, nil
+}
+
+func needsSentenceForSubjectTx(ctx context.Context, tx *sql.Tx, userID string, subj domain.CardSubjectType, hanziLit, vocabID string, facets []string) bool {
+	for _, f := range facets {
+		var sentID string
+		err := tx.QueryRowContext(ctx, `
+			SELECT sentence_id FROM cards
+			WHERE user_id = ? AND subject_type = ? AND hanzi_literal = ? AND vocab_id = ? AND facet = ?
+			ORDER BY reps DESC, stability DESC, created_at ASC
+			LIMIT 1
+		`, userID, string(subj), hanziLit, vocabID, f).Scan(&sentID)
+		if errors.Is(err, sql.ErrNoRows) || sentID == "" {
+			return true
+		}
+	}
+	return false
+}
+
+// ensureUniqueFacetCardLocalTx guarantees at most 1 card per (user_id, subject_type, hanzi_literal, vocab_id, facet),
+// regardless of sentence_id. If a card already exists for that facet, it unsuspends/prioritizes it instead of duplicating.
+func ensureUniqueFacetCardLocalTx(ctx context.Context, tx *sql.Tx, c domain.Card) (string, bool, error) {
+	var existing domain.Card
+	var dueStr, createdStr, updatedStr string
+	var lastRev sql.NullString
+	var suspInt, buriedInt int
+
+	err := tx.QueryRowContext(ctx, `
+		SELECT
+			id, user_id, subject_type, hanzi_literal, vocab_id, sentence_id,
+			facet, state, due_at, stability, difficulty,
+			elapsed_days, scheduled_days, reps, lapses, learning_step,
+			last_review_at, is_suspended, is_buried, created_at, updated_at
+		FROM cards
+		WHERE user_id = ? AND subject_type = ? AND hanzi_literal = ? AND vocab_id = ? AND facet = ?
+		ORDER BY reps DESC, stability DESC, created_at ASC
+		LIMIT 1
+	`, c.UserID, string(c.SubjectType), c.HanziLiteral, c.VocabID, string(c.Facet)).Scan(
+		&existing.ID, &existing.UserID, &existing.SubjectType, &existing.HanziLiteral, &existing.VocabID, &existing.SentenceID,
+		&existing.Facet, &existing.State, &dueStr, &existing.Stability, &existing.Difficulty,
+		&existing.ElapsedDays, &existing.ScheduledDays, &existing.Reps, &existing.Lapses, &existing.LearningStep,
+		&lastRev, &suspInt, &buriedInt, &createdStr, &updatedStr,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return insertCardLocalTx(ctx, tx, c)
+	}
+	if err != nil {
+		return "", false, err
+	}
+
+	existing.DueAt = parseTimeUTC(dueStr)
+	existing.CreatedAt = parseTimeUTC(createdStr)
+	existing.UpdatedAt = parseTimeUTC(updatedStr)
+	if lastRev.Valid && lastRev.String != "" {
+		t := parseTimeUTC(lastRev.String)
+		existing.LastReviewAt = &t
+	}
+	existing.IsSuspended = suspInt != 0
+	existing.IsBuried = buriedInt != 0
+
+	changed := false
+	if existing.IsSuspended || existing.IsBuried {
+		existing.IsSuspended = false
+		existing.IsBuried = false
+		changed = true
+	}
+	if existing.State == domain.FSRSStateNew && existing.LearningStep == 0 && c.LearningStep > 0 {
+		existing.LearningStep = c.LearningStep
+		changed = true
+	}
+	if existing.SentenceID == "" && c.SentenceID != "" {
+		existing.SentenceID = c.SentenceID
+		changed = true
+	}
+
+	if changed {
+		existing.UpdatedAt = time.Now().UTC()
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE cards
+			SET sentence_id = ?, learning_step = ?, is_suspended = 0, is_buried = 0, updated_at = ?
+			WHERE id = ? AND user_id = ?
+		`, existing.SentenceID, existing.LearningStep, formatTimeUTC(existing.UpdatedAt), existing.ID, existing.UserID); err != nil {
+			return "", false, err
+		}
+		if err := enqueueOutboxTx(ctx, tx, outboxEvent{
+			EntityType: "card",
+			EntityID:   existing.ID,
+			Op:         "upsert",
+			Payload:    cardToSyncMap(existing),
+		}); err != nil {
+			return "", false, err
+		}
+	}
+
+	return existing.ID, false, nil
 }
 
 func insertCardLocalTx(ctx context.Context, tx *sql.Tx, c domain.Card) (string, bool, error) {

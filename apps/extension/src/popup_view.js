@@ -356,9 +356,11 @@
         <div id="mlab-example-slot">${renderExampleHTML(wordText)}</div>
         <div class="mlab-mine-footer">
           <button class="mlab-btn mlab-btn-ghost" data-action="translate-sentence" title="Traduzir frase offline (CTranslate2)">🌐 Traduzir</button>
-          <button class="mlab-btn mlab-btn-vocab ${hasWordCard ? "is-done" : ""}" data-action="mine-vocab">
-            ${hasWordCard ? "✓ + Frase no SRS" : `+ Card Palavra (${escapeHTML(wordText)}) + Frase`}
-          </button>
+          ${
+            hasWordCard
+              ? `<span class="mlab-badge" style="border-color:rgba(34,197,94,0.55); color:#86efac; padding:5px 10px;">✓ Já nos seus cards</span>`
+              : `<button class="mlab-btn mlab-btn-vocab" data-action="mine-vocab">＋ Puxar p/ Estudar (${escapeHTML(wordText)})</button>`
+          }
         </div>
         ${feedbackMsg ? `<div class="mlab-feedback ${feedbackKind}">${escapeHTML(feedbackMsg)}</div>` : ""}
       </div>

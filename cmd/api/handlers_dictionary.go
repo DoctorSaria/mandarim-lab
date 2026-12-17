@@ -158,12 +158,13 @@ func (s *Server) handleDictionaryMineHanzi(w http.ResponseWriter, r *http.Reques
 			Decomposition:  hl[0].Decomposition,
 		}
 	}
-	if _, err := s.store.MineHanzi(r.Context(), userID, supabase.MineHanziRequest{
+	mineRes, err := s.store.MineHanzi(r.Context(), userID, supabase.MineHanziRequest{
 		Literal:      lit,
 		SentenceText: sent,
 		SourceType:   string(domain.SourceManual),
 		SourceTitle:  sourceTitle,
-	}, fallback); err != nil {
+	}, fallback)
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -171,7 +172,11 @@ func (s *Server) handleDictionaryMineHanzi(w http.ResponseWriter, r *http.Reques
 	s.triggerSync()
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = fmt.Fprintf(w, `<div class="flash">✓ Hanzi <strong>%s</strong> salvo no seu SRS!</div>`, html.EscapeString(lit))
+	if mineRes.Created == 0 {
+		_, _ = fmt.Fprintf(w, `<div class="flash">✓ Hanzi <strong>%s</strong> já está nos seus cards de estudo!</div>`, html.EscapeString(lit))
+		return
+	}
+	_, _ = fmt.Fprintf(w, `<div class="flash">✓ Hanzi <strong>%s</strong> incluído na sua fila de estudo!</div>`, html.EscapeString(lit))
 }
 
 func (s *Server) handleDictionaryMineVocab(w http.ResponseWriter, r *http.Request) {
@@ -218,7 +223,11 @@ func (s *Server) handleDictionaryMineVocab(w http.ResponseWriter, r *http.Reques
 		extra = " (+ Hanzi na fila: " + html.EscapeString(strings.Join(res.EnqueuedHanzi, " ")) + ")"
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = fmt.Fprintf(w, `<div class="flash">✓ Palavra <strong>%s</strong> salva no seu SRS!%s</div>`, html.EscapeString(simp), extra)
+	if res.Created == 0 {
+		_, _ = fmt.Fprintf(w, `<div class="flash">✓ <strong>%s</strong> já está nos seus cards de estudo!</div>`, html.EscapeString(simp))
+		return
+	}
+	_, _ = fmt.Fprintf(w, `<div class="flash">✓ <strong>%s</strong> incluída na sua fila de estudo!%s</div>`, html.EscapeString(simp), extra)
 }
 
 func (s *Server) handleIME(w http.ResponseWriter, r *http.Request) {

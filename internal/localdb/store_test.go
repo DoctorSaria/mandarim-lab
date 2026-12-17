@@ -302,3 +302,68 @@ func TestLocalStoreProgressiveGamesAndCustomSentences(t *testing.T) {
 		t.Fatalf("DeleteCustomGameSentence: %v", err)
 	}
 }
+
+func TestMineVocabNoDuplicatesCatalogGuardAndStartupDedup(t *testing.T) {
+	ctx := context.Background()
+	st, engine, userID := seedTestLocalStore(t)
+
+	// 1. First unlock creates 2 facet cards (meaning + audio) for 发展
+	res1, err := st.MineVocab(ctx, userID, supabase.MineVocabRequest{
+		Simplified:   "发展",
+		SentenceText: "中国发展很快。",
+		SourceType:   "manual",
+	}, engine)
+	if err != nil || res1.Created == 0 {
+		t.Fatalf("first MineVocab failed: %+v err=%v", res1, err)
+	}
+
+	// 2. Second call with a DIFFERENT sentence must NOT create duplicate cards
+	res2, err := st.MineVocab(ctx, userID, supabase.MineVocabRequest{
+		Simplified:   "发展",
+		SentenceText: "城市发展非常迅速。",
+		SourceType:   "manual",
+	}, engine)
+	if err != nil {
+		t.Fatalf("second MineVocab failed: %v", err)
+	}
+	if res2.Created != 0 {
+		t.Fatalf("expected 0 new cards on second MineVocab, got Created=%d", res2.Created)
+	}
+
+	var vocabCardCount int
+	if err := st.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM cards WHERE user_id = ? AND subject_type = 'vocab'`, userID).Scan(&vocabCardCount); err != nil {
+		t.Fatal(err)
+	}
+	if vocabCardCount != len(res1.CardIDs) {
+		t.Fatalf("expected %d vocab cards without duplicates, got %d", len(res1.CardIDs), vocabCardCount)
+	}
+
+	// 3. Unrecognized string outside catalog is rejected when engine is present
+	if _, err := st.MineVocab(ctx, userID, supabase.MineVocabRequest{
+		Simplified: "龘靐齉",
+	}, engine); err == nil {
+		t.Fatalf("expected ErrNotFound for unrecognized out-of-catalog word")
+	}
+
+	// 4. Startup deduplicateFacetCards removes pre-existing duplicates (keeping highest reps)
+	_, err = st.DB().ExecContext(ctx, `
+		INSERT INTO cards (id, user_id, subject_type, hanzi_literal, vocab_id, sentence_id, facet, state, due_at, reps, stability, created_at, updated_at)
+		VALUES ('dup-card-old', ?, 'vocab', '', ?, 'sent-extra', 'meaning', 'review', '2026-12-17T00:00:00Z', 5, 22.5, '2026-12-16T00:00:00Z', '2026-12-16T00:00:00Z')
+	`, userID, res1.VocabID)
+	if err != nil {
+		t.Fatalf("insert synthetic duplicate: %v", err)
+	}
+	if err := st.deduplicateFacetCards(ctx); err != nil {
+		t.Fatalf("deduplicateFacetCards: %v", err)
+	}
+	var meaningCount, maxReps int
+	if err := st.DB().QueryRowContext(ctx, `
+		SELECT COUNT(*), COALESCE(MAX(reps), 0) FROM cards
+		WHERE user_id = ? AND subject_type = 'vocab' AND vocab_id = ? AND facet = 'meaning'
+	`, userID, res1.VocabID).Scan(&meaningCount, &maxReps); err != nil {
+		t.Fatal(err)
+	}
+	if meaningCount != 1 || maxReps != 5 {
+		t.Fatalf("expected 1 deduplicated meaning card keeping reps=5, got count=%d maxReps=%d", meaningCount, maxReps)
+	}
+}

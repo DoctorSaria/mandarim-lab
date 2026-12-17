@@ -543,7 +543,7 @@ func GetNextStudyCard(ctx context.Context, pool *pgxpool.Pool, userID, mode stri
 				ELSE 5
 			END ASC,
 			CASE WHEN c.subject_type = 'hanzi' THEN 0 ELSE 1 END ASC,
-			COALESCE(h.hsk_level_min, v.hsk_level_min, 99) ASC,
+			CASE WHEN c.state = 'new' AND c.learning_step > 0 THEN 0 ELSE COALESCE(h.hsk_level_min, v.hsk_level_min, 99) END ASC,
 			c.due_at ASC,
 			c.created_at ASC
 		LIMIT 1

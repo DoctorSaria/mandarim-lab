@@ -314,7 +314,87 @@ func (s *Store) initSchema(ctx context.Context) error {
 			return fmt.Errorf("falha ao criar schema SQLite local: %w", err)
 		}
 	}
+	if err := s.deduplicateFacetCards(ctx); err != nil {
+		return err
+	}
 	return nil
+}
+
+// deduplicateFacetCards removes duplicate (user_id, subject_type, hanzi_literal, vocab_id, facet) cards
+// (keeping the card with highest reps/stability) and enqueues card:delete events to clean Supabase Cloud.
+func (s *Store) deduplicateFacetCards(ctx context.Context) error {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT user_id, subject_type, hanzi_literal, vocab_id, facet
+		FROM cards
+		GROUP BY user_id, subject_type, hanzi_literal, vocab_id, facet
+		HAVING COUNT(*) > 1
+	`)
+	if err != nil {
+		return fmt.Errorf("falha ao buscar cards duplicados: %w", err)
+	}
+	type dupGroup struct {
+		userID, subj, hanzi, vocabID, facet string
+	}
+	var groups []dupGroup
+	for rows.Next() {
+		var g dupGroup
+		if err := rows.Scan(&g.userID, &g.subj, &g.hanzi, &g.vocabID, &g.facet); err != nil {
+			rows.Close()
+			return err
+		}
+		groups = append(groups, g)
+	}
+	rows.Close()
+	if len(groups) == 0 {
+		return nil
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	for _, g := range groups {
+		idRows, err := tx.QueryContext(ctx, `
+			SELECT id FROM cards
+			WHERE user_id = ? AND subject_type = ? AND hanzi_literal = ? AND vocab_id = ? AND facet = ?
+			ORDER BY reps DESC, stability DESC, created_at ASC
+		`, g.userID, g.subj, g.hanzi, g.vocabID, g.facet)
+		if err != nil {
+			return err
+		}
+		var ids []string
+		for idRows.Next() {
+			var id string
+			if err := idRows.Scan(&id); err != nil {
+				idRows.Close()
+				return err
+			}
+			ids = append(ids, id)
+		}
+		idRows.Close()
+		if len(ids) <= 1 {
+			continue
+		}
+		for _, dupID := range ids[1:] {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM cards WHERE id = ? AND user_id = ?`, dupID, g.userID); err != nil {
+				return err
+			}
+			if err := enqueueOutboxTx(ctx, tx, outboxEvent{
+				EntityType: "card",
+				EntityID:   dupID,
+				Op:         "delete",
+				Payload: map[string]string{
+					"id":      dupID,
+					"user_id": g.userID,
+				},
+			}); err != nil {
+				return err
+			}
+		}
+	}
+	return tx.Commit()
 }
 
 // newUUID generates an RFC4122 v4 UUID using crypto/rand without external dependencies.

@@ -460,7 +460,11 @@
           ${confHTML}
           ${strokeHTML}
           <div class="pop-actions">
-            <button class="hud-btn primary" data-act="mine-hanzi" data-lit="${escapeHTML(activeHz.literal)}" type="button">+ Card Hanzi (${escapeHTML(activeHz.literal)})</button>
+            ${
+              activeHz.card_status && activeHz.card_status !== "none"
+                ? `<span class="hud-pill" style="border-color:rgba(34,197,94,0.55); color:#86efac;">✓ Hanzi ${escapeHTML(activeHz.literal)} nos cards</span>`
+                : `<button class="hud-btn primary" data-act="mine-hanzi" data-lit="${escapeHTML(activeHz.literal)}" type="button">＋ Incluir Hanzi (${escapeHTML(activeHz.literal)})</button>`
+            }
             <button class="hud-btn" data-act="toggle-strokes" data-lit="${escapeHTML(activeHz.literal)}" type="button">${strokesExpanded ? "Ocultar traços" : "Traços SVG"}</button>
             ${activeHz.audio_url ? `<button class="hud-btn" data-act="play-audio" data-audio="${escapeHTML(activeHz.audio_url)}" data-tts="${escapeHTML(activeHz.literal)}" type="button">🔊</button>` : ""}
           </div>
@@ -490,7 +494,11 @@
         <div style="margin-top:4px;">${escapeHTML((w?.meanings_en || []).slice(0, 4).join("; "))}</div>
         ${w && !w.hanzi_gate_ready && w.missing_hanzi?.length ? `<div style="font-size:11px;color:#fde68a;margin-top:4px;">Gate Hanzi-First faltando: ${escapeHTML(w.missing_hanzi.join(" "))}</div>` : ""}
         <div class="pop-actions">
-          <button class="hud-btn primary" data-act="mine-vocab" type="button">+ Card Palavra + Frase</button>
+          ${
+            w?.card_status && w.card_status !== "none"
+              ? `<span class="hud-pill" style="border-color:rgba(34,197,94,0.55); color:#86efac;">✓ Já nos seus cards</span>`
+              : `<button class="hud-btn primary" data-act="mine-vocab" type="button">＋ Puxar p/ Estudar</button>`
+          }
           ${w?.audio_url ? `<button class="hud-btn" data-act="play-audio" data-audio="${escapeHTML(w.audio_url)}" data-tts="${escapeHTML(wordText)}" type="button">🔊 Ouvir Palavra</button>` : ""}
         </div>
         <div class="pop-hotkey-hint">

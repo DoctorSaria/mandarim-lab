@@ -167,20 +167,22 @@ templ DictionaryEntryDetail(d DictionaryEntryData) {
 			</div>
 
 			<div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
-				if d.Word != nil && len(d.Word.Simplified) > 0 {
-					<form hx-post="/dictionary/mine-vocab" hx-target="#dict-mine-feedback" hx-swap="innerHTML">
-						<input type="hidden" name="simplified" value={ d.Word.Simplified }/>
-						<input type="hidden" name="traditional" value={ d.Word.Traditional }/>
-						<input type="hidden" name="pinyin" value={ d.Word.Pinyin }/>
-						<input type="hidden" name="meanings_en" value={ joinStrings(d.Word.MeaningsEN, "||") }/>
-						<button class="btn btn-primary btn-sm" type="submit">
-							if d.Word.CardStatus != "" && d.Word.CardStatus != "none" {
-								✓ Palavra no SRS
-							} else {
-								+ Card Palavra
-							}
-						</button>
-					</form>
+				if d.Word != nil && d.Word.Source != "" && len(d.Word.Simplified) > 0 {
+					if d.Word.CardStatus != "" && d.Word.CardStatus != "none" {
+						<span class="badge" style="border-color: rgba(34, 197, 94, 0.55); color: #86efac; padding: 6px 10px;">
+							✓ Já nos seus cards ({ formatStatePT(domainState(d.Word.CardStatus)) })
+						</span>
+					} else {
+						<form hx-post="/dictionary/mine-vocab" hx-target="#dict-mine-feedback" hx-swap="innerHTML">
+							<input type="hidden" name="simplified" value={ d.Word.Simplified }/>
+							<input type="hidden" name="traditional" value={ d.Word.Traditional }/>
+							<input type="hidden" name="pinyin" value={ d.Word.Pinyin }/>
+							<input type="hidden" name="meanings_en" value={ joinStrings(d.Word.MeaningsEN, "||") }/>
+							<button class="btn btn-primary btn-sm" type="submit">
+								{ forceStudyVocabLabel(d.Word.HSKLevelMin) }
+							</button>
+						</form>
+					}
 				}
 			</div>
 		</div>
@@ -274,17 +276,19 @@ templ DictionaryEntryDetail(d DictionaryEntryData) {
 							{ joinStrings(d.ActiveDetail.MeaningsEN, "; ") }
 						</p>
 					}
-					<form hx-post="/dictionary/mine-hanzi" hx-target="#dict-mine-feedback" hx-swap="innerHTML">
-						<input type="hidden" name="literal" value={ d.ActiveDetail.Literal }/>
-						<input type="hidden" name="sentence" value={ d.Surface }/>
-						<button class="btn btn-blue btn-sm" type="submit">
-							if d.ActiveDetail.CardStatus != "" && d.ActiveDetail.CardStatus != "none" {
-								✓ Hanzi { d.ActiveDetail.Literal } no SRS
-							} else {
-								+ Card Hanzi ({ d.ActiveDetail.Literal })
-							}
-						</button>
-					</form>
+					if d.ActiveDetail.CardStatus != "" && d.ActiveDetail.CardStatus != "none" {
+						<span class="badge" style="border-color: rgba(34, 197, 94, 0.55); color: #86efac; padding: 5px 10px;">
+							✓ Hanzi { d.ActiveDetail.Literal } já nos cards
+						</span>
+					} else {
+						<form hx-post="/dictionary/mine-hanzi" hx-target="#dict-mine-feedback" hx-swap="innerHTML">
+							<input type="hidden" name="literal" value={ d.ActiveDetail.Literal }/>
+							<input type="hidden" name="sentence" value={ d.Surface }/>
+							<button class="btn btn-blue btn-sm" type="submit">
+								＋ Incluir Hanzi ({ d.ActiveDetail.Literal })
+							</button>
+						</form>
+					}
 				</div>
 			</div>
 		}

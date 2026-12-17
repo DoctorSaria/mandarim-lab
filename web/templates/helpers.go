@@ -147,3 +147,10 @@ func ratingHandKey(idx int) string {
 		return ""
 	}
 }
+
+func forceStudyVocabLabel(hsk int16) string {
+	if hsk > 0 {
+		return fmt.Sprintf("＋ Puxar p/ Estudar (%s)", hskTag(hsk))
+	}
+	return "＋ Incluir no Estudo"
+}

@@ -178,16 +178,6 @@ func MineHanzi(ctx context.Context, pool *pgxpool.Pool, userID string, req MineH
 		return res, err
 	}
 
-	var sentenceID *string
-	if strings.TrimSpace(req.SentenceText) != "" {
-		sid, err := insertSentenceTx(ctx, tx, userID, &lit, nil, req.SentenceText, lit, "", "", req.Translation, req.SourceType, req.SourceTitle, req.SourceURL)
-		if err != nil {
-			return res, err
-		}
-		sentenceID = &sid
-		res.SentenceID = sid
-	}
-
 	facets, _, _, err := loadUserCardPrefsTx(ctx, tx, userID)
 	if err != nil {
 		return res, err
@@ -199,30 +189,63 @@ func MineHanzi(ctx context.Context, pool *pgxpool.Pool, userID string, req MineH
 		facets = []string{"meaning"}
 	}
 
+	var sentenceID *string
+	if strings.TrimSpace(req.SentenceText) != "" {
+		var missingOrNoSent bool
+		_ = tx.QueryRow(ctx, `
+			SELECT COUNT(*) FILTER (WHERE sentence_id IS NOT NULL) < $3
+			FROM public.cards
+			WHERE user_id = $1::uuid AND subject_type = 'hanzi' AND hanzi_literal = $2 AND facet = ANY($4::card_facet[])
+		`, userID, lit, len(facets), facets).Scan(&missingOrNoSent)
+		if missingOrNoSent {
+			sid, err := insertSentenceTx(ctx, tx, userID, &lit, nil, req.SentenceText, lit, "", "", req.Translation, req.SourceType, req.SourceTitle, req.SourceURL)
+			if err != nil {
+				return res, err
+			}
+			sentenceID = &sid
+			res.SentenceID = sid
+		}
+	}
+
 	for _, facet := range facets {
 		var cardID string
-		var inserted bool
 		err := tx.QueryRow(ctx, `
-			INSERT INTO public.cards (user_id, subject_type, hanzi_literal, sentence_id, facet)
-			VALUES ($1::uuid, 'hanzi', $2, $3::uuid, $4::card_facet)
+			SELECT id::text FROM public.cards
+			WHERE user_id = $1::uuid AND subject_type = 'hanzi' AND hanzi_literal = $2 AND facet = $3::card_facet
+			ORDER BY reps DESC, stability DESC, created_at ASC
+			LIMIT 1
+		`, userID, lit, facet).Scan(&cardID)
+		if err == nil && cardID != "" {
+			_, _ = tx.Exec(ctx, `
+				UPDATE public.cards
+				SET is_suspended = false, is_buried = false,
+				    learning_step = CASE WHEN state = 'new' AND learning_step = 0 THEN 1 ELSE learning_step END,
+				    sentence_id = COALESCE(sentence_id, $3::uuid),
+				    updated_at = now()
+				WHERE id = $1::uuid AND user_id = $2::uuid
+			`, cardID, userID, sentenceID)
+			res.CardIDs = append(res.CardIDs, cardID)
+			continue
+		}
+
+		err = tx.QueryRow(ctx, `
+			INSERT INTO public.cards (user_id, subject_type, hanzi_literal, sentence_id, facet, learning_step)
+			VALUES ($1::uuid, 'hanzi', $2, $3::uuid, $4::card_facet, 1)
 			ON CONFLICT (user_id, subject_type, hanzi_literal, vocab_id, facet, sentence_id) DO NOTHING
 			RETURNING id::text
 		`, userID, lit, sentenceID, facet).Scan(&cardID)
 		if err == nil {
-			inserted = true
 			res.Created++
 		} else if errors.Is(err, pgx.ErrNoRows) {
 			err = tx.QueryRow(ctx, `
 				SELECT id::text FROM public.cards
-				WHERE user_id = $1::uuid AND subject_type = 'hanzi' AND hanzi_literal = $2
-				  AND facet = $3::card_facet AND sentence_id IS NOT DISTINCT FROM $4::uuid
+				WHERE user_id = $1::uuid AND subject_type = 'hanzi' AND hanzi_literal = $2 AND facet = $3::card_facet
 				LIMIT 1
-			`, userID, lit, facet, sentenceID).Scan(&cardID)
+			`, userID, lit, facet).Scan(&cardID)
 		}
 		if err != nil {
 			return res, fmt.Errorf("falha ao inserir card hanzi (%s/%s): %w", lit, facet, err)
 		}
-		_ = inserted
 		if cardID != "" {
 			res.CardIDs = append(res.CardIDs, cardID)
 		}
@@ -326,44 +349,44 @@ func MineVocab(ctx context.Context, pool *pgxpool.Pool, userID string, req MineV
 	if lookedUp != nil && lookedUp.VocabID != "" {
 		vocabID = lookedUp.VocabID
 	} else {
-		err := tx.QueryRow(ctx, `
-			INSERT INTO public.vocab_items (
-				simplified, traditional, pinyin, pinyin_numbered, zhuyin,
-				pos_tags, meanings_en, meanings_pt
-			)
-			VALUES ($1, $2, $3, NULLIF($4, ''), NULLIF($5, ''), $6, $7, '{}'::text[])
-			ON CONFLICT (simplified, traditional, pinyin) DO UPDATE SET
-				updated_at = now()
-			RETURNING id::text
-		`, simp, trad, pinyin, pinyinNum, zhuyin, posTags, meanings).Scan(&vocabID)
-		if err != nil {
-			return res, fmt.Errorf("falha ao garantir vocab_items para %s: %w", simp, err)
-		}
+		var existingID string
+		_ = tx.QueryRow(ctx, `
+			SELECT id::text FROM public.vocab_items WHERE simplified = $1 ORDER BY hsk_level_min ASC NULLS LAST LIMIT 1
+		`, simp).Scan(&existingID)
+		if existingID != "" {
+			vocabID = existingID
+		} else {
+			if engine != nil && lookedUp == nil {
+				return res, fmt.Errorf("%w: palavra %q não consta no catálogo do dicionário", domain.ErrNotFound, simp)
+			}
+			err := tx.QueryRow(ctx, `
+				INSERT INTO public.vocab_items (
+					simplified, traditional, pinyin, pinyin_numbered, zhuyin,
+					pos_tags, meanings_en, meanings_pt
+				)
+				VALUES ($1, $2, $3, NULLIF($4, ''), NULLIF($5, ''), $6, $7, '{}'::text[])
+				ON CONFLICT (simplified, traditional, pinyin) DO UPDATE SET
+					updated_at = now()
+				RETURNING id::text
+			`, simp, trad, pinyin, pinyinNum, zhuyin, posTags, meanings).Scan(&vocabID)
+			if err != nil {
+				return res, fmt.Errorf("falha ao garantir vocab_items para %s: %w", simp, err)
+			}
 
-		for posIdx, r := range runes {
-			if _, err := tx.Exec(ctx, `
-				INSERT INTO public.vocab_hanzi_map (vocab_id, position, hanzi_char)
-				VALUES ($1::uuid, $2, $3)
-				ON CONFLICT (vocab_id, position) DO NOTHING
-			`, vocabID, int16(posIdx), string(r)); err != nil {
-				return res, fmt.Errorf("falha ao mapear vocab_hanzi_map para %s: %w", simp, err)
+			for posIdx, r := range runes {
+				if _, err := tx.Exec(ctx, `
+					INSERT INTO public.vocab_hanzi_map (vocab_id, position, hanzi_char)
+					VALUES ($1::uuid, $2, $3)
+					ON CONFLICT (vocab_id, position) DO NOTHING
+				`, vocabID, int16(posIdx), string(r)); err != nil {
+					return res, fmt.Errorf("falha ao mapear vocab_hanzi_map para %s: %w", simp, err)
+				}
 			}
 		}
 	}
 	res.VocabID = vocabID
 
-	// 3. Optional context sentence
-	var sentenceID *string
-	if strings.TrimSpace(req.SentenceText) != "" {
-		sid, err := insertSentenceTx(ctx, tx, userID, nil, &vocabID, req.SentenceText, simp, req.TargetPoS, pinyin, req.Translation, req.SourceType, req.SourceTitle, req.SourceURL)
-		if err != nil {
-			return res, err
-		}
-		sentenceID = &sid
-		res.SentenceID = sid
-	}
-
-	// 4. Create vocab cards
+	// 3. Load card facets and only insert context sentence if needed
 	hanziFacets, vocabFacets, enforceGate, err := loadUserCardPrefsTx(ctx, tx, userID)
 	if err != nil {
 		return res, err
@@ -375,11 +398,48 @@ func MineVocab(ctx context.Context, pool *pgxpool.Pool, userID string, req MineV
 		vocabFacets = []string{"meaning"}
 	}
 
+	var sentenceID *string
+	if strings.TrimSpace(req.SentenceText) != "" {
+		var missingOrNoSent bool
+		_ = tx.QueryRow(ctx, `
+			SELECT COUNT(*) FILTER (WHERE sentence_id IS NOT NULL) < $3
+			FROM public.cards
+			WHERE user_id = $1::uuid AND subject_type = 'vocab' AND vocab_id = $2::uuid AND facet = ANY($4::card_facet[])
+		`, userID, vocabID, len(vocabFacets), vocabFacets).Scan(&missingOrNoSent)
+		if missingOrNoSent {
+			sid, err := insertSentenceTx(ctx, tx, userID, nil, &vocabID, req.SentenceText, simp, req.TargetPoS, pinyin, req.Translation, req.SourceType, req.SourceTitle, req.SourceURL)
+			if err != nil {
+				return res, err
+			}
+			sentenceID = &sid
+			res.SentenceID = sid
+		}
+	}
+
 	for _, facet := range vocabFacets {
 		var cardID string
 		err := tx.QueryRow(ctx, `
-			INSERT INTO public.cards (user_id, subject_type, vocab_id, sentence_id, facet)
-			VALUES ($1::uuid, 'vocab', $2::uuid, $3::uuid, $4::card_facet)
+			SELECT id::text FROM public.cards
+			WHERE user_id = $1::uuid AND subject_type = 'vocab' AND vocab_id = $2::uuid AND facet = $3::card_facet
+			ORDER BY reps DESC, stability DESC, created_at ASC
+			LIMIT 1
+		`, userID, vocabID, facet).Scan(&cardID)
+		if err == nil && cardID != "" {
+			_, _ = tx.Exec(ctx, `
+				UPDATE public.cards
+				SET is_suspended = false, is_buried = false,
+				    learning_step = CASE WHEN state = 'new' AND learning_step = 0 THEN 1 ELSE learning_step END,
+				    sentence_id = COALESCE(sentence_id, $3::uuid),
+				    updated_at = now()
+				WHERE id = $1::uuid AND user_id = $2::uuid
+			`, cardID, userID, sentenceID)
+			res.CardIDs = append(res.CardIDs, cardID)
+			continue
+		}
+
+		err = tx.QueryRow(ctx, `
+			INSERT INTO public.cards (user_id, subject_type, vocab_id, sentence_id, facet, learning_step)
+			VALUES ($1::uuid, 'vocab', $2::uuid, $3::uuid, $4::card_facet, 1)
 			ON CONFLICT (user_id, subject_type, hanzi_literal, vocab_id, facet, sentence_id) DO NOTHING
 			RETURNING id::text
 		`, userID, vocabID, sentenceID, facet).Scan(&cardID)
@@ -388,10 +448,9 @@ func MineVocab(ctx context.Context, pool *pgxpool.Pool, userID string, req MineV
 		} else if errors.Is(err, pgx.ErrNoRows) {
 			err = tx.QueryRow(ctx, `
 				SELECT id::text FROM public.cards
-				WHERE user_id = $1::uuid AND subject_type = 'vocab' AND vocab_id = $2::uuid
-				  AND facet = $3::card_facet AND sentence_id IS NOT DISTINCT FROM $4::uuid
+				WHERE user_id = $1::uuid AND subject_type = 'vocab' AND vocab_id = $2::uuid AND facet = $3::card_facet
 				LIMIT 1
-			`, userID, vocabID, facet, sentenceID).Scan(&cardID)
+			`, userID, vocabID, facet).Scan(&cardID)
 		}
 		if err != nil {
 			return res, fmt.Errorf("falha ao inserir card vocab (%s/%s): %w", simp, facet, err)
@@ -434,8 +493,8 @@ func MineVocab(ctx context.Context, pool *pgxpool.Pool, userID string, req MineV
 			enqueued := false
 			for _, hf := range hanziFacets {
 				tag, err := tx.Exec(ctx, `
-					INSERT INTO public.cards (user_id, subject_type, hanzi_literal, facet)
-					VALUES ($1::uuid, 'hanzi', $2, $3::card_facet)
+					INSERT INTO public.cards (user_id, subject_type, hanzi_literal, facet, learning_step)
+					VALUES ($1::uuid, 'hanzi', $2, $3::card_facet, 1)
 					ON CONFLICT (user_id, subject_type, hanzi_literal, vocab_id, facet, sentence_id) DO NOTHING
 				`, userID, lit, hf)
 				if err != nil {

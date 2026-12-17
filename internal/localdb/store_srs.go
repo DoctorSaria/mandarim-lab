@@ -467,7 +467,7 @@ func (s *Store) GetNextStudyCard(ctx context.Context, userID, mode string, engin
 				ELSE 5
 			END ASC,
 			CASE WHEN c.subject_type = 'hanzi' THEN 0 ELSE 1 END ASC,
-			COALESCE(NULLIF(h.hsk_level_min, 0), NULLIF(v.hsk_level_min, 0), 99) ASC,
+			CASE WHEN c.state = 'new' AND c.learning_step > 0 THEN 0 ELSE COALESCE(NULLIF(h.hsk_level_min, 0), NULLIF(v.hsk_level_min, 0), 99) END ASC,
 			c.due_at ASC,
 			c.created_at ASC
 		LIMIT 1
