@@ -1007,7 +1007,7 @@ func TestReaderAndDashboardFSRSWebRoutes(t *testing.T) {
 	srv, store, _ := newTestServer(t)
 	handler := withLocalAuth("user-1", srv.Routes())
 
-	// 1. Dashboard includes FSRS health panel and /reader button
+	// 1. Dashboard includes FSRS health panel, unified menu panel, and /static/js/nav.js
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	handler.ServeHTTP(rec, req)
@@ -1015,8 +1015,15 @@ func TestReaderAndDashboardFSRSWebRoutes(t *testing.T) {
 		t.Fatalf("GET / failed: code=%d", rec.Code)
 	}
 	dashBody := rec.Body.String()
-	if !strings.Contains(dashBody, "Saúde da Memória") || !strings.Contains(dashBody, "/reader") {
-		t.Fatalf("GET / missing FSRS health panel or /reader CTA")
+	if !strings.Contains(dashBody, "Saúde da Memória") || !strings.Contains(dashBody, "app-menu-panel") || !strings.Contains(dashBody, "/reader") {
+		t.Fatalf("GET / missing FSRS health panel or unified menu panel")
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/static/js/nav.js", nil)
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || rec.Body.Len() == 0 {
+		t.Fatalf("GET /static/js/nav.js failed: code=%d len=%d", rec.Code, rec.Body.Len())
 	}
 
 	// 2. Sync badge includes Modo Leve / IA status pill alongside Sync

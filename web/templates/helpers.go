@@ -123,3 +123,12 @@ func maxInt(a, b int) int {
 	}
 	return b
 }
+
+func isMenuSection(activeNav string) bool {
+	switch activeNav {
+	case "reader", "radicals", "dictionary", "games", "collection", "game_hud", "settings":
+		return true
+	default:
+		return false
+	}
+}
