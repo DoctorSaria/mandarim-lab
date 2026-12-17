@@ -3,6 +3,7 @@
 
   window.__mlabCardShownAt = Date.now();
   let strokeAnimTimer = null;
+  let ttsAudio = null;
 
   function revealAnswer() {
     const back = document.getElementById("card-back");
@@ -13,17 +14,64 @@
     playCardAudio();
   }
 
-  function playCardAudio() {
-    const audio = document.getElementById("card-audio");
-    if (!audio) return;
+  function playTTS(text) {
+    const clean = (text || "").trim();
+    if (!clean) return;
     try {
-      audio.currentTime = 0;
-      const p = audio.play();
+      if (ttsAudio) {
+        ttsAudio.pause();
+        ttsAudio = null;
+      }
+      ttsAudio = new Audio(`/api/v1/tts?text=${encodeURIComponent(clean)}`);
+      const p = ttsAudio.play();
       if (p && typeof p.catch === "function") {
         p.catch(() => {});
       }
     } catch {
-      // Ignore autoplay blocks
+      // Ignore playback errors
+    }
+  }
+
+  function getCardTTSText() {
+    const card = document.querySelector("#study-stage .flashcard");
+    if (card && card.dataset && card.dataset.ttsText) {
+      return card.dataset.ttsText;
+    }
+    const btn = document.querySelector("#study-stage [data-play-audio][data-tts-text]");
+    return btn ? btn.dataset.ttsText || "" : "";
+  }
+
+  function playCardAudio() {
+    const ttsText = getCardTTSText();
+    const audio = document.getElementById("card-audio");
+    if (audio && audio.getAttribute("src")) {
+      try {
+        audio.currentTime = 0;
+        const p = audio.play();
+        if (p && typeof p.catch === "function") {
+          p.catch(() => {
+            if (ttsText) playTTS(ttsText);
+          });
+        }
+        return;
+      } catch {
+        // Fallback to TTS below
+      }
+    }
+    if (ttsText) {
+      playTTS(ttsText);
+    }
+  }
+
+  function playSentenceAudio() {
+    const front = document.querySelector("#study-stage [data-sentence-tts]");
+    if (front && front.dataset && front.dataset.sentenceTts) {
+      playTTS(front.dataset.sentenceTts);
+      return;
+    }
+    const firstExample = document.querySelector("#card-back .example-zh");
+    if (firstExample && firstExample.textContent) {
+      playTTS(firstExample.textContent.trim());
     }
   }
 
@@ -69,6 +117,8 @@
   window.MandarimStudy = {
     revealAnswer,
     playCardAudio,
+    playSentenceAudio,
+    playTTS,
     animateStrokes,
   };
 
@@ -83,37 +133,80 @@
       playCardAudio();
       return;
     }
+    const sentBtn = e.target.closest("[data-play-sentence]");
+    if (sentBtn) {
+      playSentenceAudio();
+      return;
+    }
+    const ttsBtn = e.target.closest("[data-play-tts]");
+    if (ttsBtn) {
+      playTTS(ttsBtn.dataset.playTts || "");
+      return;
+    }
     const animBtn = e.target.closest("[data-animate-svg]");
     if (animBtn) {
       animateStrokes(animBtn.dataset.animateSvg);
     }
   });
 
+  const RATING_KEY_MAP = {
+    "1": "1",
+    a: "1",
+    "2": "2",
+    s: "2",
+    "3": "3",
+    d: "3",
+    "4": "4",
+    f: "4",
+  };
+
   document.addEventListener("keydown", (e) => {
-    const stage = document.getElementById("study-stage");
-    if (!stage) return;
-    const tag = (e.target && e.target.tagName) || "";
-    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-
-    const back = document.getElementById("card-back");
-    const isRevealed = back && !back.classList.contains("hidden");
-
-    if (e.code === "Space" || e.code === "Enter") {
-      if (!isRevealed) {
-        e.preventDefault();
-        revealAnswer();
-      }
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    if (window.MandarimNav && typeof window.MandarimNav.isDrawerOpen === "function" && window.MandarimNav.isDrawerOpen()) {
       return;
     }
 
-    if (e.key === "r" || e.key === "R") {
+    const stage = document.getElementById("study-stage");
+    if (!stage) return;
+    const target = e.target;
+    const tag = (target && target.tagName) || "";
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (target && target.isContentEditable === true)) {
+      return;
+    }
+
+    const back = document.getElementById("card-back");
+    const isRevealed = Boolean(back && !back.classList.contains("hidden"));
+    const key = (e.key || "").toLowerCase();
+
+    if (!isRevealed && (e.code === "Space" || e.key === "Enter" || key === "f")) {
+      e.preventDefault();
+      revealAnswer();
+      return;
+    }
+
+    if (key === "e" || key === "r") {
       e.preventDefault();
       playCardAudio();
       return;
     }
 
-    if (isRevealed && ["1", "2", "3", "4"].includes(e.key)) {
-      const btn = document.getElementById(`rate-btn-${e.key}`);
+    if (key === "w") {
+      e.preventDefault();
+      playSentenceAudio();
+      return;
+    }
+
+    if (isRevealed && key === "q") {
+      const svg = document.getElementById("study-hanzi-svg");
+      if (svg) {
+        e.preventDefault();
+        animateStrokes("study-hanzi-svg");
+      }
+      return;
+    }
+
+    if (isRevealed && RATING_KEY_MAP[key]) {
+      const btn = document.getElementById(`rate-btn-${RATING_KEY_MAP[key]}`);
       if (btn) {
         e.preventDefault();
         syncReviewDurations();

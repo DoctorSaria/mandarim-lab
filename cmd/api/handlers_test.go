@@ -1015,8 +1015,12 @@ func TestReaderAndDashboardFSRSWebRoutes(t *testing.T) {
 		t.Fatalf("GET / failed: code=%d", rec.Code)
 	}
 	dashBody := rec.Body.String()
-	if !strings.Contains(dashBody, "Saúde da Memória") || !strings.Contains(dashBody, "app-menu-panel") || !strings.Contains(dashBody, "/reader") {
-		t.Fatalf("GET / missing FSRS health panel or unified menu panel")
+	if !strings.Contains(dashBody, "Saúde da Memória") ||
+		!strings.Contains(dashBody, "app-drawer") ||
+		!strings.Contains(dashBody, "btn-app-menu") ||
+		!strings.Contains(dashBody, `href="/games"`) ||
+		!strings.Contains(dashBody, "/reader") {
+		t.Fatalf("GET / missing FSRS health panel, Jogos topbar link, or side drawer menu")
 	}
 
 	rec = httptest.NewRecorder()

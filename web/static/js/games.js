@@ -825,13 +825,18 @@
     }
     setupCustomPanel();
     document.addEventListener("keydown", (e) => {
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
+      if (window.MandarimNav && typeof window.MandarimNav.isDrawerOpen === "function" && window.MandarimNav.isDrawerOpen()) {
+        return;
+      }
       const tag = e.target?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || e.target?.isContentEditable) {
         return;
       }
       const q = session?.questions?.[qIndex];
       if (!q) return;
-      if (e.key === "Enter") {
+      const key = (e.key || "").toLowerCase();
+      if (e.key === "Enter" || (answered && e.code === "Space")) {
         if (answered) {
           e.preventDefault();
           advanceQuestion();
@@ -839,7 +844,7 @@
           e.preventDefault();
           $("btn-sb-check")?.click();
         }
-      } else if ((e.key === "r" || e.key === "R") && answered) {
+      } else if ((key === "e" || key === "r") && answered) {
         e.preventDefault();
         playQuestionAudio(q.audio_url, q.tts_text);
       }

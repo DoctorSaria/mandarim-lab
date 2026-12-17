@@ -126,9 +126,24 @@ func maxInt(a, b int) int {
 
 func isMenuSection(activeNav string) bool {
 	switch activeNav {
-	case "reader", "radicals", "dictionary", "games", "collection", "game_hud", "settings":
+	case "reader", "radicals", "dictionary", "collection", "game_hud", "settings":
 		return true
 	default:
 		return false
+	}
+}
+
+func ratingHandKey(idx int) string {
+	switch idx {
+	case 0:
+		return "A"
+	case 1:
+		return "S"
+	case 2:
+		return "D"
+	case 3:
+		return "F"
+	default:
+		return ""
 	}
 }

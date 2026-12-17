@@ -50,11 +50,22 @@ templ StudyStage(card *supabase.StudyCard, stats supabase.DashboardStats, mode s
 		} else if card.Vocab != nil {
 			@studyVocabCard(card, stats.Settings, mode)
 		}
+		if card != nil {
+			<div class="study-shortcuts-bar">
+				<span><strong>Atalhos (1 mão):</strong></span>
+				<span><kbd>Tab</kbd> Menu</span>
+				<span><kbd>Espaço</kbd> / <kbd>F</kbd> Virar</span>
+				<span><kbd>E</kbd> / <kbd>R</kbd> Áudio</span>
+				<span><kbd>W</kbd> Frase</span>
+				<span><kbd>Q</kbd> Traços</span>
+				<span><kbd>1–4</kbd> ou <kbd>A S D F</kbd> Avaliar</span>
+			</div>
+		}
 	</div>
 }
 
 templ studyHanziCard(card *supabase.StudyCard, cfg domain.UserSettings, mode string) {
-	<div class="flashcard">
+	<div class="flashcard" data-tts-text={ card.Hanzi.Literal }>
 		<div class="card-badges">
 			<div>
 				<span class="badge hanzi">HANZI · { formatFacetPT(card.Card.Facet) }</span>
@@ -76,12 +87,15 @@ templ studyHanziCard(card *supabase.StudyCard, cfg domain.UserSettings, mode str
 				</div>
 			}
 			if card.Sentence != nil {
-				<div class="sentence-front">{ card.Sentence.ChineseText }</div>
+				<div class="sentence-front" data-sentence-tts={ card.Sentence.ChineseText }>
+					<span>{ card.Sentence.ChineseText }</span>
+					<button class="btn btn-ghost btn-sm" type="button" data-play-sentence="1" title="Ouvir frase (Atalho: W)" style="margin-left: 8px; vertical-align: middle;">🔊 (W)</button>
+				</div>
 			}
 		</div>
 
 		<div id="reveal-bar" class="reveal-bar">
-			<button id="btn-show-answer" class="btn btn-primary" type="button">Mostrar Resposta (Espaço)</button>
+			<button id="btn-show-answer" class="btn btn-primary" type="button">Mostrar Resposta (Espaço / F)</button>
 		</div>
 
 		<div id="card-back" class="card-back hidden">
@@ -89,8 +103,8 @@ templ studyHanziCard(card *supabase.StudyCard, cfg domain.UserSettings, mode str
 				<span>{ joinStrings(card.Hanzi.PinyinReadings, " · ") }</span>
 				if card.Hanzi.AudioURL != "" {
 					<audio id="card-audio" src={ card.Hanzi.AudioURL } preload="auto"></audio>
-					<button class="btn btn-ghost btn-sm" type="button" data-play-audio="1" title="Atalho: R">🔊 Ouvir (R)</button>
 				}
+				<button class="btn btn-ghost btn-sm" type="button" data-play-audio="1" data-tts-text={ card.Hanzi.Literal } title="Ouvir pronúncia (Atalho: E ou R)">🔊 Ouvir (E/R)</button>
 			</div>
 			if cfg.ShowZhuyin && len(card.Hanzi.ZhuyinReadings) > 0 {
 				<div class="zhuyin-line">{ joinStrings(card.Hanzi.ZhuyinReadings, " · ") }</div>
@@ -116,7 +130,7 @@ templ studyHanziCard(card *supabase.StudyCard, cfg domain.UserSettings, mode str
 							</g>
 						</svg>
 						<div style="margin-top: 6px; text-align: center;">
-							<button class="btn btn-ghost btn-sm" type="button" data-animate-svg="study-hanzi-svg">▶ Animar traços</button>
+							<button class="btn btn-ghost btn-sm" type="button" data-animate-svg="study-hanzi-svg" title="Animar traços (Atalho: Q)">▶ Animar traços (Q)</button>
 						</div>
 					}
 				</div>
@@ -157,7 +171,7 @@ templ studyHanziCard(card *supabase.StudyCard, cfg domain.UserSettings, mode str
 }
 
 templ studyVocabCard(card *supabase.StudyCard, cfg domain.UserSettings, mode string) {
-	<div class="flashcard">
+	<div class="flashcard" data-tts-text={ card.Vocab.Simplified }>
 		<div class="card-badges">
 			<div>
 				<span class="badge vocab">PALAVRA · { formatFacetPT(card.Card.Facet) }</span>
@@ -169,10 +183,10 @@ templ studyVocabCard(card *supabase.StudyCard, cfg domain.UserSettings, mode str
 		</div>
 
 		<div class="card-front">
-			if card.Card.Facet == "audio" && card.Vocab.AudioURL != "" {
+			if card.Card.Facet == "audio" {
 				<div class="hint-line">Ouça o áudio e identifique a palavra:</div>
 				<div style="margin-top: 14px;">
-					<button class="btn btn-blue" type="button" data-play-audio="1">🔊 Tocar Áudio (R)</button>
+					<button class="btn btn-blue" type="button" data-play-audio="1" data-tts-text={ card.Vocab.Simplified } title="Ouvir pronúncia (Atalho: E ou R)">🔊 Tocar Áudio (E / R)</button>
 				</div>
 			} else {
 				<div class="word-huge">{ card.Vocab.Simplified }</div>
@@ -181,12 +195,15 @@ templ studyVocabCard(card *supabase.StudyCard, cfg domain.UserSettings, mode str
 				}
 			}
 			if card.Sentence != nil {
-				<div class="sentence-front">{ card.Sentence.ChineseText }</div>
+				<div class="sentence-front" data-sentence-tts={ card.Sentence.ChineseText }>
+					<span>{ card.Sentence.ChineseText }</span>
+					<button class="btn btn-ghost btn-sm" type="button" data-play-sentence="1" title="Ouvir frase (Atalho: W)" style="margin-left: 8px; vertical-align: middle;">🔊 (W)</button>
+				</div>
 			}
 		</div>
 
 		<div id="reveal-bar" class="reveal-bar">
-			<button id="btn-show-answer" class="btn btn-primary" type="button">Mostrar Resposta (Espaço)</button>
+			<button id="btn-show-answer" class="btn btn-primary" type="button">Mostrar Resposta (Espaço / F)</button>
 		</div>
 
 		<div id="card-back" class="card-back hidden">
@@ -208,8 +225,8 @@ templ studyVocabCard(card *supabase.StudyCard, cfg domain.UserSettings, mode str
 				}
 				if card.Vocab.AudioURL != "" {
 					<audio id="card-audio" src={ card.Vocab.AudioURL } preload="auto"></audio>
-					<button class="btn btn-ghost btn-sm" type="button" data-play-audio="1" title="Atalho: R">🔊 Ouvir (R)</button>
 				}
+				<button class="btn btn-ghost btn-sm" type="button" data-play-audio="1" data-tts-text={ card.Vocab.Simplified } title="Ouvir pronúncia (Atalho: E ou R)">🔊 Ouvir (E/R)</button>
 			</div>
 			if cfg.ShowZhuyin && card.Vocab.Zhuyin != "" {
 				<div class="zhuyin-line">{ card.Vocab.Zhuyin }</div>
@@ -282,7 +299,7 @@ templ ratingButtons(card *supabase.StudyCard, mode string) {
 					type="submit"
 					style="width: 100%;"
 				>
-					<kbd>{ fmt.Sprintf("%d", i+1) }</kbd>
+					<kbd>{ fmt.Sprintf("%d · %s", i+1, ratingHandKey(i)) }</kbd>
 					<strong>{ prev.Label }</strong>
 					<span>{ prev.IntervalLabel }</span>
 				</button>
@@ -381,11 +398,14 @@ templ studyExamplesBox(examples []supabase.ExampleSentence) {
 					<div class="example-item">
 						<div class="example-zh-row">
 							<span class="example-zh">{ ex.ChineseText }</span>
-							if ex.IsIPlusOne {
-								<span class="badge" style="border-color: #22c55e; color: #86efac;">i+1 ideal</span>
-							} else {
-								<span class="badge">{ fmt.Sprintf("%d%% conhecido", ex.KnownPercent) }</span>
-							}
+							<span style="display: inline-flex; align-items: center; gap: 6px;">
+								<button class="btn btn-ghost btn-sm" type="button" data-play-tts={ ex.ChineseText } title="Ouvir exemplo">🔊</button>
+								if ex.IsIPlusOne {
+									<span class="badge" style="border-color: #22c55e; color: #86efac;">i+1 ideal</span>
+								} else {
+									<span class="badge">{ fmt.Sprintf("%d%% conhecido", ex.KnownPercent) }</span>
+								}
+							</span>
 						</div>
 						if ex.PinyinText != "" {
 							<div class="example-py">{ ex.PinyinText }</div>

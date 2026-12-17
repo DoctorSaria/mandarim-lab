@@ -26,105 +26,141 @@ templ Layout(title, activeNav string, body templ.Component) {
 					<nav class="nav">
 						<a class={ "nav-link", templ.KV("active", activeNav == "dashboard") } href="/">Início</a>
 						<a class={ "nav-link", templ.KV("active", activeNav == "study") } href="/study">Estudar</a>
-						<details id="app-menu-dropdown" class="app-menu">
-							<summary class={ "nav-link app-menu-trigger", templ.KV("active", isMenuSection(activeNav)) }>
-								<span>☰</span>
-								<span>Menu</span>
-							</summary>
-							<div class="app-menu-panel" role="navigation" aria-label="Menu principal do Mandarim Lab">
-								<div class="app-menu-group">
-									<div class="app-menu-group-title">Estudo &amp; Leitura</div>
-									<a class={ "app-menu-item", templ.KV("active", activeNav == "study") } href="/study">
-										<span class="app-menu-ico">▶</span>
-										<span>
-											<strong>Estudar (FSRS)</strong>
-											<small>Revisão diária Hanzi-First</small>
-										</span>
-									</a>
-									<a class={ "app-menu-item", templ.KV("active", activeNav == "reader") } href="/reader">
-										<span class="app-menu-ico">📖</span>
-										<span>
-											<strong>Leitor Graduado i+1</strong>
-											<small>Pinyin inteligente &amp; destrave por texto</small>
-										</span>
-									</a>
-									<a class={ "app-menu-item", templ.KV("active", activeNav == "collection") } href="/collection">
-										<span class="app-menu-ico">🗂️</span>
-										<span>
-											<strong>Coleção</strong>
-											<small>Todos os seus cards e progresso</small>
-										</span>
-									</a>
-								</div>
-
-								<div class="app-menu-group">
-									<div class="app-menu-group-title">Dicionário &amp; Hanzi</div>
-									<a class={ "app-menu-item", templ.KV("active", activeNav == "dictionary") } href="/dictionary">
-										<span class="app-menu-ico">📚</span>
-										<span>
-											<strong>Dicionário Pleco</strong>
-											<small>Busca universal + Canvas de escrita</small>
-										</span>
-									</a>
-									<a class={ "app-menu-item", templ.KV("active", activeNav == "radicals") } href="/radicals">
-										<span class="app-menu-ico">🧭</span>
-										<span>
-											<strong>Atlas de 214 Radicais</strong>
-											<small>Radicais Kangxi em PT-BR</small>
-										</span>
-									</a>
-								</div>
-
-								<div class="app-menu-group">
-									<div class="app-menu-group-title">Jogos &amp; Imersão</div>
-									<a class={ "app-menu-item", templ.KV("active", activeNav == "games") } href="/games">
-										<span class="app-menu-ico">🎮</span>
-										<span>
-											<strong>Jogos (Jornada de Frases)</strong>
-											<small>Montagem, lacuna e digitação Putonghua</small>
-										</span>
-									</a>
-									<a class={ "app-menu-item", templ.KV("active", activeNav == "game_hud") } href="/game-hud">
-										<span class="app-menu-ico">🖥️</span>
-										<span>
-											<strong>Game HUD (Overlay)</strong>
-											<small>Perfis, atalhos e captura de jogos</small>
-										</span>
-									</a>
-									<a class="app-menu-item" href="/test-page">
-										<span class="app-menu-ico">🧪</span>
-										<span>
-											<strong>Bancada Raio-X</strong>
-											<small>Página de teste da extensão Brave</small>
-										</span>
-									</a>
-								</div>
-
-								<div class="app-menu-group">
-									<div class="app-menu-group-title">App &amp; Sistema</div>
-									<a class="app-menu-item" href="/pwa/">
-										<span class="app-menu-ico">📱</span>
-										<span>
-											<strong>App Mobile (PWA)</strong>
-											<small>Estudo offline no celular</small>
-										</span>
-									</a>
-									<a class={ "app-menu-item", templ.KV("active", activeNav == "settings") } href="/settings">
-										<span class="app-menu-ico">⚙️</span>
-										<span>
-											<strong>Configurações</strong>
-											<small>FSRS, Gate Hanzi-First e pareamento</small>
-										</span>
-									</a>
-								</div>
-							</div>
-						</details>
+						<a class={ "nav-link", templ.KV("active", activeNav == "games") } href="/games">Jogos</a>
+						<button
+							id="btn-app-menu"
+							type="button"
+							class={ "nav-link app-menu-trigger", templ.KV("active", isMenuSection(activeNav)) }
+							aria-expanded="false"
+							aria-controls="app-drawer"
+							title="Abrir menu lateral (Tab)"
+						>
+							<span>☰</span>
+							<span>Menu</span>
+							<kbd class="nav-kbd">Tab</kbd>
+						</button>
 						<span id="sync-badge-host" hx-get="/web/sync-badge" hx-trigger="load, every 15s" hx-swap="innerHTML">
 							<span class="sync-pill is-syncing">● Local</span>
 						</span>
 					</nav>
 				</div>
 			</header>
+			<div id="app-drawer-backdrop" class="app-drawer-backdrop" aria-hidden="true"></div>
+			<aside id="app-drawer" class="app-drawer" role="dialog" aria-modal="true" aria-label="Menu lateral do Mandarim Lab" aria-hidden="true">
+				<div class="app-drawer-head">
+					<div class="app-drawer-title">
+						<span>☰ Menu</span>
+						<kbd class="nav-kbd">Tab</kbd>
+					</div>
+					<button id="btn-app-drawer-close" class="app-drawer-close" type="button" aria-label="Fechar menu (Esc)" title="Fechar (Esc ou Tab)">✕</button>
+				</div>
+				<nav class="app-menu-panel" role="navigation" aria-label="Menu principal do Mandarim Lab">
+					<div class="app-menu-group">
+						<div class="app-menu-group-title">Estudo &amp; Leitura</div>
+						<a class={ "app-menu-item", templ.KV("active", activeNav == "dashboard") } href="/">
+							<span class="app-menu-ico">🏠</span>
+							<span>
+								<strong>Início (Painel)</strong>
+								<small>Metas diárias, FSRS &amp; destrave</small>
+							</span>
+						</a>
+						<a class={ "app-menu-item", templ.KV("active", activeNav == "study") } href="/study">
+							<span class="app-menu-ico">▶</span>
+							<span>
+								<strong>Estudar (FSRS)</strong>
+								<small>Revisão diária Hanzi-First</small>
+							</span>
+						</a>
+						<a class={ "app-menu-item", templ.KV("active", activeNav == "reader") } href="/reader">
+							<span class="app-menu-ico">📖</span>
+							<span>
+								<strong>Leitor Graduado i+1</strong>
+								<small>Pinyin inteligente &amp; destrave por texto</small>
+							</span>
+						</a>
+						<a class={ "app-menu-item", templ.KV("active", activeNav == "collection") } href="/collection">
+							<span class="app-menu-ico">🗂️</span>
+							<span>
+								<strong>Coleção</strong>
+								<small>Todos os seus cards e progresso</small>
+							</span>
+						</a>
+					</div>
+
+					<div class="app-menu-group">
+						<div class="app-menu-group-title">Dicionário &amp; Hanzi</div>
+						<a class={ "app-menu-item", templ.KV("active", activeNav == "dictionary") } href="/dictionary">
+							<span class="app-menu-ico">📚</span>
+							<span>
+								<strong>Dicionário Pleco</strong>
+								<small>Busca universal + Canvas de escrita</small>
+							</span>
+						</a>
+						<a class={ "app-menu-item", templ.KV("active", activeNav == "radicals") } href="/radicals">
+							<span class="app-menu-ico">🧭</span>
+							<span>
+								<strong>Atlas de 214 Radicais</strong>
+								<small>Radicais Kangxi em PT-BR</small>
+							</span>
+						</a>
+					</div>
+
+					<div class="app-menu-group">
+						<div class="app-menu-group-title">Jogos &amp; Imersão</div>
+						<a class={ "app-menu-item", templ.KV("active", activeNav == "games") } href="/games">
+							<span class="app-menu-ico">🎮</span>
+							<span>
+								<strong>Jogos (Jornada de Frases)</strong>
+								<small>Montagem, lacuna e digitação Putonghua</small>
+							</span>
+						</a>
+						<a class={ "app-menu-item", templ.KV("active", activeNav == "game_hud") } href="/game-hud">
+							<span class="app-menu-ico">🖥️</span>
+							<span>
+								<strong>Game HUD (Overlay)</strong>
+								<small>Perfis, atalhos e captura de jogos</small>
+							</span>
+						</a>
+						<a class="app-menu-item" href="/test-page">
+							<span class="app-menu-ico">🧪</span>
+							<span>
+								<strong>Bancada Raio-X</strong>
+								<small>Página de teste da extensão Brave</small>
+							</span>
+						</a>
+					</div>
+
+					<div class="app-menu-group">
+						<div class="app-menu-group-title">App &amp; Sistema</div>
+						<a class="app-menu-item" href="/pwa/">
+							<span class="app-menu-ico">📱</span>
+							<span>
+								<strong>App Mobile (PWA)</strong>
+								<small>Estudo offline no celular</small>
+							</span>
+						</a>
+						<a class={ "app-menu-item", templ.KV("active", activeNav == "settings") } href="/settings">
+							<span class="app-menu-ico">⚙️</span>
+							<span>
+								<strong>Configurações</strong>
+								<small>FSRS, Gate Hanzi-First e pareamento</small>
+							</span>
+						</a>
+					</div>
+				</nav>
+				<div class="app-drawer-shortcuts">
+					<div class="app-menu-group-title">Atalhos (1 Mão)</div>
+					<div class="shortcut-grid">
+						<span><kbd>Tab</kbd> Menu</span>
+						<span><kbd>Esc</kbd> Fechar</span>
+						<span><kbd>Espaço</kbd> / <kbd>F</kbd> Virar</span>
+						<span><kbd>E</kbd> / <kbd>R</kbd> Áudio</span>
+						<span><kbd>W</kbd> Frase</span>
+						<span><kbd>Q</kbd> Traços</span>
+						<span><kbd>1–4</kbd> / <kbd>A S D F</kbd> Avaliar</span>
+					</div>
+				</div>
+			</aside>
 			<main class="container">
 				@body
 			</main>
