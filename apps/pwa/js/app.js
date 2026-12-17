@@ -17,6 +17,7 @@ import {
   renderColoredPinyin,
 } from "./fsrs.js";
 import {
+  idbAddPendingMine,
   idbAddPendingReview,
   idbGetAll,
   idbGetMeta,
@@ -26,6 +27,8 @@ import {
   callSupabaseRPC,
   downloadOfflineBundle,
   downloadOfflineDictionaryPack,
+  mineHanziOnline,
+  mineVocabOnline,
   signInPassword,
   storageAudioURL,
   syncPendingMines,
@@ -33,13 +36,19 @@ import {
 } from "./supabase.js";
 import { initDictionaryModule } from "./dictionary.js";
 import { initGamesModule } from "./games.js";
+import { initReaderModule } from "./reader.js";
+import { initOfflineIME } from "./ime.js";
+import { hydrateTradConverter, toSimplified } from "./trad2simp.js";
 
 let dictModule = null;
 let gamesModule = null;
+let readerModule = null;
+let imeModule = null;
 
 let settings = null;
 let cards = [];
 let hskProgress = [];
+let activeTab = "home";
 let activeMode = "all";
 let currentCard = null;
 let revealed = false;
@@ -81,6 +90,152 @@ function updateNetPill() {
   }
 }
 
+function isDrawerOpen() {
+  return Boolean($("pwa-drawer")?.classList.contains("is-open"));
+}
+
+function openDrawer() {
+  const d = $("pwa-drawer");
+  const bd = $("pwa-drawer-backdrop");
+  const btn = $("btn-pwa-menu");
+  if (!d) return;
+  d.classList.add("is-open");
+  d.setAttribute("aria-hidden", "false");
+  if (bd) {
+    bd.classList.add("is-open");
+    bd.setAttribute("aria-hidden", "false");
+  }
+  if (btn) btn.setAttribute("aria-expanded", "true");
+}
+
+function closeDrawer() {
+  const d = $("pwa-drawer");
+  const bd = $("pwa-drawer-backdrop");
+  const btn = $("btn-pwa-menu");
+  if (!d) return;
+  d.classList.remove("is-open");
+  d.setAttribute("aria-hidden", "true");
+  if (bd) {
+    bd.classList.remove("is-open");
+    bd.setAttribute("aria-hidden", "true");
+  }
+  if (btn) btn.setAttribute("aria-expanded", "false");
+}
+
+function toggleDrawer() {
+  if (isDrawerOpen()) closeDrawer();
+  else openDrawer();
+}
+
+async function refreshOfflineModules() {
+  const [hanziList, vocabList] = await Promise.all([
+    idbGetAll("dict_hanzi"),
+    idbGetAll("dict_vocab"),
+  ]);
+  hydrateTradConverter(hanziList, vocabList);
+  await imeModule?.hydrate(hanziList, vocabList);
+}
+
+async function mineHanziOfflineAware(literal, sentence = "") {
+  const cleanLit = String(literal || "").trim();
+  const cleanSent = toSimplified(sentence);
+  if (!cleanLit) throw new Error("Hanzi inválido");
+  if (navigator.onLine) {
+    await mineHanziOnline(cleanLit, cleanSent);
+    runBundleDownload(false).catch(() => {});
+    return `✓ Hanzi ${cleanLit} salvo no Supabase!`;
+  }
+  await idbAddPendingMine({ id: makeUUID(), kind: "hanzi", literal: cleanLit, sentence: cleanSent });
+  await updateSyncPanel();
+  return `✈️ Hanzi ${cleanLit} salvo na fila offline!`;
+}
+
+async function mineVocabOfflineAware(payload) {
+  const cleanPayload = {
+    ...payload,
+    simplified: toSimplified(payload.simplified || ""),
+    sentence: toSimplified(payload.sentence || payload.simplified || ""),
+  };
+  if (!cleanPayload.simplified) throw new Error("Palavra inválida");
+  if (navigator.onLine) {
+    const res = await mineVocabOnline(cleanPayload);
+    const extra = res?.enqueued_hanzi?.length ? ` (+ Hanzi: ${res.enqueued_hanzi.join(" ")})` : "";
+    runBundleDownload(false).catch(() => {});
+    return `✓ Palavra ${cleanPayload.simplified} salva!${extra}`;
+  }
+  await idbAddPendingMine({ id: makeUUID(), kind: "vocab", payload: cleanPayload });
+  await updateSyncPanel();
+  return `✈️ Palavra ${cleanPayload.simplified} salva na fila offline!`;
+}
+
+function renderHomeDashboard() {
+  const host = $("pwa-home-host");
+  if (!host) return;
+  const nowMs = Date.now();
+  let dueCount = 0;
+  let newCount = 0;
+  let learningCount = 0;
+  let matureCount = 0;
+  const leeches = [];
+
+  for (const sc of cards) {
+    const c = sc.Card;
+    if (!c) continue;
+    const dueMs = Date.parse(c.DueAt || "") || 0;
+    if (c.State === "new") newCount++;
+    else if (c.State === "learning" || c.State === "relearning") {
+      learningCount++;
+      if (dueMs <= nowMs) dueCount++;
+    } else if (c.State === "review") {
+      if (dueMs <= nowMs) dueCount++;
+      if ((c.ScheduledDays || 0) >= 21 || (c.Stability || 0) >= 21) matureCount++;
+    }
+    if ((c.Lapses || 0) >= 4) {
+      const label = sc.Hanzi?.literal || sc.Vocab?.Simplified || "";
+      if (label) leeches.push({ label, lapses: c.Lapses });
+    }
+  }
+  leeches.sort((a, b) => b.lapses - a.lapses);
+
+  const total = cards.length;
+  const maturePct = total > 0 ? Math.round((matureCount * 100) / total) : 0;
+
+  host.innerHTML = `
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+        <h2 class="card-title" style="margin:0;">Saúde da Memória (FSRS v5)</h2>
+        <span class="badge">${total} cards offline</span>
+      </div>
+      <div class="kpi-grid-4">
+        <div class="kpi-box"><span class="kpi-num" style="color:#fb7185;">${dueCount}</span><span class="kpi-lbl">Vencidos Agora</span></div>
+        <div class="kpi-box"><span class="kpi-num" style="color:#60a5fa;">${newCount}</span><span class="kpi-lbl">Novos na Fila</span></div>
+        <div class="kpi-box"><span class="kpi-num" style="color:#fbbf24;">${learningCount}</span><span class="kpi-lbl">Aprendendo</span></div>
+        <div class="kpi-box"><span class="kpi-num" style="color:#4ade80;">${matureCount}</span><span class="kpi-lbl">Maduros (≥21d)</span></div>
+      </div>
+
+      <div style="font-size:12px; color:var(--muted); margin-bottom:4px;">Maturidade do pacote: ${maturePct}%</div>
+      <div class="progress-track"><div class="progress-fill-vocab" style="width:${maturePct}%;"></div></div>
+
+      ${leeches.length ? `
+        <div style="margin-top:10px; font-size:12px; color:#fda4af; font-weight:700;">⚠️ Atenção (Leeches / Erros ≥ 4):</div>
+        <div class="leech-row">
+          ${leeches.slice(0, 8).map((l) => `<span class="leech-chip">${escapeHTML(l.label)} (${l.lapses}×)</span>`).join("")}
+        </div>` : ""}
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:14px;">
+        <button type="button" class="btn btn-primary btn-sm" data-home-go="study">▶ Estudar (${dueCount + newCount})</button>
+        <button type="button" class="btn btn-blue btn-sm" data-home-go="games">🎮 Jornada de Frases</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-home-go="reader">📖 Leitor i+1</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-home-go="sync">🔄 Sync &amp; Pacote</button>
+      </div>
+    </div>
+  `;
+
+  for (const b of host.querySelectorAll("[data-home-go]")) {
+    b.addEventListener("click", () => switchTab(b.dataset.homeGo));
+  }
+}
+
 async function updateSyncPanel() {
   const [pending, pendingMines, dictMeta] = await Promise.all([
     idbGetAll("pending_reviews"),
@@ -90,6 +245,7 @@ async function updateSyncPanel() {
   const cnt = pending.length + pendingMines.length;
   const session = getSession();
   if ($("tab-pending-cnt")) $("tab-pending-cnt").textContent = String(cnt);
+  if ($("drawer-pending-cnt")) $("drawer-pending-cnt").textContent = String(cnt);
   if ($("sync-pending-cnt")) $("sync-pending-cnt").textContent = String(cnt);
   if ($("sync-cards-cnt")) $("sync-cards-cnt").textContent = String(cards.length);
   if ($("sync-dict-cnt")) {
@@ -103,17 +259,30 @@ async function updateSyncPanel() {
 }
 
 function switchTab(tabName) {
-  for (const b of document.querySelectorAll(".tab-btn")) {
-    b.classList.toggle("active", b.dataset.tab === tabName);
-  }
-  $("pane-study").classList.toggle("hidden", tabName !== "study");
-  $("pane-dict")?.classList.toggle("hidden", tabName !== "dict");
-  $("pane-games")?.classList.toggle("hidden", tabName !== "games");
-  $("pane-hsk").classList.toggle("hidden", tabName !== "hsk");
-  $("pane-sync").classList.toggle("hidden", tabName !== "sync");
+  activeTab = tabName || "home";
+  closeDrawer();
 
-  if (tabName === "dict") dictModule?.refresh();
-  if (tabName === "games") gamesModule?.start();
+  for (const b of document.querySelectorAll(".tab-btn[data-tab]")) {
+    b.classList.toggle("active", b.dataset.tab === activeTab);
+  }
+  for (const dBtn of document.querySelectorAll(".pwa-drawer-item[data-tab]")) {
+    dBtn.classList.toggle("active", dBtn.dataset.tab === activeTab);
+  }
+  const isMenuSub = ["reader", "dict", "hsk", "sync"].includes(activeTab);
+  $("btn-pwa-menu")?.classList.toggle("active", isMenuSub);
+
+  $("pane-home")?.classList.toggle("hidden", activeTab !== "home");
+  $("pane-study")?.classList.toggle("hidden", activeTab !== "study");
+  $("pane-games")?.classList.toggle("hidden", activeTab !== "games");
+  $("pane-reader")?.classList.toggle("hidden", activeTab !== "reader");
+  $("pane-dict")?.classList.toggle("hidden", activeTab !== "dict");
+  $("pane-hsk")?.classList.toggle("hidden", activeTab !== "hsk");
+  $("pane-sync")?.classList.toggle("hidden", activeTab !== "sync");
+
+  if (activeTab === "home") renderHomeDashboard();
+  if (activeTab === "dict") dictModule?.refresh();
+  if (activeTab === "games") gamesModule?.start();
+  if (activeTab === "reader") readerModule?.refresh();
 }
 
 function showView(isLoggedIn) {
@@ -182,15 +351,28 @@ function renderExamplesHTML(examples) {
   return `
     <div class="examples-box">
       <strong style="font-size:13px;">Frases Reais (Tatoeba)</strong>
-      ${examples.slice(0, 2).map((ex) => `
+      ${examples
+        .slice(0, 2)
+        .map((ex) => {
+          const zh = toSimplified(ex.chinese_text);
+          return `
         <div class="example-item">
-          <div class="example-zh">${escapeHTML(ex.chinese_text)}</div>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+            <div class="example-zh">${escapeHTML(zh)}</div>
+            <button class="btn btn-ghost btn-sm" type="button" data-play-url="" data-tts="${escapeHTML(zh)}">🔊</button>
+          </div>
           ${ex.pinyin_text ? `<div class="example-py">${escapeHTML(ex.pinyin_text)}</div>` : ""}
-          ${ex.translation_pt
-            ? `<div class="example-tr"><strong style="color:#86efac;">PT:</strong> ${escapeHTML(ex.translation_pt)}</div>`
-            : ex.translation_en ? `<div class="example-tr"><strong style="color:#93c5fd;">EN:</strong> ${escapeHTML(ex.translation_en)}</div>` : ""}
+          ${
+            ex.translation_pt
+              ? `<div class="example-tr"><strong style="color:#86efac;">PT:</strong> ${escapeHTML(ex.translation_pt)}</div>`
+              : ex.translation_en
+                ? `<div class="example-tr"><strong style="color:#93c5fd;">EN:</strong> ${escapeHTML(ex.translation_en)}</div>`
+                : ""
+          }
         </div>
-      `).join("")}
+      `;
+        })
+        .join("")}
     </div>
   `;
 }
@@ -203,6 +385,7 @@ function pickAndRenderNext() {
   shownAt = Date.now();
   clearInterval(strokeTimer);
   renderStage();
+  renderHomeDashboard();
 }
 
 async function runBundleDownload(includeAudio = true) {
@@ -217,6 +400,7 @@ async function runBundleDownload(includeAudio = true) {
   cards = res.cards;
   showProgress(`Pronto! ${cards.length} cards offline salvos.`, 100);
   setTimeout(hideProgress, 2000);
+  await refreshOfflineModules();
   await updateSyncPanel();
   renderHSKList();
   pickAndRenderNext();
@@ -311,8 +495,8 @@ function renderStage() {
         </h2>
         <p style="color: var(--muted); font-size: 13.5px;">
           ${cards.length === 0
-            ? 'Toque abaixo para baixar seus cards e áudios do Supabase.'
-            : "Todos os cards deste modo já foram revisados até o próximo vencimento. Você pode destravar mais na aba HSK!"}
+            ? "Toque abaixo para baixar seus cards e áudios do Supabase."
+            : "Todos os cards deste modo já foram revisados até o próximo vencimento. Você pode destravar mais em Menu → Destravar HSK!"}
         </p>
         <button id="pwa-empty-btn" class="btn btn-primary" type="button">
           ${cards.length === 0 ? "📥 Baixar Pacote Offline" : "🔄 Sincronizar Agora"}
@@ -329,6 +513,8 @@ function renderStage() {
   const previews = getPreviewsForCard(sc, settings);
   const showTrad = settings ? settings.ShowTraditional !== false : true;
   const showZy = settings ? Boolean(settings.ShowZhuyin) : false;
+  const handKeys = ["A", "S", "D", "F"];
+  const frontSentence = sc.Sentence?.ChineseText ? toSimplified(sc.Sentence.ChineseText) : "";
 
   let frontHTML = "";
   let backHTML = "";
@@ -348,7 +534,7 @@ function renderStage() {
         <div class="glyph-huge">${escapeHTML(h.literal)}</div>
         ${showTrad && h.traditional && h.traditional !== h.literal ? `<div class="word-trad-sub">Tradicional: ${escapeHTML(h.traditional)}</div>` : ""}
         ${h.radical ? `<div class="hint-line">Radical <strong>${escapeHTML(h.radical)}</strong> · ${h.stroke_count || 0} traços</div>` : ""}
-        ${sc.Sentence?.ChineseText ? `<div class="sentence-front">${escapeHTML(sc.Sentence.ChineseText)}</div>` : ""}
+        ${frontSentence ? `<div class="sentence-front">${escapeHTML(frontSentence)} <button class="btn btn-ghost btn-sm" type="button" data-play-url="" data-tts="${escapeHTML(frontSentence)}">🔊</button></div>` : ""}
       </div>
     `;
 
@@ -364,7 +550,7 @@ function renderStage() {
             </g>
           </svg>
           <div style="margin-top:6px;">
-            <button id="pwa-anim-svg" class="btn btn-ghost btn-sm" type="button">▶ Animar traços</button>
+            <button id="pwa-anim-svg" class="btn btn-ghost btn-sm" type="button">▶ Animar traços (Q)</button>
           </div>
         </div>
       `
@@ -395,7 +581,7 @@ function renderStage() {
     backHTML = `
       <div class="pinyin-row">
         <span>${escapeHTML((h.pinyin_readings || []).join(" · "))}</span>
-        <button class="btn btn-ghost btn-sm" type="button" data-play-url="${escapeHTML(aUrl)}" data-tts="${escapeHTML(h.literal)}">🔊 Ouvir</button>
+        <button id="pwa-card-audio-btn" class="btn btn-ghost btn-sm" type="button" data-play-url="${escapeHTML(aUrl)}" data-tts="${escapeHTML(h.literal)}">🔊 Ouvir (E/R)</button>
       </div>
       ${showZy && (h.zhuyin_readings || []).length ? `<div class="zhuyin-line">${escapeHTML(h.zhuyin_readings.join(" · "))}</div>` : ""}
       <div class="meanings-box">
@@ -421,10 +607,10 @@ function renderStage() {
       </div>
       <div class="card-front">
         ${isAudioFront
-          ? `<div class="hint-line">Ouça o áudio e identifique a palavra:</div><div style="margin-top:12px;"><button class="btn btn-blue" type="button" data-play-url="${escapeHTML(aUrl)}" data-tts="${escapeHTML(v.Simplified)}">🔊 Tocar Áudio</button></div>`
+          ? `<div class="hint-line">Ouça o áudio e identifique a palavra:</div><div style="margin-top:12px;"><button class="btn btn-blue" type="button" data-play-url="${escapeHTML(aUrl)}" data-tts="${escapeHTML(v.Simplified)}">🔊 Tocar Áudio (E/R)</button></div>`
           : `<div class="word-huge">${escapeHTML(v.Simplified)}</div>${showTrad && v.Traditional && v.Traditional !== v.Simplified ? `<div class="word-trad-sub">${escapeHTML(v.Traditional)}</div>` : ""}`
         }
-        ${sc.Sentence?.ChineseText ? `<div class="sentence-front">${escapeHTML(sc.Sentence.ChineseText)}</div>` : ""}
+        ${frontSentence ? `<div class="sentence-front">${escapeHTML(frontSentence)} <button class="btn btn-ghost btn-sm" type="button" data-play-url="" data-tts="${escapeHTML(frontSentence)}">🔊</button></div>` : ""}
       </div>
     `;
 
@@ -449,7 +635,7 @@ function renderStage() {
       ${isAudioFront ? `<div style="text-align:center; margin-bottom:8px;"><span class="word-huge">${escapeHTML(v.Simplified)}</span></div>` : ""}
       <div class="pinyin-row">
         <span>${renderColoredPinyin(v.Pinyin, v.PinyinNumbered)}</span>
-        <button class="btn btn-ghost btn-sm" type="button" data-play-url="${escapeHTML(aUrl)}" data-tts="${escapeHTML(v.Simplified)}">🔊 Ouvir</button>
+        <button id="pwa-card-audio-btn" class="btn btn-ghost btn-sm" type="button" data-play-url="${escapeHTML(aUrl)}" data-tts="${escapeHTML(v.Simplified)}">🔊 Ouvir (E/R)</button>
       </div>
       ${showZy && v.Zhuyin ? `<div class="zhuyin-line">${escapeHTML(v.Zhuyin)}</div>` : ""}
       ${posHTML}
@@ -468,14 +654,15 @@ function renderStage() {
       ${frontHTML}
       ${!revealed ? `
         <div class="bottom-dock">
-          <button id="pwa-reveal-btn" class="btn btn-primary btn-full" type="button" style="padding:13px;">Mostrar Resposta</button>
+          <button id="pwa-reveal-btn" class="btn btn-primary btn-full" type="button" style="padding:13px;">Mostrar Resposta (Espaço / F)</button>
         </div>
       ` : `
         <div class="card-back">${backHTML}</div>
         <div class="bottom-dock">
           <div class="rating-bar">
             ${previews.map((p, idx) => `
-              <button class="rate-btn rate-${idx + 1}" type="button" data-rate="${p.rating}">
+              <button id="pwa-rate-${idx + 1}" class="rate-btn rate-${idx + 1}" type="button" data-rate="${p.rating}">
+                <small style="font-size:9.5px; opacity:0.65;">${idx + 1} · ${handKeys[idx]}</small>
                 <strong>${escapeHTML(p.label)}</strong>
                 <span>${escapeHTML(p.interval_label)}</span>
               </button>
@@ -599,9 +786,74 @@ async function init() {
   });
   window.addEventListener("offline", updateNetPill);
 
-  for (const btn of document.querySelectorAll(".tab-btn")) {
+  for (const btn of document.querySelectorAll(".tab-btn[data-tab]")) {
     btn.addEventListener("click", () => switchTab(btn.dataset.tab));
   }
+  for (const dBtn of document.querySelectorAll(".pwa-drawer-item[data-tab]")) {
+    dBtn.addEventListener("click", () => switchTab(dBtn.dataset.tab));
+  }
+  $("btn-pwa-menu")?.addEventListener("click", toggleDrawer);
+  $("pwa-drawer-close")?.addEventListener("click", closeDrawer);
+  $("pwa-drawer-backdrop")?.addEventListener("click", closeDrawer);
+
+  document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    if (imeModule?.isComposing?.()) return;
+    const tag = e.target?.tagName || "";
+    const isTyping = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || e.target?.isContentEditable;
+
+    if (e.key === "Tab" && !isTyping) {
+      e.preventDefault();
+      toggleDrawer();
+      return;
+    }
+    if (e.key === "Escape" && isDrawerOpen()) {
+      e.preventDefault();
+      closeDrawer();
+      return;
+    }
+    if (isTyping || isDrawerOpen()) return;
+
+    if (activeTab === "study" && currentCard) {
+      const k = (e.key || "").toLowerCase();
+      if (!revealed && (e.code === "Space" || e.key === "Enter" || k === "f")) {
+        e.preventDefault();
+        $("pwa-reveal-btn")?.click();
+        return;
+      }
+      if (k === "e" || k === "r") {
+        e.preventDefault();
+        const isH = currentCard.Card?.SubjectType === "hanzi";
+        const aUrl = isH ? storageAudioURL(currentCard.Hanzi?.audio_storage_key) : storageAudioURL(currentCard.Vocab?.AudioStorageKey);
+        const tts = isH ? currentCard.Hanzi?.literal : currentCard.Vocab?.Simplified;
+        playAudioWithFallback(aUrl, tts);
+        return;
+      }
+      if (k === "w") {
+        const ex = currentCard.Sentence?.ChineseText || currentCard.Examples?.[0]?.chinese_text;
+        if (ex) {
+          e.preventDefault();
+          playAudioWithFallback("", toSimplified(ex));
+        }
+        return;
+      }
+      if (revealed && k === "q" && $("pwa-hanzi-svg")) {
+        e.preventDefault();
+        animateSVG("pwa-hanzi-svg");
+        return;
+      }
+      const rMap = { "1": 1, a: 1, "2": 2, s: 2, "3": 3, d: 3, "4": 4, f: 4 };
+      if (revealed && rMap[k]) {
+        e.preventDefault();
+        $(`pwa-rate-${rMap[k]}`)?.click();
+      }
+      return;
+    }
+
+    if (activeTab === "games") {
+      gamesModule?.handleKey?.(e);
+    }
+  });
 
   for (const btn of document.querySelectorAll(".pwa-mode-btn")) {
     btn.addEventListener("click", () => {
@@ -647,8 +899,9 @@ async function init() {
       const hskMax = Number($("sel-pack-hsk")?.value || 3);
       await downloadOfflineDictionaryPack({ hskMax, onProgress: showProgress });
       setTimeout(hideProgress, 2000);
+      await refreshOfflineModules();
       await updateSyncPanel();
-      setBanner($("sync-msg"), "Pacote de Dicionário, Escrita e Jogos salvo para uso offline!", "ok");
+      setBanner($("sync-msg"), "Pacote de Dicionário, Leitor i+1 e Jogos salvo para uso offline!", "ok");
     } catch (err) {
       hideProgress();
       setBanner($("sync-msg"), "Erro ao baixar dicionário: " + err.message, "err");
@@ -662,6 +915,9 @@ async function init() {
     showView(false);
   });
 
+  imeModule = initOfflineIME({ getCards: () => cards });
+  window.addEventListener("mlab:pwa-dom-updated", () => imeModule?.syncUI());
+
   dictModule = initDictionaryModule({
     getCards: () => cards,
     playAudio: playAudioWithFallback,
@@ -670,6 +926,14 @@ async function init() {
   gamesModule = initGamesModule({
     getCards: () => cards,
     playAudio: playAudioWithFallback,
+    mineHanzi: mineHanziOfflineAware,
+    mineVocab: mineVocabOfflineAware,
+  });
+  readerModule = initReaderModule({
+    getCards: () => cards,
+    playAudio: playAudioWithFallback,
+    mineHanzi: mineHanziOfflineAware,
+    mineVocab: mineVocabOfflineAware,
   });
 
   await loadGoFSRS();
@@ -678,6 +942,8 @@ async function init() {
   cards = savedCards.map((r) => r.data).filter(Boolean);
   settings = await idbGetMeta("settings");
   hskProgress = (await idbGetMeta("hsk_progress")) || [];
+
+  await refreshOfflineModules();
 
   if (!getSession()) {
     showView(false);
@@ -692,6 +958,7 @@ async function init() {
     await syncNow(true);
   } else {
     pickAndRenderNext();
+    switchTab("home");
     if (navigator.onLine) {
       syncPendingOnlyInBackground();
     }

@@ -1,5 +1,5 @@
 /* Mandarim Lab Standalone PWA Service Worker (GitHub Pages + Direct Supabase Audio Cache) */
-const SHELL_CACHE = "mlab-pwa-shell-v3";
+const SHELL_CACHE = "mlab-pwa-shell-v4";
 const AUDIO_CACHE = "mlab-audio-v1";
 
 const PRECACHE_URLS = [
@@ -11,9 +11,12 @@ const PRECACHE_URLS = [
   "./js/idb.js",
   "./js/fsrs.js",
   "./js/supabase.js",
+  "./js/trad2simp.js",
+  "./js/ime.js",
   "./js/writing.js",
   "./js/dictionary.js",
   "./js/games.js",
+  "./js/reader.js",
   "./js/app.js",
   "./config.js",
   "./wasm/wasm_exec.js",
@@ -52,12 +55,10 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(req.url);
 
-  // Never cache Supabase Auth or PostgREST RPC/data requests
   if (url.pathname.includes("/auth/v1/") || url.pathname.includes("/rest/v1/")) {
     return;
   }
 
-  // Cache-First for Supabase Storage .mp3 audio files (cross-origin)
   if (
     url.pathname.includes("/storage/v1/object/public/") &&
     url.pathname.toLowerCase().endsWith(".mp3")
@@ -76,7 +77,6 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Handle same-origin static assets & shell inside GitHub Pages subpath
   if (url.origin !== self.location.origin) return;
 
   if (req.mode === "navigate") {
@@ -96,7 +96,6 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Runtime config.js uses Network-First so setup changes apply when online
   if (url.pathname.endsWith("/config.js")) {
     event.respondWith(
       fetch(req)

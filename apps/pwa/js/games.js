@@ -1,6 +1,38 @@
-import { $, escapeHTML } from "./config.js";
-import { idbGetAll } from "./idb.js";
-import { storageAudioURL } from "./supabase.js";
+import { $, escapeHTML, makeUUID } from "./config.js";
+import { idbGetAll, idbGetMeta, idbSetMeta } from "./idb.js";
+import { toSimplified } from "./trad2simp.js";
+
+const PROGRESS_META_KEY = "pwa_game_progress_v1";
+const CUSTOM_SENTS_META_KEY = "pwa_custom_sentences_v1";
+const COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
+
+const FALLBACK_SENTENCES = [
+  { tatoeba_id: -1, chinese_text: "我喜欢学习中文。", pinyin_text: "wǒ xǐhuan xuéxí Zhōngwén", translation_pt: "Eu gosto de estudar chinês." },
+  { tatoeba_id: -2, chinese_text: "今天天气很好。", pinyin_text: "jīntiān tiānqì hěn hǎo", translation_pt: "O tempo está muito bom hoje." },
+  { tatoeba_id: -3, chinese_text: "我明天想去图书馆看书。", pinyin_text: "wǒ míngtiān xiǎng qù túshūguǎn kànshū", translation_pt: "Amanhã quero ir à biblioteca ler livros." },
+  { tatoeba_id: -4, chinese_text: "请问，现在几点了？", pinyin_text: "qǐngwèn, xiànzài jǐ diǎn le", translation_pt: "Com licença, que horas são agora?" },
+  { tatoeba_id: -5, chinese_text: "我不喜欢喝咖啡，我喜欢喝茶。", pinyin_text: "wǒ bù xǐhuan hē kāfēi, wǒ xǐhuan hē chá", translation_pt: "Eu não gosto de tomar café, eu gosto de tomar chá." },
+  { tatoeba_id: -6, chinese_text: "我和朋友一起去公园散步。", pinyin_text: "wǒ hé péngyou yìqǐ qù gōngyuán sànbù", translation_pt: "Vou passear no parque junto com meu amigo." },
+];
+
+const MAINLAND_READINGS = {
+  "垃圾": "la1 ji1",
+  "星期": "xing1 qi1",
+  "研究": "yan2 jiu1",
+  "企业": "qi3 ye4",
+  "质量": "zhi4 liang4",
+  "法国": "fa3 guo2",
+  "虽然": "sui1 ran2",
+  "和": "he2",
+  "微": "wei1",
+  "室": "shi4",
+  "哪儿": "nar3",
+  "这儿": "zher4",
+  "那儿": "nar4",
+  "一点儿": "yi4 dianr3",
+  "一会儿": "yi2 huir4",
+  "玩儿": "wanr2",
+};
 
 function shuffleArray(arr) {
   const cp = [...arr];
@@ -11,10 +43,92 @@ function shuffleArray(arr) {
   return cp;
 }
 
-function segmentSentenceLocal(text, vocabSet) {
-  const clean = String(text || "").trim();
+function splitNumbered(raw) {
+  return String(raw || "")
+    .trim()
+    .toLowerCase()
+    .replace(/u:/g, "v")
+    .replace(/ü/g, "v")
+    .split(/[\s']+/)
+    .filter(Boolean);
+}
+
+function toneFromNumbered(syl) {
+  const m = String(syl || "").match(/^([a-z:]+?)([1-5])?$/);
+  if (!m) return { base: syl, tone: 5 };
+  return { base: m[1], tone: Number(m[2] || 5) };
+}
+
+function stripAccentsToNumbered(rawMarks) {
+  const map = {
+    ā: ["a", 1], á: ["a", 2], ǎ: ["a", 3], à: ["a", 4],
+    ē: ["e", 1], é: ["e", 2], ě: ["e", 3], è: ["e", 4],
+    ī: ["i", 1], í: ["i", 2], ǐ: ["i", 3], ì: ["i", 4],
+    ō: ["o", 1], ó: ["o", 2], ǒ: ["o", 3], ò: ["o", 4],
+    ū: ["u", 1], ú: ["u", 2], ǔ: ["u", 3], ù: ["u", 4],
+    ǖ: ["v", 1], ǘ: ["v", 2], ǚ: ["v", 3], ǜ: ["v", 4],
+  };
+  return String(rawMarks || "")
+    .trim()
+    .toLowerCase()
+    .split(/[\s']+/)
+    .filter(Boolean)
+    .map((tok) => {
+      let tone = 5;
+      let out = "";
+      for (const ch of tok) {
+        if (map[ch]) {
+          out += map[ch][0];
+          tone = map[ch][1];
+        } else if (ch === "ü") {
+          out += "v";
+        } else if ((ch >= "a" && ch <= "z") || (ch >= "1" && ch <= "5")) {
+          out += ch;
+        }
+      }
+      if (!out) return "";
+      if (/[1-5]$/.test(out)) return out;
+      return `${out}${tone}`;
+    })
+    .filter(Boolean);
+}
+
+function buildKnownSnapshot(cards) {
+  const knownHanzi = new Map();
+  const knownVocab = new Map();
+  for (const sc of cards || []) {
+    if (sc?.Card?.SubjectType === "hanzi" && sc.Hanzi?.literal) {
+      knownHanzi.set(sc.Hanzi.literal, sc.Card);
+    } else if (sc?.Card?.SubjectType === "vocab" && sc.Vocab?.Simplified) {
+      knownVocab.set(sc.Vocab.Simplified, sc.Card);
+    }
+  }
+  return { knownHanzi, knownVocab };
+}
+
+function buildDictMaps(hanziList, vocabList) {
+  const hanziMap = new Map();
+  for (const h of hanziList || []) {
+    if (h?.literal) hanziMap.set(h.literal, h);
+  }
+  const vocabMap = new Map();
+  for (const v of vocabList || []) {
+    if (!v?.simplified) continue;
+    if (!vocabMap.has(v.simplified) || (v.hsk_level_min || 99) < (vocabMap.get(v.simplified).hsk_level_min || 99)) {
+      vocabMap.set(v.simplified, v);
+    }
+  }
+  return { hanziMap, vocabMap };
+}
+
+function segmentSentence(text, vocabMap, hanziMap, known) {
+  const clean = toSimplified(String(text || "").trim());
   const chars = Array.from(clean);
-  const tokens = [];
+  const chips = [];
+  let hanziTotal = 0;
+  let hanziKnown = 0;
+  let unknownWords = 0;
+
   let i = 0;
   while (i < chars.length) {
     if (!/[\u4E00-\u9FFF]/.test(chars[i])) {
@@ -24,165 +138,532 @@ function segmentSentenceLocal(text, vocabSet) {
     let matched = "";
     for (let l = Math.min(4, chars.length - i); l >= 2; l--) {
       const sub = chars.slice(i, i + l).join("");
-      if (vocabSet.has(sub)) {
+      if (vocabMap.has(sub) || known.knownVocab.has(sub)) {
         matched = sub;
         break;
       }
     }
-    if (matched) {
-      tokens.push(matched);
-      i += Array.from(matched).length;
-    } else {
-      tokens.push(chars[i]);
-      i++;
+    if (!matched) matched = chars[i];
+    const wordRunes = Array.from(matched);
+    const vRec = vocabMap.get(matched);
+
+    let allHKnown = wordRunes.length > 0;
+    const hanziDetails = [];
+    for (const r of wordRunes) {
+      hanziTotal++;
+      const hRec = hanziMap.get(r);
+      const hc = known.knownHanzi.get(r);
+      const isKnown = Boolean(hc && (hc.Reps > 0 || hc.Stability >= 1));
+      if (isKnown) hanziKnown++;
+      else allHKnown = false;
+      hanziDetails.push({
+        literal: r,
+        pinyin: hRec?.pinyin_readings?.[0] || "",
+        meaning: hRec?.meanings_en?.[0] || "",
+        isKnown: Boolean(hc),
+      });
     }
+
+    const vc = known.knownVocab.get(matched);
+    const isWordKnown = Boolean(vc || allHKnown);
+    if (!isWordKnown) unknownWords++;
+
+    const pinyin =
+      vRec?.pinyin ||
+      hanziDetails.map((h) => h.pinyin).filter(Boolean).join(" ");
+    const pinyinNum =
+      MAINLAND_READINGS[matched] ||
+      vRec?.pinyin_numbered ||
+      stripAccentsToNumbered(pinyin).join(" ");
+    const meaning =
+      vRec?.meanings_pt?.[0] ||
+      vRec?.meanings_en?.[0] ||
+      hanziDetails[0]?.meaning ||
+      "";
+
+    chips.push({
+      text: matched,
+      traditional: vRec?.traditional || matched,
+      pinyin,
+      pinyinNumbered: pinyinNum,
+      meaning,
+      audioKey: vRec?.audio_storage_key || (wordRunes.length === 1 ? hanziMap.get(matched)?.audio_storage_key || "" : ""),
+      isKnown: isWordKnown,
+      hanzi: hanziDetails,
+      isDistractor: false,
+    });
+    i += wordRunes.length;
   }
-  return tokens;
+
+  const knownPercent = hanziTotal > 0 ? Math.round((hanziKnown * 100) / hanziTotal) : 0;
+  return { cleanText: clean, chips, knownPercent, unknownWords };
 }
 
-export function initGamesModule({ getCards, playAudio }) {
-  let mode = "sentence_builder";
-  let questions = [];
-  let idx = 0;
+function buildSentenceUnits(chips) {
+  const units = [];
+  for (const ch of chips) {
+    const runes = Array.from(ch.text);
+    const nums = splitNumbered(ch.pinyinNumbered);
+    for (let i = 0; i < runes.length; i++) {
+      const syl = nums[i] || nums[0] || "5";
+      const { base, tone } = toneFromNumbered(syl);
+      units.push({
+        hanzi: runes[i],
+        base,
+        lexicalTone: tone,
+        spokenTone: tone,
+        isErhua: base.endsWith("r") && base !== "er",
+      });
+    }
+  }
+  // Apply basic Mainland sandhi rules: 不, 一, and consecutive 3rd tones
+  const notes = [];
+  for (let i = 0; i < units.length; i++) {
+    const u = units[i];
+    const next = units[i + 1];
+    if (u.hanzi === "不" && next && next.lexicalTone === 4) {
+      u.spokenTone = 2;
+      notes.push("不 + 4º tom → bú");
+    } else if (u.hanzi === "一" && next) {
+      if (next.lexicalTone === 4) {
+        u.spokenTone = 2;
+        notes.push("一 + 4º tom → yí");
+      } else if (next.lexicalTone >= 1 && next.lexicalTone <= 3) {
+        u.spokenTone = 4;
+        notes.push("一 + 1º/2º/3º tom → yì");
+      }
+    } else if (u.lexicalTone === 3 && next && next.lexicalTone === 3) {
+      u.spokenTone = 2;
+      notes.push(`${u.hanzi}+${next.hanzi} (3º+3º → 2º+3º)`);
+    }
+  }
+  return {
+    units,
+    expectedNumbered: units.map((u) => `${u.base}${u.spokenTone}`).join(" "),
+    sandhiNotes: Array.from(new Set(notes)),
+  };
+}
+
+function checkTypingOffline(q, userRaw) {
+  const input = String(userRaw || "").trim();
+  if (!input) {
+    return { correct: false, feedback: "Digite em Hanzi ou em Pinyin com tons 1–5." };
+  }
+  const gotHanzi = Array.from(toSimplified(input)).filter((c) => /[\u4E00-\u9FFF]/.test(c));
+  if (gotHanzi.length > 0) {
+    const expHanzi = Array.from(q.answer).filter((c) => /[\u4E00-\u9FFF]/.test(c));
+    const ok = gotHanzi.join("") === expHanzi.join("");
+    const diff = expHanzi.map((ch, idx) => ({
+      expected: ch,
+      got: gotHanzi[idx] || "",
+      status: gotHanzi[idx] === ch ? "ok" : gotHanzi[idx] ? "wrong" : "missing",
+    }));
+    return {
+      correct: ok,
+      feedback: ok ? "✓ Perfeito em Hanzi!" : "✗ Confira os caracteres abaixo.",
+      diff,
+    };
+  }
+
+  const userToks = input
+    .toLowerCase()
+    .replace(/u:/g, "v")
+    .replace(/ü/g, "v")
+    .replace(/[.,!?，。！？]/g, " ")
+    .split(/[\s']+/)
+    .filter(Boolean);
+  const hasDigits = userToks.some((t) => /[1-5]/.test(t));
+  if (!hasDigits && q.phon.units.some((u) => u.spokenTone >= 1 && u.spokenTone <= 4)) {
+    return {
+      correct: false,
+      needsTones: true,
+      feedback: "Inclua os números dos tons (1–5), ex.: wo3 xiang3 qu4 (ou ative o teclado Hanzi com Alt+Z).",
+      diff: [],
+    };
+  }
+
+  let ok = userToks.length >= q.phon.units.length;
+  const diff = q.phon.units.map((u, idx) => {
+    const raw = userToks[idx] || "";
+    if (!raw) {
+      ok = false;
+      return { expected: `${u.base}${u.spokenTone}`, got: "", status: "missing" };
+    }
+    const { base, tone } = toneFromNumbered(raw);
+    const sameBase = base === u.base;
+    const sameTone = tone === u.spokenTone || tone === u.lexicalTone;
+    if (sameBase && sameTone) {
+      return { expected: `${u.base}${u.spokenTone}`, got: raw, status: "ok" };
+    }
+    ok = false;
+    return {
+      expected: `${u.base}${u.spokenTone}`,
+      got: raw,
+      status: sameBase ? "wrong_tone" : "wrong",
+    };
+  });
+
+  return {
+    correct: ok,
+    feedback: ok ? "✓ Putonghua perfeito!" : "✗ Confira sílabas e tons abaixo.",
+    diff,
+  };
+}
+
+export function initGamesModule({ getCards, playAudio, mineHanzi, mineVocab }) {
+  let format = "mixed";
+  let track = "auto";
+  let sessionQuestions = [];
+  let qIndex = 0;
   let score = 0;
   let combo = 0;
   let answered = false;
-  let chosen = [];
+  let chosenIdx = [];
+  let typingResult = null;
+  let hintVisible = false;
+  let customOpen = false;
+  let inspectedChipIdx = -1;
+  let progress = { xp: 0, level: 1, mastered: {}, history: {} };
+  let customSentences = [];
 
-  function updateHeader() {
-    if ($("pwa-game-score")) $("pwa-game-score").textContent = String(score);
-    if ($("pwa-game-combo")) $("pwa-game-combo").textContent = `${combo}x`;
+  async function loadPersisted() {
+    const [savedProg, savedCustom] = await Promise.all([
+      idbGetMeta(PROGRESS_META_KEY),
+      idbGetMeta(CUSTOM_SENTS_META_KEY),
+    ]);
+    if (savedProg && typeof savedProg === "object") {
+      progress = {
+        xp: Number(savedProg.xp || 0),
+        level: Number(savedProg.level || 1),
+        mastered: savedProg.mastered || {},
+        history: savedProg.history || {},
+      };
+    }
+    customSentences = Array.isArray(savedCustom) ? savedCustom : [];
   }
 
-  async function buildQuestions(nextMode) {
-    mode = nextMode;
+  async function recordResult(sentenceKey, isCorrect) {
+    const hist = progress.history[sentenceKey] || { seen: 0, pass: 0, fail: 0, lastSeen: 0 };
+    hist.seen += 1;
+    if (isCorrect) {
+      hist.pass += 1;
+      progress.mastered[sentenceKey] = true;
+      progress.xp += 25 + combo * 5;
+    } else {
+      hist.fail += 1;
+      progress.xp += 5;
+    }
+    hist.lastSeen = Date.now();
+    progress.history[sentenceKey] = hist;
+    progress.level = Math.max(1, Math.floor(progress.xp / 250) + 1);
+    await idbSetMeta(PROGRESS_META_KEY, progress);
+    updateHeader();
+  }
+
+  function updateHeader() {
+    const masteredCnt = Object.keys(progress.mastered || {}).length;
+    const nextXP = progress.level * 250;
+    const levelXP = progress.xp % 250;
+    if ($("pwa-game-level")) $("pwa-game-level").textContent = String(progress.level);
+    if ($("pwa-game-mastered")) $("pwa-game-mastered").textContent = String(masteredCnt);
+    if ($("pwa-game-score")) $("pwa-game-score").textContent = String(score);
+    if ($("pwa-game-combo")) $("pwa-game-combo").textContent = `${combo}x`;
+    if ($("pwa-game-custom-cnt")) $("pwa-game-custom-cnt").textContent = String(customSentences.length);
+    if ($("pwa-game-round")) {
+      $("pwa-game-round").textContent = sessionQuestions.length
+        ? `${Math.min(qIndex + 1, sessionQuestions.length)}/${sessionQuestions.length}`
+        : "0/0";
+    }
+    if ($("pwa-game-xp-bar")) $("pwa-game-xp-bar").style.width = `${Math.min(100, Math.round((levelXP * 100) / 250))}%`;
+    if ($("pwa-game-xp-label")) $("pwa-game-xp-label").textContent = `${progress.xp} / ${nextXP} XP`;
+  }
+
+  async function buildSession(nextFormat = format, nextTrack = track) {
+    format = nextFormat;
+    track = nextTrack;
+    qIndex = 0;
     score = 0;
     combo = 0;
-    idx = 0;
     answered = false;
-    chosen = [];
-    updateHeader();
+    chosenIdx = [];
+    typingResult = null;
+    hintVisible = false;
+    inspectedChipIdx = -1;
 
-    for (const b of document.querySelectorAll("[data-pwa-game]")) {
-      b.classList.toggle("btn-primary", b.dataset.pwaGame === mode);
-      b.classList.toggle("btn-ghost", b.dataset.pwaGame !== mode);
+    for (const b of document.querySelectorAll("[data-pwa-format]")) {
+      b.classList.toggle("active", b.dataset.pwaFormat === format);
+    }
+    for (const b of document.querySelectorAll("[data-pwa-track]")) {
+      b.classList.toggle("active", b.dataset.pwaTrack === track);
     }
 
-    const stage = $("pwa-games-stage");
-    if (!stage) return;
-
-    const [vocabList, hanziList, radList, confList, sentList] = await Promise.all([
+    await loadPersisted();
+    const [vocabList, hanziList, sentList] = await Promise.all([
       idbGetAll("dict_vocab"),
       idbGetAll("dict_hanzi"),
-      idbGetAll("radicals"),
-      idbGetAll("confusables"),
       idbGetAll("game_sentences"),
     ]);
 
-    if (mode === "sentence_builder") {
-      const vocabSet = new Set(vocabList.map((v) => v.simplified));
-      const qs = [];
-      for (const s of shuffleArray(sentList)) {
-        const toks = segmentSentenceLocal(s.chinese_text, vocabSet);
-        if (toks.length < 3) continue;
-        let shuf = shuffleArray(toks);
-        if (shuf.join("") === toks.join("") && shuf.length > 1) {
-          [shuf[0], shuf[shuf.length - 1]] = [shuf[shuf.length - 1], shuf[0]];
-        }
-        qs.push({
-          prompt: s.translation_pt || s.translation_en || s.pinyin_text,
-          answer: toks.join(""),
-          pinyin: s.pinyin_text,
-          tts: s.chinese_text,
-          chips: shuf,
-        });
-        if (qs.length >= 8) break;
-      }
-      questions = qs;
-    } else if (mode === "audio_confusables") {
-      const confMap = new Map();
-      for (const c of confList) {
-        if (!confMap.has(c.hanzi_a)) confMap.set(c.hanzi_a, []);
-        confMap.get(c.hanzi_a).push({ literal: c.hanzi_b, sub: c.pinyin_b, note: c.note_pt });
-      }
-      const pool = [];
-      for (const sc of getCards() || []) {
-        if (sc.Card?.SubjectType === "hanzi" && sc.Hanzi?.literal) {
-          pool.push({
-            literal: sc.Hanzi.literal,
-            pinyin: sc.Hanzi.pinyin_readings?.[0] || "",
-            audioUrl: storageAudioURL(sc.Hanzi.audio_storage_key),
-          });
-        }
-      }
-      for (const h of hanziList) {
-        if (pool.length >= 30) break;
-        if (!pool.some((p) => p.literal === h.literal)) {
-          pool.push({
-            literal: h.literal,
-            pinyin: h.pinyin_readings?.[0] || "",
-            audioUrl: storageAudioURL(h.audio_storage_key),
-          });
-        }
-      }
-      const qs = [];
-      for (const item of shuffleArray(pool)) {
-        if (qs.length >= 8) break;
-        const opts = [{ label: item.literal, sub: item.pinyin }];
-        const used = new Set([item.literal]);
-        let note = "";
-        for (const c of confMap.get(item.literal) || []) {
-          if (opts.length >= 4 || used.has(c.literal)) continue;
-          used.add(c.literal);
-          opts.push({ label: c.literal, sub: c.sub || "" });
-          if (!note && c.note) note = c.note;
-        }
-        for (const fallback of pool) {
-          if (opts.length >= 4) break;
-          if (used.has(fallback.literal)) continue;
-          used.add(fallback.literal);
-          opts.push({ label: fallback.literal, sub: fallback.pinyin });
-        }
-        if (opts.length < 2) continue;
-        const shuf = shuffleArray(opts);
-        qs.push({
-          answer: item.literal,
-          pinyin: item.pinyin,
-          audioUrl: item.audioUrl,
-          note: note || `${item.literal} (${item.pinyin})`,
-          options: shuf,
-          answerIdx: shuf.findIndex((o) => o.label === item.literal),
+    const known = buildKnownSnapshot(getCards?.());
+    const { hanziMap, vocabMap } = buildDictMaps(hanziList, vocabList);
+
+    const rawCandidates = [
+      ...customSentences.map((c) => ({
+        sentenceKey: `custom:${c.id}`,
+        source: "custom",
+        sourceNote: c.source_note || "Minha Frase",
+        chinese_text: c.chinese_text,
+        pinyin_text: c.pinyin_text || "",
+        translation_pt: c.translation_pt || "",
+        translation_en: "",
+      })),
+      ...sentList.map((s) => ({
+        sentenceKey: `tatoeba:${s.tatoeba_id}`,
+        source: "tatoeba",
+        sourceNote: "",
+        chinese_text: s.chinese_text,
+        pinyin_text: s.pinyin_text || "",
+        translation_pt: s.translation_pt || "",
+        translation_en: s.translation_en || "",
+      })),
+    ];
+
+    if (sentList.length === 0 && customSentences.length === 0) {
+      for (const f of FALLBACK_SENTENCES) {
+        rawCandidates.push({
+          sentenceKey: `fallback:${f.tatoeba_id}`,
+          source: "tatoeba",
+          sourceNote: "Pack inicial",
+          ...f,
         });
       }
-      questions = qs;
-    } else if (mode === "radical_sprint") {
-      const shufRads = shuffleArray(radList);
-      const qs = [];
-      for (let i = 0; i < shufRads.length && qs.length < 10; i++) {
-        const r = shufRads[i];
-        const opts = [{ label: r.meaning_pt, sub: r.name_pt }];
-        const used = new Set([r.meaning_pt]);
-        for (let k = 1; k < shufRads.length && opts.length < 4; k++) {
-          const cand = shufRads[(i + k * 7) % shufRads.length];
-          if (!used.has(cand.meaning_pt)) {
-            used.add(cand.meaning_pt);
-            opts.push({ label: cand.meaning_pt, sub: cand.name_pt });
-          }
-        }
-        if (opts.length < 2) continue;
-        const shufOpts = shuffleArray(opts);
-        qs.push({
-          prompt: r.radical,
-          sub: `#${r.kangxi_number} · ${r.pinyin} · ${r.stroke_count} tr.`,
-          answer: r.meaning_pt,
-          options: shufOpts,
-          answerIdx: shufOpts.findIndex((o) => o.label === r.meaning_pt),
-        });
-      }
-      questions = qs;
     }
 
+    const now = Date.now();
+    const dedup = new Map();
+    const distractorPool = [];
+
+    for (const raw of rawCandidates) {
+      const hasPT = Boolean(String(raw.translation_pt || "").trim());
+      const hasEN = Boolean(String(raw.translation_en || "").trim());
+      if (raw.source !== "custom" && !hasPT && !hasEN) continue;
+
+      const seg = segmentSentence(raw.chinese_text, vocabMap, hanziMap, known);
+      const minT = raw.source === "custom" ? 2 : 4;
+      const maxT = raw.source === "custom" ? 14 : 9;
+      if (seg.chips.length < minT || seg.chips.length > maxT) continue;
+      if (raw.source !== "custom" && seg.unknownWords > 4) continue;
+
+      for (const ch of seg.chips) distractorPool.push(ch);
+
+      const hist = progress.history[raw.sentenceKey];
+      const onCooldown = Boolean(hist && hist.pass > 0 && now - hist.lastSeen < COOLDOWN_MS);
+      const bucket =
+        raw.source === "custom"
+          ? "custom"
+          : seg.knownPercent >= 90 || seg.unknownWords === 0
+            ? "consolidation"
+            : seg.knownPercent >= 70 && seg.unknownWords <= 2
+              ? "expansion"
+              : "challenge";
+
+      const candidate = {
+        ...raw,
+        cleanText: seg.cleanText,
+        chips: seg.chips,
+        knownPercent: seg.knownPercent,
+        unknownWords: seg.unknownWords,
+        hasPT,
+        onCooldown,
+        failBoost: Boolean(hist && hist.fail > hist.pass),
+        unseen: !hist,
+        bucket,
+      };
+      const prev = dedup.get(seg.cleanText);
+      if (!prev || (!prev.hasPT && candidate.hasPT) || candidate.source === "custom") {
+        dedup.set(seg.cleanText, candidate);
+      }
+    }
+
+    let pool = shuffleArray(Array.from(dedup.values())).sort((a, b) => {
+      if (a.onCooldown !== b.onCooldown) return a.onCooldown ? 1 : -1;
+      if (a.failBoost !== b.failBoost) return a.failBoost ? -1 : 1;
+      if (a.unseen !== b.unseen) return a.unseen ? -1 : 1;
+      if (a.hasPT !== b.hasPT) return a.hasPT ? -1 : 1;
+      return 0;
+    });
+
+    const filtered =
+      track === "auto"
+        ? pool
+        : pool.filter((x) => x.bucket === track).concat(pool.filter((x) => x.bucket !== track));
+
+    const picked = [];
+    const seenPick = new Set();
+    const take = (list, cap) => {
+      for (const item of list) {
+        if (picked.length >= 10 || cap <= 0) break;
+        if (seenPick.has(item.cleanText)) continue;
+        seenPick.add(item.cleanText);
+        picked.push(item);
+        cap--;
+      }
+    };
+    if (track === "auto") {
+      take(pool.filter((x) => x.bucket === "custom"), 2);
+      take(pool.filter((x) => x.bucket === "consolidation"), 3);
+      take(pool.filter((x) => x.bucket === "expansion"), 4);
+      take(pool, 10 - picked.length);
+    } else {
+      take(filtered, 10);
+    }
+
+    const mixedSeq = ["assemble", "cloze", "typing", "assemble", "cloze", "typing", "assemble", "cloze", "typing", "assemble"];
+    sessionQuestions = picked.map((ev, i) => {
+      let cType = format === "mixed" ? mixedSeq[i % mixedSeq.length] : format;
+      if (cType === "assemble" && ev.chips.length < 3) cType = "typing";
+
+      const phon = buildSentenceUnits(ev.chips);
+      const q = {
+        sentenceKey: ev.sentenceKey,
+        source: ev.source,
+        sourceNote: ev.sourceNote,
+        bucket: ev.bucket,
+        challengeType: cType,
+        prompt: ev.translation_pt || ev.translation_en || ev.pinyin_text,
+        answer: ev.cleanText,
+        pinyin: ev.pinyin_text || ev.chips.map((c) => c.pinyin).join(" "),
+        tts: ev.cleanText,
+        knownPercent: ev.knownPercent,
+        unknownWords: ev.unknownWords,
+        chips: ev.chips,
+        phon,
+      };
+
+      if (cType === "assemble") {
+        const extras = shuffleArray(distractorPool.filter((d) => !ev.chips.some((c) => c.text === d.text)))
+          .slice(0, 2)
+          .map((d) => ({ ...d, isDistractor: true }));
+        let shuf = shuffleArray([...ev.chips, ...extras]);
+        if (shuf.map((c) => c.text).join("") === ev.chips.map((c) => c.text).join("") && shuf.length > 1) {
+          [shuf[0], shuf[shuf.length - 1]] = [shuf[shuf.length - 1], shuf[0]];
+        }
+        q.poolChips = shuf;
+      } else if (cType === "cloze") {
+        let blankIdx = ev.chips.findIndex((c) => !c.isKnown);
+        if (blankIdx < 0) blankIdx = Math.floor(ev.chips.length / 2);
+        const target = ev.chips[blankIdx];
+        const opts = [target.text];
+        for (const d of shuffleArray(distractorPool)) {
+          if (opts.length >= 4) break;
+          if (!opts.includes(d.text)) opts.push(d.text);
+        }
+        q.blankIdx = blankIdx;
+        q.blankAnswer = target.text;
+        q.options = shuffleArray(opts);
+      }
+
+      return q;
+    });
+
+    updateHeader();
     renderQuestion();
+  }
+
+  function renderMiningPanelHTML(q) {
+    const chipsHTML = q.chips
+      .map(
+        (c, i) => `
+        <button type="button" class="mine-tok-btn ${c.isKnown ? "is-known" : "is-new"} ${inspectedChipIdx === i ? "is-active" : ""}" data-mine-chip="${i}">
+          <span>${escapeHTML(c.text)}</span>
+          ${c.pinyin ? `<small>${escapeHTML(c.pinyin)}</small>` : ""}
+          ${!c.isKnown ? `<em class="mine-dot">+</em>` : ""}
+        </button>`
+      )
+      .join("");
+
+    let inspectorHTML = "";
+    if (inspectedChipIdx >= 0 && q.chips[inspectedChipIdx]) {
+      const ch = q.chips[inspectedChipIdx];
+      inspectorHTML = `
+        <div class="mine-inspector">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+            <div>
+              <strong style="font-size:20px; color:#fef3c7;">${escapeHTML(ch.text)}</strong>
+              <span style="margin-left:6px; color:#93c5fd;">${escapeHTML(ch.pinyin)}</span>
+            </div>
+            <div style="display:flex; gap:6px;">
+              <button type="button" class="btn btn-ghost btn-sm" id="pwa-mine-chip-audio">🔊</button>
+              <button type="button" class="btn btn-primary btn-sm" id="pwa-mine-chip-vocab">+ Palavra</button>
+            </div>
+          </div>
+          ${ch.meaning ? `<div style="font-size:12.5px; color:#cbd5e1; margin-top:4px;">${escapeHTML(ch.meaning)}</div>` : ""}
+          <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
+            ${ch.hanzi
+              .map(
+                (h) => `
+              <button type="button" class="btn btn-ghost btn-sm" data-mine-hanzi="${escapeHTML(h.literal)}">
+                <strong>${escapeHTML(h.literal)}</strong> (${escapeHTML(h.pinyin)}) · + Hanzi
+              </button>`
+              )
+              .join("")}
+          </div>
+          <div id="pwa-game-mine-msg" style="margin-top:6px;"></div>
+        </div>
+      `;
+    }
+
+    return `
+      <div class="mine-box">
+        <div style="font-size:11.5px; font-weight:700; color:#93c5fd; margin-bottom:6px;">
+          ✨ Toque em qualquer palavra para estudar no SRS:
+        </div>
+        <div class="mine-tok-row">${chipsHTML}</div>
+        ${inspectorHTML}
+      </div>
+    `;
+  }
+
+  function wireMiningEvents(q) {
+    for (const btn of document.querySelectorAll("[data-mine-chip]")) {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.mineChip);
+        inspectedChipIdx = inspectedChipIdx === idx ? -1 : idx;
+        renderQuestion();
+      });
+    }
+    const ch = inspectedChipIdx >= 0 ? q.chips[inspectedChipIdx] : null;
+    if (!ch) return;
+    $("pwa-mine-chip-audio")?.addEventListener("click", () => playAudio("", ch.text));
+    $("pwa-mine-chip-vocab")?.addEventListener("click", async () => {
+      const msg = $("pwa-game-mine-msg");
+      try {
+        const res = await mineVocab({
+          simplified: ch.text,
+          traditional: ch.traditional || ch.text,
+          pinyin: ch.pinyin || "",
+          pos_tags: [],
+          meanings_en: ch.meaning ? [ch.meaning] : [],
+          sentence: q.tts,
+        });
+        ch.isKnown = true;
+        if (msg) msg.innerHTML = `<div class="msg-ok">${escapeHTML(res)}</div>`;
+      } catch (err) {
+        if (msg) msg.innerHTML = `<div class="msg-err">${escapeHTML(err.message)}</div>`;
+      }
+    });
+    for (const hBtn of document.querySelectorAll("[data-mine-hanzi]")) {
+      hBtn.addEventListener("click", async () => {
+        const lit = hBtn.dataset.mineHanzi;
+        const msg = $("pwa-game-mine-msg");
+        try {
+          const res = await mineHanzi(lit, q.tts);
+          if (msg) msg.innerHTML = `<div class="msg-ok">${escapeHTML(res)}</div>`;
+        } catch (err) {
+          if (msg) msg.innerHTML = `<div class="msg-err">${escapeHTML(err.message)}</div>`;
+        }
+      });
+    }
   }
 
   function renderQuestion() {
@@ -190,84 +671,161 @@ export function initGamesModule({ getCards, playAudio }) {
     if (!stage) return;
     updateHeader();
 
-    if (questions.length === 0) {
+    if (sessionQuestions.length === 0) {
       stage.innerHTML = `
         <div class="card" style="text-align:center;">
-          <p style="color:var(--muted); margin:0 0 10px;">
-            Baixe o pacote offline na aba <strong>Sync</strong> (📚 Baixar Dicionário &amp; Jogos Offline) para jogar no celular mesmo sem internet.
+          <p style="color:var(--muted); margin:0 0 8px;">
+            Nenhuma frase encontrada nesta faixa. Use <strong>＋ Adicionar Frase</strong> ou baixe o pacote offline em <strong>Menu → Sync</strong>.
           </p>
         </div>`;
       return;
     }
 
-    if (idx >= questions.length) {
+    if (qIndex >= sessionQuestions.length) {
       stage.innerHTML = `
         <div class="card" style="text-align:center;">
-          <h3 style="margin:0 0 6px; color:#fbbf24;">Sessão Finalizada!</h3>
-          <p style="color:var(--muted);">Pontuação: <strong style="color:#86efac;">${score}</strong></p>
-          <button type="button" class="btn btn-primary" id="pwa-game-replay">🔁 Jogar Novamente</button>
+          <h3 style="margin:0 0 6px; color:#fbbf24;">Sessão Concluída!</h3>
+          <p style="color:var(--muted); margin-bottom:12px;">
+            Pontuação: <strong style="color:#86efac;">${score}</strong> · Nível ${progress.level}
+          </p>
+          <button type="button" class="btn btn-primary" id="pwa-game-replay">🔁 Nova Jornada</button>
         </div>`;
-      $("pwa-game-replay")?.addEventListener("click", () => buildQuestions(mode));
+      $("pwa-game-replay")?.addEventListener("click", () => buildSession(format, track));
       return;
     }
 
-    const q = questions[idx];
-    if (mode === "sentence_builder") {
-      const trayHTML = chosen.length
-        ? chosen
+    const q = sessionQuestions[qIndex];
+    const badgeLabel =
+      q.challengeType === "assemble"
+        ? "🧩 Montagem"
+        : q.challengeType === "cloze"
+          ? "🕳️ Lacuna"
+          : "⌨️ Digitação";
+
+    let bodyHTML = "";
+    if (q.challengeType === "assemble") {
+      const trayHTML = chosenIdx.length
+        ? chosenIdx
             .map(
-              (ci, slot) =>
-                `<button type="button" class="btn btn-ghost btn-sm" data-rm="${slot}" style="font-size:18px;">${escapeHTML(q.chips[ci])}</button>`
+              (pi, slot) =>
+                `<button type="button" class="btn btn-ghost btn-sm" data-rm="${slot}" style="font-size:18px;" ${answered ? "disabled" : ""}>${escapeHTML(q.poolChips[pi].text)}</button>`
             )
             .join("")
-        : `<span style="color:var(--muted); font-size:12.5px;">Toque nas palavras abaixo na ordem...</span>`;
-
-      const poolHTML = q.chips
+        : `<span style="color:var(--muted); font-size:12.5px;">Toque nas palavras na ordem do Mandarim...</span>`;
+      const poolHTML = q.poolChips
         .map(
-          (txt, ci) =>
-            `<button type="button" class="btn btn-ghost btn-sm" data-pick="${ci}" style="font-size:18px; ${chosen.includes(ci) ? "opacity:0.35;" : ""}" ${chosen.includes(ci) || answered ? "disabled" : ""}>${escapeHTML(txt)}</button>`
+          (ch, pi) =>
+            `<button type="button" class="btn btn-ghost btn-sm" data-pick="${pi}" style="font-size:18px; ${chosenIdx.includes(pi) ? "opacity:0.35;" : ""}" ${chosenIdx.includes(pi) || answered ? "disabled" : ""}>${escapeHTML(ch.text)}</button>`
         )
         .join("");
 
-      stage.innerHTML = `
-        <div class="card">
-          <div style="font-size:11px; color:var(--muted);">Rodada ${idx + 1}/${questions.length}</div>
-          <div style="font-size:18px; font-weight:700; margin:6px 0 10px;">${escapeHTML(q.prompt)}</div>
-          <div style="min-height:48px; padding:8px; border:1px dashed var(--border); border-radius:10px; display:flex; gap:6px; flex-wrap:wrap;" id="pwa-sb-tray">${trayHTML}</div>
-          <div style="margin-top:10px; display:flex; gap:6px; flex-wrap:wrap;" id="pwa-sb-pool">${poolHTML}</div>
-          <div id="pwa-game-fb" style="margin-top:10px;"></div>
-          <div style="margin-top:12px; display:flex; gap:8px;">
-            ${
-              !answered
-                ? `<button type="button" class="btn btn-primary btn-sm" id="pwa-sb-check">✓ Verificar</button>
-                   <button type="button" class="btn btn-ghost btn-sm" id="pwa-sb-clear">Limpar</button>`
-                : `<button type="button" class="btn btn-primary btn-sm" id="pwa-game-next">Próxima →</button>`
-            }
-          </div>
+      bodyHTML = `
+        <div class="sb-tray" id="pwa-sb-tray">${trayHTML}</div>
+        <div class="sb-pool" id="pwa-sb-pool">${poolHTML}</div>
+        ${
+          !answered
+            ? `<div style="display:flex; gap:8px; margin-top:10px;">
+                 <button type="button" class="btn btn-primary btn-sm" id="pwa-sb-check">✓ Verificar</button>
+                 <button type="button" class="btn btn-ghost btn-sm" id="pwa-sb-clear">Limpar</button>
+               </div>`
+            : ""
+        }
+      `;
+    } else if (q.challengeType === "cloze") {
+      const sentenceLine = q.chips
+        .map((ch, idx) =>
+          idx === q.blankIdx
+            ? `<span class="cloze-blank">${answered ? escapeHTML(q.blankAnswer) : "_____"}</span>`
+            : `<span>${escapeHTML(ch.text)}</span>`
+        )
+        .join(" ");
+      bodyHTML = `
+        <div class="cloze-sentence">${sentenceLine}</div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px;" id="pwa-cloze-grid">
+          ${q.options
+            .map(
+              (opt, idx) =>
+                `<button type="button" class="btn btn-ghost" data-cloze-opt="${idx}" style="font-size:19px; padding:12px;" ${answered ? "disabled" : ""}>${escapeHTML(opt)}</button>`
+            )
+            .join("")}
         </div>
       `;
+    } else {
+      const diffHTML = typingResult?.diff?.length
+        ? `<div class="diff-row">${typingResult.diff
+            .map(
+              (d) =>
+                `<span class="diff-chip is-${escapeHTML(d.status)}">${escapeHTML(d.got || "∅")}${d.status !== "ok" ? ` → ${escapeHTML(d.expected)}` : ""}</span>`
+            )
+            .join("")}</div>`
+        : "";
+      bodyHTML = `
+        <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
+          <input id="pwa-typing-input" class="input" style="flex:1; min-width:200px;" type="text" autocomplete="off" ${answered ? "disabled" : ""} />
+        </div>
+        ${
+          !answered
+            ? `<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
+                 <button type="button" class="btn btn-primary btn-sm" id="pwa-typing-check">✓ Conferir</button>
+                 <button type="button" class="btn btn-ghost btn-sm" id="pwa-typing-hint">💡 Dica</button>
+                 <button type="button" class="btn btn-ghost btn-sm ime-inline-btn" data-pwa-ime-toggle="1">⌨️ <span data-pwa-ime-label-long>Hanzi: OFF (Alt+Z)</span></button>
+               </div>`
+            : ""
+        }
+        <div id="pwa-typing-hint-box" class="typing-hint ${hintVisible ? "" : "hidden"}">
+          Putonghua: <strong>${escapeHTML(q.phon.expectedNumbered)}</strong> (${escapeHTML(q.pinyin)})
+          ${q.phon.sandhiNotes.length ? `<div style="margin-top:4px; color:#93c5fd;">Sandhi: ${escapeHTML(q.phon.sandhiNotes.join(" · "))}</div>` : ""}
+        </div>
+        ${diffHTML}
+      `;
+    }
 
+    const answerBanner = answered
+      ? `
+        <div style="margin-top:10px;" id="pwa-game-fb"></div>
+        ${renderMiningPanelHTML(q)}
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:12px;">
+          <button type="button" class="btn btn-ghost btn-sm" id="pwa-game-audio">🔊 Ouvir (E/R)</button>
+          <button type="button" class="btn btn-primary btn-sm" id="pwa-game-next">Próxima →</button>
+        </div>
+      `
+      : `<div id="pwa-game-fb" style="margin-top:10px;"></div>`;
+
+    stage.innerHTML = `
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px;">
+          <span class="badge">${badgeLabel}</span>
+          <span class="badge">${q.knownPercent}% conhecido</span>
+        </div>
+        <div style="font-size:17.5px; font-weight:700; margin-bottom:10px;">${escapeHTML(q.prompt)}</div>
+        ${bodyHTML}
+        ${answerBanner}
+      </div>
+    `;
+
+    // Wire per-mode events
+    if (q.challengeType === "assemble") {
       $("pwa-sb-tray")?.addEventListener("click", (e) => {
         if (answered) return;
         const b = e.target.closest("[data-rm]");
         if (!b) return;
-        chosen.splice(Number(b.dataset.rm), 1);
+        chosenIdx.splice(Number(b.dataset.rm), 1);
         renderQuestion();
       });
       $("pwa-sb-pool")?.addEventListener("click", (e) => {
         if (answered) return;
         const b = e.target.closest("[data-pick]");
         if (!b) return;
-        chosen.push(Number(b.dataset.pick));
+        chosenIdx.push(Number(b.dataset.pick));
         renderQuestion();
       });
       $("pwa-sb-clear")?.addEventListener("click", () => {
-        chosen = [];
+        chosenIdx = [];
         renderQuestion();
       });
-      $("pwa-sb-check")?.addEventListener("click", () => {
-        const built = chosen.map((ci) => q.chips[ci]).join("");
-        const ok = built === q.answer;
+      $("pwa-sb-check")?.addEventListener("click", async () => {
+        const built = chosenIdx.map((pi) => q.poolChips[pi].text).join("");
+        const ok = built === q.chips.map((c) => c.text).join("");
         answered = true;
         if (ok) {
           combo++;
@@ -275,88 +833,186 @@ export function initGamesModule({ getCards, playAudio }) {
         } else {
           combo = 0;
         }
+        await recordResult(q.sentenceKey, ok);
         renderQuestion();
         $("pwa-game-fb").innerHTML = ok
           ? `<div class="msg-ok">✓ ${escapeHTML(q.answer)} (${escapeHTML(q.pinyin)})</div>`
           : `<div class="msg-err">✗ Esperado: ${escapeHTML(q.answer)} (${escapeHTML(q.pinyin)})</div>`;
         playAudio("", q.tts);
       });
+    } else if (q.challengeType === "cloze") {
+      $("pwa-cloze-grid")?.addEventListener("click", async (e) => {
+        if (answered) return;
+        const b = e.target.closest("[data-cloze-opt]");
+        if (!b) return;
+        const picked = q.options[Number(b.dataset.clozeOpt)];
+        const ok = picked === q.blankAnswer;
+        answered = true;
+        if (ok) {
+          combo++;
+          score += 110 + combo * 15;
+        } else {
+          combo = 0;
+        }
+        await recordResult(q.sentenceKey, ok);
+        renderQuestion();
+        $("pwa-game-fb").innerHTML = ok
+          ? `<div class="msg-ok">✓ ${escapeHTML(q.answer)} (${escapeHTML(q.pinyin)})</div>`
+          : `<div class="msg-err">✗ Era "${escapeHTML(q.blankAnswer)}" → ${escapeHTML(q.answer)} (${escapeHTML(q.pinyin)})</div>`;
+        playAudio("", q.tts);
+      });
+    } else if (q.challengeType === "typing") {
+      const inp = $("pwa-typing-input");
+      const checkNow = async () => {
+        const val = inp ? inp.value : "";
+        const res = checkTypingOffline(q, val);
+        typingResult = res;
+        if (res.needsTones) {
+          renderQuestion();
+          $("pwa-game-fb").innerHTML = `<div class="msg-err">${escapeHTML(res.feedback)}</div>`;
+          return;
+        }
+        answered = true;
+        if (res.correct) {
+          combo++;
+          score += 130 + combo * 20;
+        } else {
+          combo = 0;
+        }
+        await recordResult(q.sentenceKey, res.correct);
+        renderQuestion();
+        $("pwa-game-fb").innerHTML = res.correct
+          ? `<div class="msg-ok">${escapeHTML(res.feedback)} ${escapeHTML(q.answer)} (${escapeHTML(q.pinyin)})</div>`
+          : `<div class="msg-err">${escapeHTML(res.feedback)} Esperado: ${escapeHTML(q.answer)} (${escapeHTML(q.pinyin)})</div>`;
+        playAudio("", q.tts);
+      };
+
+      if (!answered && inp) {
+        inp.focus();
+        inp.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            checkNow();
+          }
+        });
+        $("pwa-typing-check")?.addEventListener("click", checkNow);
+        $("pwa-typing-hint")?.addEventListener("click", () => {
+          hintVisible = !hintVisible;
+          $("pwa-typing-hint-box")?.classList.toggle("hidden", !hintVisible);
+        });
+      }
+    }
+
+    if (answered) {
+      $("pwa-game-audio")?.addEventListener("click", () => playAudio("", q.tts));
       $("pwa-game-next")?.addEventListener("click", () => {
-        idx++;
+        qIndex++;
         answered = false;
-        chosen = [];
+        chosenIdx = [];
+        typingResult = null;
+        hintVisible = false;
+        inspectedChipIdx = -1;
         renderQuestion();
       });
+      wireMiningEvents(q);
+    }
+    window.dispatchEvent(new CustomEvent("mlab:pwa-dom-updated"));
+  }
+
+  async function renderCustomList() {
+    const listEl = $("pwa-custom-list");
+    if (!listEl) return;
+    if (!customSentences.length) {
+      listEl.innerHTML = `<div style="font-size:12px; color:var(--muted);">Nenhuma frase personalizada salva ainda.</div>`;
       return;
     }
-
-    const isAudio = mode === "audio_confusables";
-    stage.innerHTML = `
-      <div class="card" style="text-align:center;">
-        <div style="font-size:11px; color:var(--muted);">Rodada ${idx + 1}/${questions.length}</div>
-        ${
-          isAudio
-            ? `<div style="margin:12px 0;"><button type="button" class="btn btn-primary" id="pwa-game-play">🔊 Ouvir</button></div>`
-            : `<div style="font-size:48px; font-weight:800; color:#fef3c7; margin:8px 0 4px;">${escapeHTML(q.prompt)}</div><div style="font-size:12px; color:var(--muted); margin-bottom:10px;">${escapeHTML(q.sub || "")}</div>`
-        }
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;" id="pwa-mc-grid">
-          ${q.options
-            .map(
-              (o, i) =>
-                `<button type="button" class="btn btn-ghost" data-opt="${i}" style="flex-direction:column; padding:12px 8px;">
-                  <strong style="font-size:20px;">${escapeHTML(o.label)}</strong>
-                  <small style="color:var(--muted); font-weight:500;">${escapeHTML(o.sub || "")}</small>
-                </button>`
-            )
-            .join("")}
+    listEl.innerHTML = customSentences
+      .map(
+        (c) => `
+      <div class="custom-sent-row">
+        <div>
+          <strong style="color:#fef3c7;">${escapeHTML(c.chinese_text)}</strong>
+          ${c.translation_pt ? `<div style="font-size:12px; color:var(--muted);">${escapeHTML(c.translation_pt)}</div>` : ""}
         </div>
-        <div id="pwa-game-fb" style="margin-top:10px;"></div>
-        <div id="pwa-game-next-wrap" class="hidden" style="margin-top:10px;">
-          <button type="button" class="btn btn-primary btn-sm" id="pwa-game-next">Próxima →</button>
-        </div>
-      </div>
-    `;
-
-    if (isAudio) {
-      playAudio(q.audioUrl, q.answer);
-      $("pwa-game-play")?.addEventListener("click", () => playAudio(q.audioUrl, q.answer));
-    }
-
-    $("pwa-mc-grid")?.addEventListener("click", (e) => {
-      if (answered) return;
-      const b = e.target.closest("[data-opt]");
-      if (!b) return;
-      const picked = Number(b.dataset.opt);
-      answered = true;
-      const ok = picked === q.answerIdx;
-      if (ok) {
-        combo++;
-        score += 100 + combo * 10;
-      } else {
-        combo = 0;
-      }
-      updateHeader();
-      for (const ob of stage.querySelectorAll("[data-opt]")) {
-        ob.disabled = true;
-        const oi = Number(ob.dataset.opt);
-        if (oi === q.answerIdx) ob.style.borderColor = "#22c55e";
-        else if (oi === picked) ob.style.borderColor = "#f43f5e";
-      }
-      $("pwa-game-fb").innerHTML = ok
-        ? `<div class="msg-ok">✓ ${escapeHTML(q.note || q.answer)}</div>`
-        : `<div class="msg-err">✗ Era ${escapeHTML(q.answer)} · ${escapeHTML(q.note || "")}</div>`;
-      $("pwa-game-next-wrap")?.classList.remove("hidden");
-      $("pwa-game-next")?.addEventListener("click", () => {
-        idx++;
-        answered = false;
-        renderQuestion();
+        <button type="button" class="btn btn-ghost btn-sm" data-del-custom="${escapeHTML(c.id)}">✕</button>
+      </div>`
+      )
+      .join("");
+    for (const del of listEl.querySelectorAll("[data-del-custom]")) {
+      del.addEventListener("click", async () => {
+        customSentences = customSentences.filter((x) => x.id !== del.dataset.delCustom);
+        await idbSetMeta(CUSTOM_SENTS_META_KEY, customSentences);
+        updateHeader();
+        await renderCustomList();
       });
+    }
+  }
+
+  for (const btn of document.querySelectorAll("[data-pwa-format]")) {
+    btn.addEventListener("click", () => buildSession(btn.dataset.pwaFormat, track));
+  }
+  for (const btn of document.querySelectorAll("[data-pwa-track]")) {
+    btn.addEventListener("click", () => buildSession(format, btn.dataset.pwaTrack));
+  }
+  $("pwa-btn-custom-toggle")?.addEventListener("click", async () => {
+    customOpen = !customOpen;
+    $("pwa-custom-panel")?.classList.toggle("hidden", !customOpen);
+    if (customOpen) {
+      await loadPersisted();
+      await renderCustomList();
+    }
+  });
+  $("pwa-custom-save")?.addEventListener("click", async () => {
+    const rawZh = ($("pwa-custom-zh")?.value || "").trim();
+    const pt = ($("pwa-custom-pt")?.value || "").trim();
+    const note = ($("pwa-custom-note")?.value || "").trim();
+    const msg = $("pwa-custom-msg");
+    const zh = toSimplified(rawZh);
+    if (!zh || !/[\u4E00-\u9FFF]/.test(zh)) {
+      if (msg) msg.innerHTML = `<div class="msg-err">Informe uma frase com caracteres chineses.</div>`;
+      return;
+    }
+    await loadPersisted();
+    customSentences.unshift({
+      id: makeUUID(),
+      chinese_text: zh,
+      translation_pt: pt,
+      source_note: note,
+      created_at: new Date().toISOString(),
     });
-  }
+    await idbSetMeta(CUSTOM_SENTS_META_KEY, customSentences);
+    if ($("pwa-custom-zh")) $("pwa-custom-zh").value = "";
+    if ($("pwa-custom-pt")) $("pwa-custom-pt").value = "";
+    if ($("pwa-custom-note")) $("pwa-custom-note").value = "";
+    if (msg) msg.innerHTML = `<div class="msg-ok">✓ Frase salva no aparelho!</div>`;
+    updateHeader();
+    await renderCustomList();
+  });
+  $("pwa-btn-play-custom")?.addEventListener("click", () => buildSession(format, "custom"));
 
-  for (const b of document.querySelectorAll("[data-pwa-game]")) {
-    b.addEventListener("click", () => buildQuestions(b.dataset.pwaGame));
-  }
-
-  return { start: () => buildQuestions(mode) };
+  return {
+    start: () => buildSession(format, track),
+    handleKey: (e) => {
+      const q = sessionQuestions[qIndex];
+      if (!q) return false;
+      const k = (e.key || "").toLowerCase();
+      if (e.key === "Enter" || (answered && e.code === "Space")) {
+        if (answered) {
+          e.preventDefault();
+          $("pwa-game-next")?.click();
+          return true;
+        }
+        if (q.challengeType === "assemble" && chosenIdx.length > 0) {
+          e.preventDefault();
+          $("pwa-sb-check")?.click();
+          return true;
+        }
+      } else if ((k === "e" || k === "r") && answered) {
+        e.preventDefault();
+        playAudio("", q.tts);
+        return true;
+      }
+      return false;
+    },
+  };
 }

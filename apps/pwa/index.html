@@ -19,12 +19,88 @@
           <span>汉字</span>
           <span>Mandarim Lab</span>
         </div>
-        <div style="display:flex; align-items:center; gap:6px;">
+        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+          <button
+            id="btn-pwa-ime"
+            type="button"
+            class="net-pill ime-toggle-btn"
+            data-pwa-ime-toggle="1"
+            aria-pressed="false"
+            title="Alternar teclado Hanzi offline (Alt+Z ou Ctrl+Espaço)"
+          >
+            <span>⌨️</span>
+            <span data-pwa-ime-label>PT</span>
+          </button>
           <span id="pwa-wasm-badge" class="badge">WASM...</span>
           <span id="pwa-net-pill" class="net-pill">Online</span>
         </div>
       </div>
     </header>
+
+    <div id="pwa-drawer-backdrop" class="pwa-drawer-backdrop" aria-hidden="true"></div>
+    <aside id="pwa-drawer" class="pwa-drawer" role="dialog" aria-modal="true" aria-label="Menu do Mandarim Lab Mobile" aria-hidden="true">
+      <div class="pwa-drawer-head">
+        <strong style="color:var(--gold); font-size:15px;">☰ Menu</strong>
+        <button id="pwa-drawer-close" class="btn btn-ghost btn-sm" type="button" aria-label="Fechar menu">✕</button>
+      </div>
+      <div class="pwa-drawer-body">
+        <div class="pwa-drawer-group">
+          <div class="pwa-drawer-group-title">Estudo &amp; Leitura</div>
+          <button class="pwa-drawer-item active" type="button" data-tab="home">
+            <span>🏠</span>
+            <span><strong>Início (Painel)</strong><small>Saúde FSRS, leeches &amp; metas</small></span>
+          </button>
+          <button class="pwa-drawer-item" type="button" data-tab="study">
+            <span>▶</span>
+            <span><strong>Estudar (FSRS)</strong><small>Revisão Hanzi-First offline</small></span>
+          </button>
+          <button class="pwa-drawer-item" type="button" data-tab="reader">
+            <span>📖</span>
+            <span><strong>Leitor Graduado i+1</strong><small>Pinyin inteligente &amp; mineração</small></span>
+          </button>
+        </div>
+
+        <div class="pwa-drawer-group">
+          <div class="pwa-drawer-group-title">Dicionário &amp; Progresso</div>
+          <button class="pwa-drawer-item" type="button" data-tab="dict">
+            <span>📚</span>
+            <span><strong>Dicionário Pleco</strong><small>Busca &amp; escrita manual offline</small></span>
+          </button>
+          <button class="pwa-drawer-item" type="button" data-tab="hsk">
+            <span>🔓</span>
+            <span><strong>Destravar Lotes HSK</strong><small>Novos Hanzi e Palavras</small></span>
+          </button>
+        </div>
+
+        <div class="pwa-drawer-group">
+          <div class="pwa-drawer-group-title">Jogos</div>
+          <button class="pwa-drawer-item" type="button" data-tab="games">
+            <span>🎮</span>
+            <span><strong>Jornada de Frases</strong><small>Montagem, lacuna e digitação</small></span>
+          </button>
+        </div>
+
+        <div class="pwa-drawer-group">
+          <div class="pwa-drawer-group-title">Offline &amp; Conta</div>
+          <button class="pwa-drawer-item" type="button" data-tab="sync">
+            <span>🔄</span>
+            <span><strong>Pacote Offline &amp; Sync</strong><small>Pendentes: <span id="drawer-pending-cnt">0</span></small></span>
+          </button>
+        </div>
+      </div>
+      <div class="pwa-drawer-shortcuts">
+        <div class="pwa-drawer-group-title">Atalhos (1 mão no teclado)</div>
+        <div class="shortcut-grid">
+          <span><kbd>Tab</kbd> Menu</span>
+          <span><kbd>Alt+Z</kbd> Teclado 汉字</span>
+          <span><kbd>Espaço</kbd>/<kbd>F</kbd> Virar</span>
+          <span><kbd>E</kbd>/<kbd>R</kbd> Áudio</span>
+          <span><kbd>W</kbd> Frase</span>
+          <span><kbd>Q</kbd> Traços</span>
+          <span><kbd>1–4</kbd> ou <kbd>A S D F</kbd> Avaliar</span>
+        </div>
+      </div>
+    </aside>
 
     <main class="container">
       <!-- Tela de Login Supabase Auth -->
@@ -72,15 +148,19 @@
       <!-- App Principal Autenticado -->
       <section id="view-app" class="hidden">
         <div class="tabs">
-          <button class="tab-btn active" type="button" data-tab="study">Estudar (<span id="tab-queue-cnt">0</span>)</button>
-          <button class="tab-btn" type="button" data-tab="dict">Dicionário</button>
+          <button class="tab-btn active" type="button" data-tab="home">Início</button>
+          <button class="tab-btn" type="button" data-tab="study">Estudar (<span id="tab-queue-cnt">0</span>)</button>
           <button class="tab-btn" type="button" data-tab="games">Jogos</button>
-          <button class="tab-btn" type="button" data-tab="hsk">HSK</button>
-          <button class="tab-btn" type="button" data-tab="sync">Sync (<span id="tab-pending-cnt">0</span>)</button>
+          <button id="btn-pwa-menu" class="tab-btn" type="button" aria-expanded="false" aria-controls="pwa-drawer">☰ Menu (<span id="tab-pending-cnt">0</span>)</button>
+        </div>
+
+        <!-- Aba 0: Início / Saúde da Memória FSRS -->
+        <div id="pane-home">
+          <div id="pwa-home-host"></div>
         </div>
 
         <!-- Aba 1: Estudo -->
-        <div id="pane-study">
+        <div id="pane-study" class="hidden">
           <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:10px;">
             <button class="btn btn-sm btn-primary pwa-mode-btn" type="button" data-mode="all">Hanzi-First</button>
             <button class="btn btn-sm btn-ghost pwa-mode-btn" type="button" data-mode="hanzi">Só Hanzi</button>
@@ -91,7 +171,67 @@
           <div id="pwa-stage"></div>
         </div>
 
-        <!-- Aba 2: Dicionário Pleco Híbrido & Escrita -->
+        <!-- Aba 2: Jogos Progressivos de Frases Offline -->
+        <div id="pane-games" class="hidden">
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+              <h2 class="card-title" style="margin:0;">Jornada de Frases</h2>
+              <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                <span class="badge hanzi">Nv. <strong id="pwa-game-level">1</strong></span>
+                <span class="badge">Vencidas: <strong id="pwa-game-mastered">0</strong></span>
+                <span class="badge">Pts: <strong id="pwa-game-score">0</strong></span>
+                <span class="badge">Combo: <strong id="pwa-game-combo">0x</strong></span>
+                <span class="badge"><strong id="pwa-game-round">0/0</strong></span>
+              </div>
+            </div>
+
+            <div style="display:flex; align-items:center; gap:8px; margin-bottom:10px;">
+              <div class="progress-track" style="flex:1; margin:0; height:7px;">
+                <div id="pwa-game-xp-bar" class="progress-fill-vocab" style="width:0%;"></div>
+              </div>
+              <span id="pwa-game-xp-label" style="font-size:11px; color:var(--muted); white-space:nowrap;">0 / 250 XP</span>
+            </div>
+
+            <div class="game-pill-row">
+              <button type="button" class="game-pill active" data-pwa-format="mixed">🎯 Mista</button>
+              <button type="button" class="game-pill" data-pwa-format="assemble">🧩 Montagem</button>
+              <button type="button" class="game-pill" data-pwa-format="cloze">🕳️ Lacuna</button>
+              <button type="button" class="game-pill" data-pwa-format="typing">⌨️ Digitação</button>
+            </div>
+
+            <div class="game-pill-row" style="margin-top:6px;">
+              <button type="button" class="game-pill active" data-pwa-track="auto">✨ Auto</button>
+              <button type="button" class="game-pill" data-pwa-track="consolidation">🟢 90–100%</button>
+              <button type="button" class="game-pill" data-pwa-track="expansion">🟡 i+1</button>
+              <button type="button" class="game-pill" data-pwa-track="challenge">🔥 Desafio</button>
+              <button type="button" class="game-pill" data-pwa-track="custom">📌 Minhas (<span id="pwa-game-custom-cnt">0</span>)</button>
+              <button type="button" class="btn btn-blue btn-sm" id="pwa-btn-custom-toggle" style="margin-left:auto;">＋ Frase</button>
+            </div>
+
+            <div id="pwa-custom-panel" class="hidden" style="margin-top:10px; padding-top:10px; border-top:1px solid var(--border);">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px;">
+                <strong style="font-size:12.5px; color:#fef3c7;">Adicionar frase pessoal</strong>
+                <button type="button" class="btn btn-ghost btn-sm" id="pwa-btn-play-custom">▶ Jogar Minhas</button>
+              </div>
+              <input id="pwa-custom-zh" class="input" style="margin-bottom:6px;" type="text" placeholder="Frase em mandarim (ex.: 我在学新词。)" />
+              <input id="pwa-custom-pt" class="input" style="margin-bottom:6px;" type="text" placeholder="Tradução em PT/EN (opcional)" />
+              <div style="display:flex; gap:6px;">
+                <input id="pwa-custom-note" class="input" style="flex:1;" type="text" placeholder="Origem (ex.: HSK 3, Internet)" />
+                <button type="button" class="btn btn-primary btn-sm" id="pwa-custom-save">💾 Salvar</button>
+              </div>
+              <div id="pwa-custom-msg" style="margin-top:6px;"></div>
+              <div id="pwa-custom-list" style="margin-top:8px;"></div>
+            </div>
+          </div>
+          <div id="pwa-games-stage"></div>
+        </div>
+
+        <!-- Aba 3: Leitor Graduado i+1 -->
+        <div id="pane-reader" class="hidden">
+          <div id="pwa-reader-root"></div>
+        </div>
+
+        <!-- Aba 4: Dicionário Pleco Híbrido & Escrita -->
         <div id="pane-dict" class="hidden">
           <div class="card">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
@@ -117,26 +257,7 @@
           <div id="dict-pwa-results"></div>
         </div>
 
-        <!-- Aba 3: Jogos Ativos Offline -->
-        <div id="pane-games" class="hidden">
-          <div class="card">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
-              <h2 class="card-title" style="margin:0;">Jogos Ativos</h2>
-              <div style="display:flex; gap:6px;">
-                <span class="badge">Pts: <strong id="pwa-game-score">0</strong></span>
-                <span class="badge">Combo: <strong id="pwa-game-combo">0x</strong></span>
-              </div>
-            </div>
-            <div style="display:flex; gap:6px; flex-wrap:wrap;">
-              <button type="button" class="btn btn-primary btn-sm" data-pwa-game="sentence_builder">🧩 Frases</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-pwa-game="audio_confusables">🎧 Áudio &amp; Sósias</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-pwa-game="radical_sprint">⚡ Radicais</button>
-            </div>
-          </div>
-          <div id="pwa-games-stage"></div>
-        </div>
-
-        <!-- Aba 4: Destravar HSK -->
+        <!-- Aba 5: Destravar HSK -->
         <div id="pane-hsk" class="hidden">
           <div class="card">
             <h2 class="card-title">Destravar Lotes New HSK (Hanzi-First)</h2>
@@ -148,7 +269,7 @@
           </div>
         </div>
 
-        <!-- Aba 3: Conta, Pacote Offline & Sync -->
+        <!-- Aba 6: Conta, Pacote Offline & Sync -->
         <div id="pane-sync" class="hidden">
           <div class="card">
             <h2 class="card-title">Pacote Offline &amp; Sincronização Direta</h2>
@@ -167,7 +288,7 @@
 
             <div style="margin-top:10px; padding-top:10px; border-top:1px solid var(--border);">
               <div style="font-size:12px; color:var(--muted); margin-bottom:6px;">
-                Pacote Offline para Pleco, Canvas SVG &amp; Jogos (sem internet):
+                Pacote Offline para Pleco, Leitor i+1 &amp; Jogos (sem internet):
               </div>
               <div style="display:flex; gap:8px; flex-wrap:wrap;">
                 <select id="sel-pack-hsk" class="input" style="flex:1; min-width:130px; padding:7px 10px;">
