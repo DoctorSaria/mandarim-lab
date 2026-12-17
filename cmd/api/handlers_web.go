@@ -96,6 +96,7 @@ func (s *Server) handleStudyPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	s.normalizeStudyCardSentences(card)
 
 	renderTempl(w, r, http.StatusOK, templates.StudyPage(card, stats, mode))
 }
@@ -144,6 +145,7 @@ func (s *Server) handleSubmitReview(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	s.normalizeStudyCardSentences(nextCard)
 
 	renderTempl(w, r, http.StatusOK, templates.StudyStage(nextCard, stats, mode, ""))
 }

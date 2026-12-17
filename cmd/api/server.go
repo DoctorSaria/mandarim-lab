@@ -195,6 +195,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/dictionary/segment-batch", s.handleSegmentBatch)
 	mux.HandleFunc("GET /api/v1/dictionary/search", s.handleDictionarySearchAPI)
 	mux.HandleFunc("GET /api/v1/dictionary/lookup", s.handleLookup)
+	mux.HandleFunc("GET /api/v1/ime", s.handleIME)
 	mux.HandleFunc("GET /api/v1/games/session", s.handleGamesSessionAPI)
 	mux.HandleFunc("POST /api/v1/games/check-typing", s.handleGamesCheckTypingAPI)
 	mux.HandleFunc("POST /api/v1/games/progress", s.handleGamesProgressAPI)
@@ -329,6 +330,7 @@ func (s *Server) handleExamples(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	examples = s.normalizeExamples(examples)
 	if examples == nil {
 		examples = []supabase.ExampleSentence{}
 	}

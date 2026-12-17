@@ -124,6 +124,7 @@ func BuildSentenceBuilderSession(
 		if len(sess.Questions) >= count {
 			break
 		}
+		sent.ChineseText = engine.ToSimplified(sent.ChineseText)
 		toks := engine.Segment(sent.ChineseText, known)
 		var chips []SentenceTokenChip
 		for _, tok := range toks {

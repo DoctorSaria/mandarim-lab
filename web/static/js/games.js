@@ -434,7 +434,8 @@
           ${
             !answered
               ? `<button type="button" class="btn btn-primary" id="btn-typing-check">✓ Conferir</button>
-                 <button type="button" class="btn btn-ghost" id="btn-typing-hint">💡 Dica</button>`
+                 <button type="button" class="btn btn-ghost" id="btn-typing-hint">💡 Dica</button>
+                 <button type="button" class="btn btn-ghost ime-inline-btn" data-ime-toggle="1" title="Alternar teclado Pinyin → Hanzi integrado (Alt+Z ou Ctrl+Espaço)">⌨️ <span data-ime-label-long>Hanzi: OFF (Alt+Z)</span></button>`
               : ""
           }
         </div>
@@ -448,7 +449,7 @@
             ? `<div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:14px;">
                  <button type="button" class="btn btn-ghost" id="btn-sb-audio">🔊 Ouvir Frase</button>
                  <button type="button" class="btn btn-primary" id="btn-game-next">Próxima →</button>
-                 <span style="margin-left:auto; font-size:11.5px; color:var(--muted);">Atalhos: Enter avançar · R ouvir frase</span>
+                 <span style="margin-left:auto; font-size:11.5px; color:var(--muted);">Atalhos: Alt+Z teclado Hanzi · Enter conferir/avançar · E/R ouvir frase</span>
                </div>`
             : ""
         }
@@ -456,6 +457,7 @@
     `;
 
     const inp = $("typing-answer-input");
+    window.MandarimIME?.syncUI?.();
     if (!answered && inp) {
       inp.focus();
       inp.addEventListener("keydown", (e) => {

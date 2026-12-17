@@ -1018,16 +1018,20 @@ func TestReaderAndDashboardFSRSWebRoutes(t *testing.T) {
 	if !strings.Contains(dashBody, "Saúde da Memória") ||
 		!strings.Contains(dashBody, "app-drawer") ||
 		!strings.Contains(dashBody, "btn-app-menu") ||
+		!strings.Contains(dashBody, "btn-ime-toggle") ||
+		!strings.Contains(dashBody, "/static/js/ime.js") ||
 		!strings.Contains(dashBody, `href="/games"`) ||
 		!strings.Contains(dashBody, "/reader") {
-		t.Fatalf("GET / missing FSRS health panel, Jogos topbar link, or side drawer menu")
+		t.Fatalf("GET / missing FSRS health panel, Jogos topbar link, IME toggle, or side drawer menu")
 	}
 
-	rec = httptest.NewRecorder()
-	req = httptest.NewRequest(http.MethodGet, "/static/js/nav.js", nil)
-	handler.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK || rec.Body.Len() == 0 {
-		t.Fatalf("GET /static/js/nav.js failed: code=%d len=%d", rec.Code, rec.Body.Len())
+	for _, asset := range []string{"/static/js/nav.js", "/static/js/ime.js"} {
+		rec = httptest.NewRecorder()
+		req = httptest.NewRequest(http.MethodGet, asset, nil)
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK || rec.Body.Len() == 0 {
+			t.Fatalf("GET %s failed: code=%d len=%d", asset, rec.Code, rec.Body.Len())
+		}
 	}
 
 	// 2. Sync badge includes Modo Leve / IA status pill alongside Sync
@@ -1263,5 +1267,45 @@ func TestTTSEndpointNativeCacheOnlineAndOfflineConcat(t *testing.T) {
 	}
 	if rec.Body.String() != "FRAME-ZHANFRAME-FA-" {
 		t.Fatalf("unexpected concatenated MP3 payload: %q", rec.Body.String())
+	}
+}
+
+func TestIMEAndTradToSimpNormalizationEndpoints(t *testing.T) {
+	srv, _, _ := newTestServer(t)
+	handler := withLocalAuth("user-1", srv.Routes())
+
+	// 1. /api/v1/ime?q=fazhan returns 发展
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/ime?q=fazhan&limit=5", nil)
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/v1/ime failed: code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var imeResp struct {
+		Query      string                    `json:"query"`
+		Candidates []dictionary.IMECandidate `json:"candidates"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &imeResp); err != nil {
+		t.Fatalf("decode ime response: %v", err)
+	}
+	if len(imeResp.Candidates) == 0 || imeResp.Candidates[0].Text != "发展" {
+		t.Fatalf("expected 发展 first from /api/v1/ime?q=fazhan, got %+v", imeResp.Candidates)
+	}
+
+	// 2. /api/v1/examples?text=發展 normalizes Traditional sentence chars to Simplified
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/examples?text=%E7%99%BC%E5%B1%95", nil)
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/v1/examples failed: code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var exResp struct {
+		Examples []supabase.ExampleSentence `json:"examples"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &exResp); err != nil {
+		t.Fatalf("decode examples response: %v", err)
+	}
+	if len(exResp.Examples) == 0 || exResp.Examples[0].ChineseText != "发展很快。" {
+		t.Fatalf("expected normalized Simplified sentence '发展很快。', got %+v", exResp.Examples)
 	}
 }

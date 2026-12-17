@@ -11,6 +11,7 @@ templ Layout(title, activeNav string, body templ.Component) {
 			<link rel="stylesheet" href="/static/css/app.css"/>
 			<script src="/static/js/htmx.min.js" defer></script>
 			<script src="/static/js/nav.js" defer></script>
+			<script src="/static/js/ime.js" defer></script>
 			<script src="/static/js/study.js" defer></script>
 			<script src="/static/js/writing_pad.js" defer></script>
 			<script src="/static/js/games.js" defer></script>
@@ -27,6 +28,17 @@ templ Layout(title, activeNav string, body templ.Component) {
 						<a class={ "nav-link", templ.KV("active", activeNav == "dashboard") } href="/">Início</a>
 						<a class={ "nav-link", templ.KV("active", activeNav == "study") } href="/study">Estudar</a>
 						<a class={ "nav-link", templ.KV("active", activeNav == "games") } href="/games">Jogos</a>
+						<button
+							id="btn-ime-toggle"
+							type="button"
+							class="nav-link ime-toggle-btn"
+							data-ime-toggle="1"
+							aria-pressed="false"
+							title="Alternar digitação em Hanzi (Pinyin → 汉字) · Atalho: Alt+Z ou Ctrl+Espaço"
+						>
+							<span>⌨️</span>
+							<span data-ime-label>PT</span>
+						</button>
 						<button
 							id="btn-app-menu"
 							type="button"
@@ -153,6 +165,7 @@ templ Layout(title, activeNav string, body templ.Component) {
 					<div class="shortcut-grid">
 						<span><kbd>Tab</kbd> Menu</span>
 						<span><kbd>Esc</kbd> Fechar</span>
+						<span><kbd>Alt+Z</kbd> Teclado 汉字</span>
 						<span><kbd>Espaço</kbd> / <kbd>F</kbd> Virar</span>
 						<span><kbd>E</kbd> / <kbd>R</kbd> Áudio</span>
 						<span><kbd>W</kbd> Frase</span>

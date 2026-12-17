@@ -383,6 +383,9 @@ func appendUniqueInt(s []int, v int) []int {
 // CheckTypingAnswer validates a user's Hanzi or numbered-Pinyin typing attempt against
 // the sentence's Mainland Putonghua phonology (including tone sandhi and erhua).
 func CheckTypingAnswer(expectedText, userInput string, engine *dictionary.Engine, known *dictionary.UserKnownSnapshot) TypingCheckResult {
+	if engine != nil {
+		expectedText = engine.ToSimplified(expectedText)
+	}
 	phon := BuildSentencePhonology(expectedText, engine, known)
 	res := TypingCheckResult{
 		ExpectedHanzi:    expectedText,
@@ -400,6 +403,9 @@ func CheckTypingAnswer(expectedText, userInput string, engine *dictionary.Engine
 
 	userHanzi := domain.ExtractHanziRunes(trimmed)
 	if len(userHanzi) > 0 {
+		if engine != nil {
+			userHanzi = domain.ExtractHanziRunes(engine.ToSimplified(trimmed))
+		}
 		res.InputMode = "hanzi"
 		return checkHanziTyping(expectedText, userHanzi, engine, res)
 	}

@@ -1978,3 +1978,107 @@ th { color: var(--muted); font-size: 12px; text-transform: uppercase; }
   background: var(--surface-2);
   border: 1px solid var(--border);
 }
+
+/* Built-in Offline Pinyin -> Hanzi IME */
+.ime-toggle-btn {
+  font: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.ime-toggle-btn.is-active,
+.ime-inline-btn.is-active {
+  border-color: var(--gold);
+  background: rgba(251, 191, 36, 0.16);
+  color: var(--gold);
+}
+
+.ime-popup {
+  position: fixed;
+  z-index: 200;
+  max-width: min(460px, calc(100vw - 20px));
+  background: var(--surface);
+  border: 1px solid #60a5fa;
+  border-radius: 12px;
+  padding: 8px 10px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65);
+}
+.ime-popup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.ime-buffer {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--gold);
+  letter-spacing: 0.03em;
+}
+.ime-hint {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.ime-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.ime-cand {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+}
+.ime-cand:hover,
+.ime-cand.is-selected {
+  border-color: var(--gold);
+  background: rgba(30, 58, 138, 0.65);
+}
+.ime-cand-num {
+  font-size: 10px;
+  color: var(--gold);
+  font-weight: 700;
+}
+.ime-cand-text {
+  font-size: 16px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+.ime-cand-py {
+  font-size: 11px;
+  color: var(--muted);
+}
+.ime-empty {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 2px 4px;
+}
+.ime-toast {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 210;
+  background: var(--surface);
+  border: 1px solid var(--gold);
+  color: #fef3c7;
+  padding: 9px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+}

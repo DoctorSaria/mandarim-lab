@@ -118,6 +118,7 @@ func (s *Server) buildDictionaryEntryData(
 	}
 
 	examples, _ := s.store.FindIPlusOneSentences(r.Context(), surface, known, 3)
+	examples = s.normalizeExamples(examples)
 
 	return &templates.DictionaryEntryData{
 		Surface:      surface,
@@ -218,4 +219,43 @@ func (s *Server) handleDictionaryMineVocab(w http.ResponseWriter, r *http.Reques
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = fmt.Fprintf(w, `<div class="flash">✓ Palavra <strong>%s</strong> salva no seu SRS!%s</div>`, html.EscapeString(simp), extra)
+}
+
+func (s *Server) handleIME(w http.ResponseWriter, r *http.Request) {
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	limit := 9
+	if v, err := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("limit"))); err == nil && v >= 1 && v <= 15 {
+		limit = v
+	}
+	userID := userIDFromContext(r.Context())
+	known, _ := s.getUserKnown(r.Context(), userID)
+
+	cands := s.engine.IMECandidates(q, known, limit)
+	if cands == nil {
+		cands = []dictionary.IMECandidate{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"query":      q,
+		"candidates": cands,
+	})
+}
+
+func (s *Server) normalizeExamples(examples []supabase.ExampleSentence) []supabase.ExampleSentence {
+	if s.engine == nil || len(examples) == 0 {
+		return examples
+	}
+	for i := range examples {
+		examples[i].ChineseText = s.engine.ToSimplified(examples[i].ChineseText)
+	}
+	return examples
+}
+
+func (s *Server) normalizeStudyCardSentences(card *supabase.StudyCard) {
+	if s.engine == nil || card == nil {
+		return
+	}
+	if card.Sentence != nil {
+		card.Sentence.ChineseText = s.engine.ToSimplified(card.Sentence.ChineseText)
+	}
+	card.Examples = s.normalizeExamples(card.Examples)
 }

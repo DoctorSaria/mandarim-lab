@@ -136,6 +136,11 @@ type Engine struct {
 	vocabBySurface   map[string][]domain.VocabItem
 	cedictBySurface  map[string][]domain.CedictEntry
 	confusablesByLit map[string][]ConfusableHint
+	tradPhraseMap    map[string]string
+	tradMaxLen       int
+	tradCharMap      map[rune]rune
+	imeByPinyin      map[string][]imeRecord
+	imeKeys          []string
 	vocabTotal       int
 	cedictTotal      int
 	indexedTerms     int
@@ -203,6 +208,8 @@ func NewEngine(hanzi []domain.Hanzi, vocabs []domain.VocabItem, cedict []domain.
 	}
 
 	e.seedCuratedConfusablesLocked()
+	e.buildTradToSimpLocked(hanzi, vocabs, cedict)
+	e.buildIMEIndexLocked(hanzi, vocabs, cedict)
 	return e
 }
 
@@ -281,7 +288,9 @@ func (e *Engine) RegisterVocab(v domain.VocabItem) {
 	addSurface(v.Simplified)
 	if v.Traditional != "" && v.Traditional != v.Simplified {
 		addSurface(v.Traditional)
+		e.registerTradPhraseLocked(v.Traditional, v.Simplified)
 	}
+	e.registerVocabIMELocked(v)
 }
 
 // Stats returns counts of loaded lexical entries in memory.

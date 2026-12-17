@@ -175,6 +175,7 @@ func (s *Server) handleGamesCustomCreateAPI(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	userID := userIDFromContext(r.Context())
+	req.ChineseText = s.engine.ToSimplified(req.ChineseText)
 	known, _ := s.getUserKnown(r.Context(), userID)
 	phon := games.BuildSentencePhonology(req.ChineseText, s.engine, known)
 

@@ -39,7 +39,7 @@ func Layout(title, activeNav string, body templ.Component) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, " · Mandarim Lab</title><link rel=\"stylesheet\" href=\"/static/css/app.css\"><script src=\"/static/js/htmx.min.js\" defer></script><script src=\"/static/js/nav.js\" defer></script><script src=\"/static/js/study.js\" defer></script><script src=\"/static/js/writing_pad.js\" defer></script><script src=\"/static/js/games.js\" defer></script><script src=\"/static/js/reader.js\" defer></script></head><body><header class=\"topbar\"><div class=\"topbar-inner\"><a class=\"brand\" href=\"/\"><span>汉字</span> <span>Mandarim Lab</span></a><nav class=\"nav\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, " · Mandarim Lab</title><link rel=\"stylesheet\" href=\"/static/css/app.css\"><script src=\"/static/js/htmx.min.js\" defer></script><script src=\"/static/js/nav.js\" defer></script><script src=\"/static/js/ime.js\" defer></script><script src=\"/static/js/study.js\" defer></script><script src=\"/static/js/writing_pad.js\" defer></script><script src=\"/static/js/games.js\" defer></script><script src=\"/static/js/reader.js\" defer></script></head><body><header class=\"topbar\"><div class=\"topbar-inner\"><a class=\"brand\" href=\"/\"><span>汉字</span> <span>Mandarim Lab</span></a><nav class=\"nav\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -159,7 +159,7 @@ func Layout(title, activeNav string, body templ.Component) templ.Component {
 			}
 			templ.ReleaseBuffer(templ_7745c5c3_Buffer)
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, ">Jogos</a> ")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, ">Jogos</a> <button id=\"btn-ime-toggle\" type=\"button\" class=\"nav-link ime-toggle-btn\" data-ime-toggle=\"1\" aria-pressed=\"false\" title=\"Alternar digitação em Hanzi (Pinyin → 汉字) · Atalho: Alt+Z ou Ctrl+Espaço\"><span>⌨️</span> <span data-ime-label>PT</span></button> ")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -559,7 +559,7 @@ func Layout(title, activeNav string, body templ.Component) templ.Component {
 			}
 			templ.ReleaseBuffer(templ_7745c5c3_Buffer)
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, "><span class=\"app-menu-ico\">⚙️</span> <span><strong>Configurações</strong> <small>FSRS, Gate Hanzi-First e pareamento</small></span></a></div></nav><div class=\"app-drawer-shortcuts\"><div class=\"app-menu-group-title\">Atalhos (1 Mão)</div><div class=\"shortcut-grid\"><span><kbd>Tab</kbd> Menu</span> <span><kbd>Esc</kbd> Fechar</span> <span><kbd>Espaço</kbd> / <kbd>F</kbd> Virar</span> <span><kbd>E</kbd> / <kbd>R</kbd> Áudio</span> <span><kbd>W</kbd> Frase</span> <span><kbd>Q</kbd> Traços</span> <span><kbd>1–4</kbd> / <kbd>A S D F</kbd> Avaliar</span></div></div></aside><main class=\"container\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, "><span class=\"app-menu-ico\">⚙️</span> <span><strong>Configurações</strong> <small>FSRS, Gate Hanzi-First e pareamento</small></span></a></div></nav><div class=\"app-drawer-shortcuts\"><div class=\"app-menu-group-title\">Atalhos (1 Mão)</div><div class=\"shortcut-grid\"><span><kbd>Tab</kbd> Menu</span> <span><kbd>Esc</kbd> Fechar</span> <span><kbd>Alt+Z</kbd> Teclado 汉字</span> <span><kbd>Espaço</kbd> / <kbd>F</kbd> Virar</span> <span><kbd>E</kbd> / <kbd>R</kbd> Áudio</span> <span><kbd>W</kbd> Frase</span> <span><kbd>Q</kbd> Traços</span> <span><kbd>1–4</kbd> / <kbd>A S D F</kbd> Avaliar</span></div></div></aside><main class=\"container\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

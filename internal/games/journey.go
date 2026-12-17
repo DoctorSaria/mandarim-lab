@@ -79,9 +79,11 @@ func BuildJourneySession(
 
 	var allDistractorChips []SentenceTokenChip
 	seenDistractor := make(map[string]struct{}, 128)
+	seenTextIdx := make(map[string]int, len(candidates))
 	var evaluated []evaluatedCandidate
 
 	for _, cand := range candidates {
+		cand.ChineseText = engine.ToSimplified(cand.ChineseText)
 		hasPT := strings.TrimSpace(cand.TranslationPT) != ""
 		hasEN := strings.TrimSpace(cand.TranslationEN) != ""
 		if cand.Source != "custom" && !hasPT && !hasEN {
@@ -116,7 +118,7 @@ func BuildJourneySession(
 			opts.Now.Sub(cand.Progress.LastSeenAt) < 7*24*time.Hour
 
 		bucket := classifyCandidateBucket(cand.Source, knownPct, unknownWords)
-		evaluated = append(evaluated, evaluatedCandidate{
+		ev := evaluatedCandidate{
 			cand:         cand,
 			fullTokens:   chips,
 			knownPercent: knownPct,
@@ -124,7 +126,17 @@ func BuildJourneySession(
 			hasPT:        hasPT,
 			onCooldown:   onCooldown,
 			bucket:       bucket,
-		})
+		}
+		if prevIdx, dup := seenTextIdx[cand.ChineseText]; dup {
+			// If a Traditional and Simplified duplicate collide after normalization, prefer PT translation or custom/unseen.
+			prev := evaluated[prevIdx]
+			if (!prev.hasPT && ev.hasPT) || (prev.cand.Source != "custom" && ev.cand.Source == "custom") {
+				evaluated[prevIdx] = ev
+			}
+			continue
+		}
+		seenTextIdx[cand.ChineseText] = len(evaluated)
+		evaluated = append(evaluated, ev)
 	}
 
 	if len(evaluated) == 0 {
