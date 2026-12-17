@@ -82,14 +82,23 @@ func BuildJourneySession(
 	var evaluated []evaluatedCandidate
 
 	for _, cand := range candidates {
+		hasPT := strings.TrimSpace(cand.TranslationPT) != ""
+		hasEN := strings.TrimSpace(cand.TranslationEN) != ""
+		if cand.Source != "custom" && !hasPT && !hasEN {
+			continue
+		}
+
 		toks := engine.Segment(cand.ChineseText, known)
 		chips, knownPct, unknownWords := buildTokenChips(toks, known)
 
-		minToks := 4
+		minToks, maxToks := 4, 9
 		if cand.Source == "custom" {
-			minToks = 2
+			minToks, maxToks = 2, 14
 		}
-		if len(chips) < minToks {
+		if len(chips) < minToks || len(chips) > maxToks {
+			continue
+		}
+		if cand.Source != "custom" && unknownWords > 4 {
 			continue
 		}
 
@@ -102,12 +111,11 @@ func BuildJourneySession(
 			}
 		}
 
-		hasPT := strings.TrimSpace(cand.TranslationPT) != ""
 		onCooldown := cand.Progress.PassCount > 0 &&
 			!cand.Progress.LastSeenAt.IsZero() &&
 			opts.Now.Sub(cand.Progress.LastSeenAt) < 7*24*time.Hour
 
-		bucket := classifyCandidateBucket(cand.Source, knownPct)
+		bucket := classifyCandidateBucket(cand.Source, knownPct, unknownWords)
 		evaluated = append(evaluated, evaluatedCandidate{
 			cand:         cand,
 			fullTokens:   chips,
@@ -321,14 +329,14 @@ func buildTokenChips(toks []dictionary.SegmentToken, known *dictionary.UserKnown
 	return chips, knownPct, unknownWords
 }
 
-func classifyCandidateBucket(source string, knownPct int) string {
+func classifyCandidateBucket(source string, knownPct, unknownWords int) string {
 	if source == "custom" || source == "mined" {
 		return TrackCustom
 	}
 	switch {
-	case knownPct >= 90:
+	case knownPct >= 85 && unknownWords <= 1:
 		return TrackConsolidation
-	case knownPct >= 70:
+	case knownPct >= 65 && unknownWords <= 2:
 		return TrackExpansion
 	default:
 		return TrackChallenge

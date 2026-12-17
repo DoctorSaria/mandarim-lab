@@ -71,6 +71,7 @@ O modo principal ativo na UI `/games` é `journey` (**Jornada Progressiva de Fra
 - Combina **Montagem com distratores**, **Completar Lacuna (Cloze)** e **Digitação em Mandarim** (Hanzi ou Pinyin numerado `1–5` com leitura contextual da palavra, *tone sandhi* de `一`/`不`/3º tom e *erhua* `儿` no padrão **Mainland China / Putonghua**).
 - Prioriza interface e enunciados em **PT-BR**, usando livremente frases em **EN** para ampliar variedade `i+1`, com histórico local anti-repetição (`game_sentence_progress`), frases adicionadas da internet (`custom_game_sentences`) e mineração em 1 clique direto na frase.
 - Os modos `audio_confusables` e `radical_sprint` permanecem **guardados no backend** (`internal/games/generator.go` e `/api/v1/games/session`), ocultos da UI `/games` até futura retomada.
+- **Futuro Módulo Dedicado — Mandarim RPG (`/rpg`)**: experiência de RPG separada da aba `/games`, com cenários contextualizados, inimigos criados por IA e sistema de combate onde palavras e frases em mandarim substituem golpes/habilidades, integrado ao FSRS do usuário.
 
 Ao implementar o futuro módulo de **Voicelines & Frases de Personagens de Jogos** (ex.: *Arknights: Endfield*, *Overwatch* — Mei, Anran, etc.):
 1. **Modelo de Dados (SQLite + Migração Supabase)**:

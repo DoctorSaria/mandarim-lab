@@ -61,6 +61,18 @@ func TestBuildJourneySessionProgressiveAndCooldown(t *testing.T) {
 			SentenceKey:     "tat:1",
 			Source:          "tatoeba",
 		},
+		// Untranslated mined/game_ocr dump -> must be discarded!
+		{
+			ExampleSentence: supabase.ExampleSentence{ChineseText: "我今天去学校喝茶。"},
+			SentenceKey:     "mined:untranslated",
+			Source:          "mined",
+		},
+		// Oversized menu dump (>9 tokens) -> must be discarded!
+		{
+			ExampleSentence: supabase.ExampleSentence{TatoebaID: 99, ChineseText: "我今天去学校喝茶买书学新词我今天去。", TranslationPT: "Frase gigante de menu."},
+			SentenceKey:     "tat:99",
+			Source:          "tatoeba",
+		},
 		// Recently passed -> cooldown should push it behind fresh ones
 		{
 			ExampleSentence: supabase.ExampleSentence{TatoebaID: 2, ChineseText: "我今天去学校喝。", TranslationPT: "Hoje eu vou à escola beber."},
@@ -101,11 +113,17 @@ func TestBuildJourneySessionProgressiveAndCooldown(t *testing.T) {
 		t.Fatalf("expected 4 questions (filtered short tatoeba), got %d", len(sess.Questions))
 	}
 
-	var sawShort, sawCustom, sawExpansion bool
+	var sawShort, sawUntranslated, sawOversized, sawCustom, sawExpansion bool
 	var typesSeen = make(map[string]int)
 	for _, q := range sess.Questions {
 		if q.SentenceKey == "tat:1" {
 			sawShort = true
+		}
+		if q.SentenceKey == "mined:untranslated" {
+			sawUntranslated = true
+		}
+		if q.SentenceKey == "tat:99" {
+			sawOversized = true
 		}
 		if q.SentenceKey == "custom:c1" {
 			sawCustom = true
@@ -131,8 +149,8 @@ func TestBuildJourneySessionProgressiveAndCooldown(t *testing.T) {
 		typesSeen[q.ChallengeType]++
 	}
 
-	if sawShort {
-		t.Fatalf("short 3-token tatoeba sentence tat:1 should have been excluded")
+	if sawShort || sawUntranslated || sawOversized {
+		t.Fatalf("filtered invalid sentences should be excluded (short=%v untranslated=%v oversized=%v)", sawShort, sawUntranslated, sawOversized)
 	}
 	if !sawCustom || !sawExpansion {
 		t.Fatalf("expected custom and fresh expansion sentences to be included (custom=%v expansion=%v)", sawCustom, sawExpansion)

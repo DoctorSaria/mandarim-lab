@@ -249,12 +249,15 @@ func (s *Store) ListProgressiveGameCandidates(
 		}
 	}
 
-	// 2. User's mined sentences from browser extension / reader / game OCR
+	// 2. User's mined sentences from browser extension / reader (never raw game_ocr menu dumps, always translated & concise)
 	if userID != "" {
 		mRows, mErr := s.db.QueryContext(ctx, `
 			SELECT id, chinese_text, pinyin_text, translation_text, source_title
 			FROM sentences
-			WHERE user_id = ? AND length(chinese_text) >= 4
+			WHERE user_id = ?
+			  AND source_type <> 'game_ocr'
+			  AND trim(translation_text) <> ''
+			  AND length(chinese_text) BETWEEN 4 AND 18
 			ORDER BY created_at DESC
 			LIMIT 40
 		`, userID)
@@ -303,7 +306,9 @@ func (s *Store) ListProgressiveGameCandidates(
 				FROM corpus_sentence_hanzi csh
 				JOIN corpus_sentences cs ON cs.tatoeba_id = csh.tatoeba_id
 				WHERE csh.hanzi_char IN (%s)
-				  AND cs.char_len BETWEEN 6 AND 22
+				  AND cs.char_len BETWEEN 5 AND 14
+				  AND cs.hsk_max_level BETWEEN 1 AND 4
+				  AND (cs.translation_pt <> '' OR cs.translation_en <> '')
 				ORDER BY RANDOM()
 				LIMIT ?
 			`, placeholders)
@@ -313,21 +318,23 @@ func (s *Store) ListProgressiveGameCandidates(
 		}
 	}
 
-	// 3B. Diverse PT-BR corpus pool across all HSK levels (6-22 chars)
+	// 3B. Diverse PT-BR corpus pool (HSK 1-4, 5-14 chars)
 	if err := scanCorpusCandidates(ctx, s.db, `
 		SELECT
 			tatoeba_id, chinese_text, pinyin_text,
 			translation_pt, translation_en,
 			hanzi_chars, char_len, hsk_max_level
 		FROM corpus_sentences
-		WHERE translation_pt <> '' AND char_len BETWEEN 6 AND 22
+		WHERE translation_pt <> ''
+		  AND char_len BETWEEN 5 AND 14
+		  AND hsk_max_level BETWEEN 1 AND 4
 		ORDER BY RANDOM()
 		LIMIT 320
 	`, nil, appendCandidate); err != nil {
 		return nil, err
 	}
 
-	// 3C. Broad EN+PT corpus pool across 50k sentences (6-22 chars) for high variety
+	// 3C. Broad EN+PT corpus pool across HSK 1-5 (5-14 chars) for high variety & challenge track
 	if len(candidates) < limit {
 		if err := scanCorpusCandidates(ctx, s.db, `
 			SELECT
@@ -335,7 +342,9 @@ func (s *Store) ListProgressiveGameCandidates(
 				translation_pt, translation_en,
 				hanzi_chars, char_len, hsk_max_level
 			FROM corpus_sentences
-			WHERE char_len BETWEEN 6 AND 22
+			WHERE char_len BETWEEN 5 AND 14
+			  AND hsk_max_level BETWEEN 1 AND 5
+			  AND (translation_pt <> '' OR translation_en <> '')
 			ORDER BY RANDOM()
 			LIMIT 320
 		`, nil, appendCandidate); err != nil {

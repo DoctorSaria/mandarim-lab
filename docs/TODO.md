@@ -54,6 +54,12 @@ Cada setor abaixo possui sua própria skill especialista em [`.agents/skills/`](
     2. **Filtro por Jogo / Personagem**: treinar um pack específico (ex.: *"Só Endfield"* ou *"Overwatch: Mei & Anran"*).
     3. **Destrave Hanzi-First da Fala**: botão para mandar os Hanzi desconhecidos de uma voiceline favorita direto para a fila FSRS.
 
+### Mandarim RPG (Jogo Dedicado Separado de `/games`)
+- [ ] **RPG Tático/Narrativo com Cenários & Inimigos Criados por IA (`/rpg`)**:
+  - Experiência de jogo completa e separada da aba `/games` (com mapa/cenários contextualizados como mercado, estação espacial, templo, cafeteria, etc.).
+  - **Inimigos & Encontros Gerados por IA**: adversários temáticos ligados ao contexto do cenário, com diálogos curtos e objetivos claros.
+  - **Combate Baseado em Palavras & Frases em Mandarim**: em vez de golpes genéricos, o jogador usa palavras e frases reais (conectadas ao seu nível no FSRS/SRS, leitura contextual Putonghua e digitação/resposta situacional) para atacar, defender, negociar ou lançar magias — com recompensas e *loot* de vocabulário novo minerável para o SRS.
+
 ---
 
 ## Setor Extensão & Mídia Web (`mlab-extension-media`)

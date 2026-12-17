@@ -215,9 +215,12 @@
   }
 
   function renderPromptHeader(q) {
+    const isPinyinFallback = !q.has_pt && (q.prompt === q.display_pinyin || q.prompt === q.pinyin);
     const langTag = q.has_pt
       ? `<span class="lang-tag pt">PT</span>`
-      : `<span class="lang-tag en">EN</span>`;
+      : isPinyinFallback
+        ? `<span class="lang-tag">PINYIN</span>`
+        : `<span class="lang-tag en">EN</span>`;
     return `
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
         <span class="badge hsk">${challengeBadgeLabel(q.challenge_type)}</span>
