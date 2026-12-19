@@ -29,21 +29,21 @@ type HSKLevelProgress struct {
 
 // DashboardStats aggregates study queue counts, daily review metrics, and HSK progress.
 type DashboardStats struct {
-	HanziNew          int
-	HanziLearning     int
-	HanziDue          int
-	VocabNewEligible  int
-	VocabNewGated     int
-	VocabLearning     int
-	VocabDue          int
-	ReviewedToday     int
-	StreakDays        int
-	TotalHanziCards   int
-	TotalVocabCards   int
-	HanziReadyTotal   int
-	Settings          domain.UserSettings
-	HSK               []HSKLevelProgress
-	FSRS              FSRSAnalytics
+	HanziNew         int
+	HanziLearning    int
+	HanziDue         int
+	VocabNewEligible int
+	VocabNewGated    int
+	VocabLearning    int
+	VocabDue         int
+	ReviewedToday    int
+	StreakDays       int
+	TotalHanziCards  int
+	TotalVocabCards  int
+	HanziReadyTotal  int
+	Settings         domain.UserSettings
+	HSK              []HSKLevelProgress
+	FSRS             FSRSAnalytics
 }
 
 // StudyVocabPayload carries rich Mandarin fields for reviewing a vocabulary card.
@@ -454,6 +454,7 @@ func GetNextStudyCard(ctx context.Context, pool *pgxpool.Pool, userID, mode stri
 		return nil, err
 	}
 
+	dayStart := time.Now().UTC().Truncate(24 * time.Hour)
 	var newHanziToday, newVocabToday, reviewsToday int
 	if err := pool.QueryRow(ctx, `
 		SELECT
@@ -462,8 +463,8 @@ func GetNextStudyCard(ctx context.Context, pool *pgxpool.Pool, userID, mode stri
 			COUNT(*)
 		FROM public.review_logs rl
 		JOIN public.cards c ON c.id = rl.card_id
-		WHERE rl.user_id = $1::uuid AND rl.reviewed_at >= date_trunc('day', now())
-	`, userID).Scan(&newHanziToday, &newVocabToday, &reviewsToday); err != nil {
+		WHERE rl.user_id = $1::uuid AND rl.reviewed_at >= $2 AND rl.reviewed_at < $3
+	`, userID, dayStart, dayStart.Add(24*time.Hour)).Scan(&newHanziToday, &newVocabToday, &reviewsToday); err != nil {
 		return nil, fmt.Errorf("falha ao contar revisões diárias: %w", err)
 	}
 

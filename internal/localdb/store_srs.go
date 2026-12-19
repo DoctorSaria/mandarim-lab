@@ -403,7 +403,8 @@ func (s *Store) GetNextStudyCard(ctx context.Context, userID, mode string, engin
 	now := time.Now().UTC()
 	nowStr := formatTimeUTC(now)
 	aheadStr := formatTimeUTC(now.Add(15 * time.Minute))
-	dayStart := formatTimeUTC(time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC))
+	dayStart := now.Format(time.DateOnly)
+	dayEnd := now.AddDate(0, 0, 1).Format(time.DateOnly)
 
 	var newHanziToday, newVocabToday, reviewsToday int
 	if err := s.db.QueryRowContext(ctx, `
@@ -413,8 +414,8 @@ func (s *Store) GetNextStudyCard(ctx context.Context, userID, mode string, engin
 			COUNT(*)
 		FROM review_logs rl
 		JOIN cards c ON c.id = rl.card_id
-		WHERE rl.user_id = ? AND rl.reviewed_at >= ?
-	`, userID, dayStart).Scan(&newHanziToday, &newVocabToday, &reviewsToday); err != nil {
+		WHERE rl.user_id = ? AND rl.reviewed_at >= ? AND rl.reviewed_at < ?
+	`, userID, dayStart, dayEnd).Scan(&newHanziToday, &newVocabToday, &reviewsToday); err != nil {
 		return nil, err
 	}
 

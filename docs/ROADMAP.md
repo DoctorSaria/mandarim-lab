@@ -116,3 +116,9 @@ O projeto está organizado para entregar primeiro um **MVP v0.1 Completo e Usáv
 - [x] **Leitor Graduado `i+1` (`/reader`)**: termômetro de compreensão, Pinyin Inteligente (`smart` / `all` / `off`), cores Raio-X, biblioteca local em SQLite (`reader_texts`) + presets, inspetor 3 camadas com tradução IA e Plano de Estudo Hanzi-First por texto.
 - [x] **Jornada Progressiva de Frases (`/games`)**: substitui a UI legada por progressão sem repetição (cooldown 7d + XP/Nível), mistura Montagem com distratores, Lacuna (Cloze) e Digitação em **Mainland Putonghua** (Hanzi ou Pinyin `1–5` com *tone sandhi* e *erhua* `儿`), mineração em 1 clique na frase, frases próprias da internet e atalhos `Enter` / `R`.
 - [x] **TTS Universal Híbrido (`GET /api/v1/tts`)**: serve `.mp3` nativo local → cache em disco → TTS `zh-CN` online → fallback 100% offline por concatenação de `.mp3` locais (corrigindo reprodução no desktop Linux sem motor `speechSynthesis`).
+
+### Manutenção do Bloco I — Paridade e ciclo de vida
+
+- [x] Limites diários do PWA alinhados ao estudo local. Leitor mobile separa itens na fila de termos dominados.
+- [x] Biblioteca do Leitor, frases próprias e progresso dos Jogos sincronizados por conta após aplicar a migração `0006`. Frases próprias têm marcador e remoção replicada.
+- [x] Captura do HUD desacoplada de OCR e tradução. Trabalho em segundo plano cancelável, traduções reaproveitadas por caixa e testes de concorrência.

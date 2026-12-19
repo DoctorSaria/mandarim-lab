@@ -1,8 +1,7 @@
-import { $, escapeHTML, makeUUID } from "./config.js";
-import { idbGetAll, idbGetMeta, idbSetMeta } from "./idb.js";
+import { $, escapeHTML, makeUUID, POS_LABELS } from "./config.js";
+import { idbGetAll } from "./idb.js";
+import { listLearningLibrary, READER_TEXT, saveLearningLibraryItem } from "./learning.js";
 import { toSimplified } from "./trad2simp.js";
-
-const READER_TEXTS_KEY = "pwa_reader_texts_v1";
 
 const PRESETS = [
   {
@@ -22,10 +21,13 @@ const PRESETS = [
   },
 ];
 
-export function initReaderModule({ getCards, playAudio, mineHanzi, mineVocab }) {
+export function initReaderModule({ getKnowledge, playAudio, mineHanzi, mineVocab, onLibraryChange }) {
   let pinyinMode = "unknown"; // "unknown" | "all" | "none"
   let currentTitle = PRESETS[0].title;
   let currentBody = PRESETS[0].body;
+  let currentID = "";
+  let libraryMessage = "";
+  let libraryError = false;
   let savedTexts = [];
   let tokens = [];
   let activeTokIdx = -1;
@@ -38,16 +40,10 @@ export function initReaderModule({ getCards, playAudio, mineHanzi, mineVocab }) 
     const [hanziList, vocabList, saved] = await Promise.all([
       idbGetAll("dict_hanzi"),
       idbGetAll("dict_vocab"),
-      idbGetMeta(READER_TEXTS_KEY),
+      listLearningLibrary(READER_TEXT),
     ]);
-    savedTexts = Array.isArray(saved) ? saved : [];
-
-    const knownHanzi = new Set();
-    const knownVocab = new Set();
-    for (const sc of getCards?.() || []) {
-      if (sc?.Card?.SubjectType === "hanzi" && sc.Hanzi?.literal) knownHanzi.add(sc.Hanzi.literal);
-      if (sc?.Card?.SubjectType === "vocab" && sc.Vocab?.Simplified) knownVocab.add(sc.Vocab.Simplified);
-    }
+    savedTexts = saved;
+    const { readyHanzi, readyVocab, hanziWithCard, vocabWithCard } = getKnowledge();
 
     const hanziMap = new Map();
     for (const h of hanziList) if (h?.literal) hanziMap.set(h.literal, h);
@@ -71,7 +67,7 @@ export function initReaderModule({ getCards, playAudio, mineHanzi, mineVocab }) 
       let matched = "";
       for (let l = Math.min(4, chars.length - i); l >= 2; l--) {
         const sub = chars.slice(i, i + l).join("");
-        if (vocabMap.has(sub) || knownVocab.has(sub)) {
+        if (vocabMap.has(sub) || vocabWithCard.has(sub)) {
           matched = sub;
           break;
         }
@@ -83,21 +79,24 @@ export function initReaderModule({ getCards, playAudio, mineHanzi, mineVocab }) 
       let allKnown = true;
       const hanziDetails = runes.map((r) => {
         totalH++;
-        const hKnown = knownHanzi.has(r);
+        const hKnown = readyHanzi.has(r);
         if (hKnown) knownH++;
         else allKnown = false;
         const hRec = hanziMap.get(r);
         return {
           literal: r,
           pinyin: hRec?.pinyin_readings?.[0] || "",
-          meaning: hRec?.meanings_en?.[0] || "",
+          meaning: hRec?.meanings_pt?.[0] || hRec?.meanings_en?.[0] || "",
+          radical: hRec?.radical || "",
+          decomposition: hRec?.decomposition || "",
           isKnown: hKnown,
+          hasCard: hanziWithCard.has(r),
         };
       });
 
-      const hasVocabCard = knownVocab.has(matched);
+      const hasVocabCard = vocabWithCard.has(matched);
       const inCatalog = Boolean(vRec || (runes.length === 1 && hanziMap.has(matched)));
-      const isKnown = hasVocabCard || allKnown;
+      const isKnown = readyVocab.has(matched) || allKnown;
       if (!isKnown) seenNew.add(matched);
 
       const py = vRec?.pinyin || hanziDetails.map((h) => h.pinyin).filter(Boolean).join(" ");
@@ -109,6 +108,7 @@ export function initReaderModule({ getCards, playAudio, mineHanzi, mineVocab }) 
         isChinese: true,
         pinyin: py,
         meaning: mean,
+        posTags: vRec?.pos_tags || [],
         hskLevel: vRec?.hsk_level_min || 0,
         isKnown,
         hasVocabCard,
@@ -165,12 +165,21 @@ export function initReaderModule({ getCards, playAudio, mineHanzi, mineVocab }) 
           </div>
         </div>
         ${active.meaning ? `<div style="font-size:13px; color:#cbd5e1; margin:6px 0;">${escapeHTML(active.meaning)}</div>` : ""}
+        ${active.posTags.length ? `<div style="display:flex; gap:4px; flex-wrap:wrap;">
+          ${active.posTags.map((tag) => `<span class="badge">${escapeHTML(tag)}${POS_LABELS[tag] ? " · " + escapeHTML(POS_LABELS[tag]) : ""}</span>`).join("")}
+        </div>` : ""}
         <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
           ${active.hanzi
             .map((h) =>
-              h.isKnown
-                ? `<span class="badge" style="border-color:rgba(34,197,94,0.45); color:#86efac;"><strong>${escapeHTML(h.literal)}</strong> (${escapeHTML(h.pinyin)}) ✓ Nos cards</span>`
-                : `<button type="button" class="btn btn-ghost btn-sm" data-rmine-hanzi="${escapeHTML(h.literal)}"><strong>${escapeHTML(h.literal)}</strong> (${escapeHTML(h.pinyin)}) · ＋ Estudar Hanzi</button>`
+              `<div class="card" style="padding:8px;">
+                <strong>${escapeHTML(h.literal)}</strong> ${escapeHTML(h.pinyin)}
+                ${h.meaning ? `<div>${escapeHTML(h.meaning)}</div>` : ""}
+                ${h.radical || h.decomposition ? `<small>${[h.radical, h.decomposition].filter(Boolean).map(escapeHTML).join(" · ")}</small>` : ""}
+                <div>${h.hasCard
+                  ? `<span class="badge">${h.isKnown ? "Dominado" : "Na fila"}</span>`
+                  : `<button type="button" class="btn btn-ghost btn-sm" data-rmine-hanzi="${escapeHTML(h.literal)}">＋ Estudar Hanzi</button>`
+                }</div>
+              </div>`
             )
             .join("")}
         </div>
@@ -194,7 +203,7 @@ export function initReaderModule({ getCards, playAudio, mineHanzi, mineVocab }) 
             ${savedTexts.map((st, i) => `
               <span style="display:inline-flex; gap:3px; align-items:center;">
                 <button type="button" class="btn btn-ghost btn-sm" data-saved-idx="${i}">📌 ${escapeHTML(st.title)}</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-del-saved="${escapeHTML(st.id)}" title="Remover">✕</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-del-saved="${escapeHTML(st.id)}" aria-label="Remover ${escapeHTML(st.title)}">✕</button>
               </span>
             `).join("")}
           </div>` : ""}
@@ -214,10 +223,11 @@ export function initReaderModule({ getCards, playAudio, mineHanzi, mineVocab }) 
             <textarea id="pwa-reader-body-inp" class="input" rows="3" placeholder="Cole texto em mandarim aqui...">${escapeHTML(currentBody)}</textarea>
             <div style="display:flex; gap:6px; margin-top:6px;">
               <button type="button" class="btn btn-primary btn-sm" id="pwa-reader-analyze-btn">📖 Analisar i+1</button>
-              <button type="button" class="btn btn-blue btn-sm" id="pwa-reader-save-btn">💾 Salvar</button>
+              <button type="button" class="btn btn-blue btn-sm" id="pwa-reader-save-btn">${currentID ? "Salvar alterações" : "Salvar na biblioteca"}</button>
             </div>
           </div>
         </details>
+        ${libraryMessage ? `<div class="${libraryError ? "msg-err" : "msg-ok"}" role="status">${escapeHTML(libraryMessage)}</div>` : ""}
       </div>
 
       <div class="card reader-surface" id="pwa-reader-surface">${textHTML}</div>
@@ -230,6 +240,7 @@ export function initReaderModule({ getCards, playAudio, mineHanzi, mineVocab }) 
         if (!pr) return;
         currentTitle = pr.title;
         currentBody = pr.body;
+        currentID = "";
         activeTokIdx = -1;
         analyzeAndRender();
       });
@@ -239,16 +250,32 @@ export function initReaderModule({ getCards, playAudio, mineHanzi, mineVocab }) 
         const item = savedTexts[Number(s.dataset.savedIdx)];
         if (!item) return;
         currentTitle = item.title;
-        currentBody = item.body;
+        currentBody = item.content;
+        currentID = item.id;
         activeTokIdx = -1;
         analyzeAndRender();
       });
     }
     for (const d of root.querySelectorAll("[data-del-saved]")) {
       d.addEventListener("click", async () => {
-        savedTexts = savedTexts.filter((x) => x.id !== d.dataset.delSaved);
-        await idbSetMeta(READER_TEXTS_KEY, savedTexts);
-        renderUI();
+        d.disabled = true;
+        try {
+          await saveLearningLibraryItem(READER_TEXT, d.dataset.delSaved, null);
+          if (currentID === d.dataset.delSaved) {
+            currentID = "";
+            currentTitle = PRESETS[0].title;
+            currentBody = PRESETS[0].body;
+            activeTokIdx = -1;
+          }
+          libraryMessage = "Texto removido da biblioteca.";
+          libraryError = false;
+          onLibraryChange();
+          await analyzeAndRender();
+        } catch (err) {
+          libraryMessage = err.message;
+          libraryError = true;
+          renderUI();
+        }
       });
     }
     for (const m of root.querySelectorAll("[data-pymode]")) {
@@ -264,12 +291,24 @@ export function initReaderModule({ getCards, playAudio, mineHanzi, mineVocab }) 
       activeTokIdx = -1;
       analyzeAndRender();
     });
-    $("pwa-reader-save-btn")?.addEventListener("click", async () => {
+    $("pwa-reader-save-btn")?.addEventListener("click", async (event) => {
+      const button = event.currentTarget;
       currentTitle = $("pwa-reader-title-inp")?.value.trim() || "Texto salvo";
       currentBody = $("pwa-reader-body-inp")?.value.trim() || currentBody;
-      savedTexts.unshift({ id: makeUUID(), title: currentTitle, body: currentBody });
-      await idbSetMeta(READER_TEXTS_KEY, savedTexts);
-      analyzeAndRender();
+      button.disabled = true;
+      try {
+        const id = currentID || makeUUID();
+        await saveLearningLibraryItem(READER_TEXT, id, { title: currentTitle, content: currentBody });
+        currentID = id;
+        libraryMessage = "Texto salvo na biblioteca.";
+        libraryError = false;
+        onLibraryChange();
+        await analyzeAndRender();
+      } catch (err) {
+        libraryMessage = err.message;
+        libraryError = true;
+        renderUI();
+      }
     });
     $("pwa-reader-surface")?.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-rtok]");

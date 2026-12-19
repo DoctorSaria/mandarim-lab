@@ -35,12 +35,19 @@
         </div>
         <div class="topbar-right">
           <button
+            id="btn-pwa-pleco-search"
+            type="button"
+            class="topbar-pill hidden"
+            aria-label="Buscar rápido no Pleco"
+            title="Buscar no Pleco (Ctrl+Espaço)"
+          >🔍</button>
+          <button
             id="btn-pwa-ime"
             type="button"
             class="topbar-pill ime-toggle-btn"
             data-pwa-ime-toggle="1"
             aria-pressed="false"
-            title="Alternar teclado Hanzi offline (Alt+Z ou Ctrl+Espaço)"
+            title="Alternar teclado Hanzi offline (Alt+Z)"
           >
             <span>⌨️</span>
             <span data-pwa-ime-label>PT</span>
@@ -105,6 +112,7 @@
         <div class="pwa-drawer-group-title">Atalhos (1 mão no teclado)</div>
         <div class="shortcut-grid">
           <span><kbd>Tab</kbd> Menu</span>
+          <span><kbd>Ctrl+Espaço</kbd> Buscar Pleco</span>
           <span><kbd>Alt+Z</kbd> Teclado 汉字</span>
           <span><kbd>Espaço</kbd>/<kbd>F</kbd> Virar</span>
           <span><kbd>E</kbd>/<kbd>R</kbd> Áudio</span>
@@ -316,6 +324,17 @@
           </div>
 
           <div class="card">
+            <h2 class="card-title">Dicionário Rápido (Pleco)</h2>
+            <p style="margin:0 0 8px; font-size:12px; color:var(--muted);">
+              Define o comportamento da lupa 🔍 no topo e de <kbd>Ctrl+Espaço</kbd>.
+            </p>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm btn-primary" data-pwa-pleco-mode="overlay">🪟 Sobreposto (Padrão)</button>
+              <button type="button" class="btn btn-sm btn-ghost" data-pwa-pleco-mode="page">📄 Aba Dicionário</button>
+            </div>
+          </div>
+
+          <div class="card">
             <h2 class="card-title">Projeto Supabase &amp; Sessão</h2>
             <div style="font-size:12px; color: var(--muted); word-break:break-all; margin-bottom:10px;">
               URL: <span id="cfg-url-display">-</span>
@@ -325,6 +344,20 @@
         </div>
       </section>
     </main>
+
+    <div id="pwa-pleco-overlay-backdrop" class="pwa-pleco-backdrop hidden" aria-hidden="true"></div>
+    <section id="pwa-pleco-overlay" class="pwa-pleco-sheet hidden" role="dialog" aria-modal="true" aria-label="Busca rápida no Pleco" aria-hidden="true">
+      <div class="pwa-pleco-head">
+        <span style="font-size:12px; font-weight:800; color:var(--gold); white-space:nowrap;">📚 Pleco</span>
+        <input id="pwa-pleco-quick-q" class="input" style="flex:1; min-width:120px; padding:7px 10px; font-size:13.5px;" type="search" placeholder="Hanzi, pinyin, PT/EN..." />
+        <button id="pwa-pleco-mode-btn" type="button" class="btn btn-ghost btn-sm" title="Alternar modo sobreposto / aba">🪟</button>
+        <button id="pwa-pleco-close" type="button" class="btn btn-ghost btn-sm" aria-label="Fechar Pleco">✕</button>
+      </div>
+      <div class="pwa-pleco-body">
+        <div id="pwa-pleco-quick-results" class="pwa-pleco-results"></div>
+        <div id="pwa-pleco-overlay-detail" class="hidden"></div>
+      </div>
+    </section>
 
     <nav id="pwa-bottom-nav" class="pwa-bottom-nav hidden" aria-label="Navegação principal">
       <div class="pwa-bottom-nav-inner">

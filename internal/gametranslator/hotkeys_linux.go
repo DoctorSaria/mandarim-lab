@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -69,8 +70,8 @@ func (l *EvdevHotkeyListener) UpdateConfig(cfg HUDConfig) {
 	l.mu.Unlock()
 }
 
-// Start opens readable `/dev/input/event*` devices and dispatches matching combos until ctx cancels.
-func (l *EvdevHotkeyListener) Start(ctx context.Context) {
+// Run opens readable `/dev/input/event*` devices and waits for all readers to close.
+func (l *EvdevHotkeyListener) Run(ctx context.Context) {
 	if l == nil || l.onAction == nil {
 		return
 	}
@@ -81,7 +82,7 @@ func (l *EvdevHotkeyListener) Start(ctx context.Context) {
 
 	var files []*os.File
 	for _, devPath := range matches {
-		f, err := os.OpenFile(devPath, os.O_RDONLY, 0)
+		f, err := os.OpenFile(devPath, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 		if err != nil {
 			continue
 		}
@@ -95,20 +96,22 @@ func (l *EvdevHotkeyListener) Start(ctx context.Context) {
 
 	log.Printf("[hud-hotkeys] evdev ativo em %d dispositivo(s) de entrada", len(files))
 
-	go func() {
-		<-ctx.Done()
+	stop := context.AfterFunc(ctx, func() {
 		for _, f := range files {
-			_ = f.Close()
+			_ = f.Close() // Closing a reader that already returned is harmless.
 		}
-	}()
+	})
+	defer stop()
 
+	var readers sync.WaitGroup
 	for _, f := range files {
-		go l.readDeviceLoop(ctx, f)
+		readers.Go(func() { l.readDeviceLoop(ctx, f) })
 	}
+	readers.Wait()
 }
 
 func (l *EvdevHotkeyListener) readDeviceLoop(ctx context.Context, f *os.File) {
-	defer func() { _ = f.Close() }()
+	defer f.Close()
 
 	var (
 		buf    [inputEventSize]byte

@@ -2,12 +2,8 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
 	"fmt"
 	"strings"
-	"sync"
-	"time"
-	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -20,7 +16,7 @@ import (
 
 // SyncController abstracts background SQLite <-> Supabase sync status and triggers.
 type SyncController interface {
-	Status() localdb.SyncStatus
+	Status(context.Context) localdb.SyncStatus
 	SyncNow(ctx context.Context) error
 	Trigger()
 }
@@ -85,12 +81,7 @@ type APIStore interface {
 }
 
 type pgStore struct {
-	pool           *pgxpool.Pool
-	readerMu       sync.Mutex
-	readerTexts    []supabase.SavedReaderText
-	gameMu         sync.Mutex
-	gameProgress   map[string]supabase.SentenceProgressRecord
-	customGameSent []supabase.CustomGameSentence
+	pool *pgxpool.Pool
 }
 
 func (s *pgStore) GetHanziDetail(ctx context.Context, userID, literal string) (supabase.HanziDetail, error) {
@@ -173,172 +164,128 @@ func (s *pgStore) UnlockRadicalHanzi(ctx context.Context, userID, radicalChar st
 	return supabase.UnlockRadicalHanzi(ctx, s.pool, userID, radicalChar, batchSize)
 }
 
-func (s *pgStore) ListReaderTexts(_ context.Context, _ string, limit int) ([]supabase.SavedReaderText, error) {
-	s.readerMu.Lock()
-	defer s.readerMu.Unlock()
-	if limit <= 0 || limit > len(s.readerTexts) {
-		limit = len(s.readerTexts)
+func (s *pgStore) ListReaderTexts(ctx context.Context, userID string, limit int) ([]supabase.SavedReaderText, error) {
+	items, err := supabase.ListLearningItems(ctx, s.pool, userID)
+	if err != nil {
+		return nil, err
 	}
-	out := make([]supabase.SavedReaderText, limit)
-	copy(out, s.readerTexts[:limit])
-	return out, nil
+	return items.ReaderTexts(limit)
 }
 
-func (s *pgStore) GetReaderText(_ context.Context, _, textID string) (supabase.SavedReaderText, error) {
-	s.readerMu.Lock()
-	defer s.readerMu.Unlock()
-	for _, it := range s.readerTexts {
-		if it.ID == textID {
-			return it, nil
+func (s *pgStore) GetReaderText(ctx context.Context, userID, id string) (supabase.SavedReaderText, error) {
+	items, err := supabase.ListLearningItems(ctx, s.pool, userID)
+	if err != nil {
+		return supabase.SavedReaderText{}, err
+	}
+	for _, item := range items {
+		if item.Kind == supabase.LearningReaderText && item.ID == id && !item.Deleted {
+			return item.ReaderText()
 		}
 	}
 	return supabase.SavedReaderText{}, domain.ErrNotFound
 }
 
-func (s *pgStore) SaveReaderText(_ context.Context, _, textID, title, content string) (supabase.SavedReaderText, error) {
-	clean := strings.TrimSpace(content)
-	if clean == "" {
-		return supabase.SavedReaderText{}, fmt.Errorf("%w: texto não pode ser vazio", domain.ErrInvalidInput)
+func (s *pgStore) saveLearningItem(ctx context.Context, item supabase.LearningItem) (supabase.LearningItem, error) {
+	items, err := supabase.ListLearningItems(ctx, s.pool, item.UserID)
+	if err != nil {
+		return item, err
 	}
-	t := strings.TrimSpace(title)
-	if t == "" {
-		t = "Texto salvo"
-	}
-	id := strings.TrimSpace(textID)
-	if id == "" {
-		var b [16]byte
-		_, _ = rand.Read(b[:])
-		id = fmt.Sprintf("%x", b[:])
-	}
-	item := supabase.SavedReaderText{
-		ID:        id,
-		Title:     t,
-		Content:   clean,
-		CharCount: utf8.RuneCountInString(clean),
-		UpdatedAt: time.Now(),
-	}
-	s.readerMu.Lock()
-	defer s.readerMu.Unlock()
-	for i := range s.readerTexts {
-		if s.readerTexts[i].ID == id {
-			s.readerTexts[i] = item
-			return item, nil
+	for _, prev := range items {
+		if prev.Kind == item.Kind && prev.ID == item.ID {
+			if prev.Deleted {
+				return item, domain.ErrNotFound
+			}
+			item = item.PutAfter(prev.UpdatedAt)
+			return item, supabase.ApplyLearningItem(ctx, s.pool, item)
 		}
 	}
-	s.readerTexts = append([]supabase.SavedReaderText{item}, s.readerTexts...)
-	return item, nil
+	if item.Deleted {
+		return item, domain.ErrNotFound
+	}
+	return item, supabase.ApplyLearningItem(ctx, s.pool, item)
 }
 
-func (s *pgStore) DeleteReaderText(_ context.Context, _, textID string) error {
-	s.readerMu.Lock()
-	defer s.readerMu.Unlock()
-	for i := range s.readerTexts {
-		if s.readerTexts[i].ID == textID {
-			s.readerTexts = append(s.readerTexts[:i], s.readerTexts[i+1:]...)
-			return nil
+func (s *pgStore) SaveReaderText(ctx context.Context, userID, id, title, content string) (supabase.SavedReaderText, error) {
+	item, err := supabase.NewReaderItem(userID, id, title, content)
+	if err != nil {
+		return supabase.SavedReaderText{}, err
+	}
+	item, err = s.saveLearningItem(ctx, item)
+	if err != nil {
+		return supabase.SavedReaderText{}, err
+	}
+	return item.ReaderText()
+}
+
+func (s *pgStore) DeleteReaderText(ctx context.Context, userID, id string) error {
+	_, err := s.saveLearningItem(ctx, supabase.NewLearningDeletion(userID, supabase.LearningReaderText, id))
+	return err
+}
+
+func (s *pgStore) GetGameProgressSummary(ctx context.Context, userID string) (supabase.GameProgressSummary, error) {
+	items, err := supabase.ListLearningItems(ctx, s.pool, userID)
+	if err != nil {
+		return supabase.GameProgressSummary{}, err
+	}
+	_, summary, err := items.Progress()
+	return summary, err
+}
+
+func (s *pgStore) RecordGameSentenceResult(ctx context.Context, userID, key, challenge string, correct bool) (supabase.GameProgressSummary, error) {
+	key = strings.TrimSpace(key)
+	if userID != "" && key != "" {
+		if err := supabase.RecordGameAttempt(ctx, s.pool, userID, key, challenge, correct); err != nil {
+			return supabase.GameProgressSummary{}, err
 		}
 	}
-	return domain.ErrNotFound
+	return s.GetGameProgressSummary(ctx, userID)
 }
 
-func (s *pgStore) GetGameProgressSummary(_ context.Context, _ string) (supabase.GameProgressSummary, error) {
-	s.gameMu.Lock()
-	defer s.gameMu.Unlock()
-	return computeMemGameSummary(s.gameProgress, len(s.customGameSent)), nil
+func (s *pgStore) ListCustomGameSentences(ctx context.Context, userID string, limit int) ([]supabase.CustomGameSentence, error) {
+	items, err := supabase.ListLearningItems(ctx, s.pool, userID)
+	if err != nil {
+		return nil, err
+	}
+	return items.CustomSentences(limit)
 }
 
-func (s *pgStore) RecordGameSentenceResult(_ context.Context, _, sentenceKey, challengeType string, correct bool) (supabase.GameProgressSummary, error) {
-	s.gameMu.Lock()
-	defer s.gameMu.Unlock()
-	if s.gameProgress == nil {
-		s.gameProgress = make(map[string]supabase.SentenceProgressRecord)
+func (s *pgStore) AddCustomGameSentence(ctx context.Context, userID, chineseText, pinyinText, translationPT, sourceNote string) (supabase.CustomGameSentence, error) {
+	item, err := supabase.NewCustomSentenceItem(userID, chineseText, pinyinText, translationPT, sourceNote)
+	if err != nil {
+		return supabase.CustomGameSentence{}, err
 	}
-	rec := s.gameProgress[sentenceKey]
-	rec.SentenceKey = sentenceKey
-	rec.SeenCount++
-	if correct {
-		rec.PassCount++
-		tier := 1
-		if challengeType == "typing" || challengeType == "cloze" {
-			tier = 2
-		}
-		if tier > rec.MasteryTier {
-			rec.MasteryTier = tier
-		}
-	} else {
-		rec.FailCount++
+	if err := supabase.ApplyLearningItem(ctx, s.pool, item); err != nil {
+		return supabase.CustomGameSentence{}, err
 	}
-	rec.LastSeenAt = time.Now().UTC()
-	s.gameProgress[sentenceKey] = rec
-	return computeMemGameSummary(s.gameProgress, len(s.customGameSent)), nil
+	return item.CustomSentence()
 }
 
-func (s *pgStore) ListCustomGameSentences(_ context.Context, _ string, limit int) ([]supabase.CustomGameSentence, error) {
-	s.gameMu.Lock()
-	defer s.gameMu.Unlock()
-	if limit <= 0 || limit > len(s.customGameSent) {
-		limit = len(s.customGameSent)
-	}
-	out := make([]supabase.CustomGameSentence, limit)
-	copy(out, s.customGameSent[:limit])
-	return out, nil
+func (s *pgStore) DeleteCustomGameSentence(ctx context.Context, userID, id string) error {
+	_, err := s.saveLearningItem(ctx, supabase.NewLearningDeletion(userID, supabase.LearningCustomSentence, id))
+	return err
 }
 
-func (s *pgStore) AddCustomGameSentence(_ context.Context, _, chineseText, pinyinText, translationPT, sourceNote string) (supabase.CustomGameSentence, error) {
-	zh := strings.TrimSpace(chineseText)
-	if len(domain.ExtractHanziRunes(zh)) < 2 {
-		return supabase.CustomGameSentence{}, fmt.Errorf("%w: informe uma frase com pelo menos 2 Hanzi", domain.ErrInvalidInput)
+func (s *pgStore) ListProgressiveGameCandidates(ctx context.Context, userID string, known *dictionary.UserKnownSnapshot, track string, limit int) ([]supabase.GameCandidateSentence, error) {
+	items, err := supabase.ListLearningItems(ctx, s.pool, userID)
+	if err != nil {
+		return nil, err
 	}
-	var b [16]byte
-	_, _ = rand.Read(b[:])
-	item := supabase.CustomGameSentence{
-		ID:            fmt.Sprintf("%x", b[:]),
-		ChineseText:   zh,
-		PinyinText:    strings.TrimSpace(pinyinText),
-		TranslationPT: strings.TrimSpace(translationPT),
-		SourceNote:    strings.TrimSpace(sourceNote),
-		CreatedAt:     time.Now().UTC(),
+	custom, err := items.CustomSentences(100)
+	if err != nil {
+		return nil, err
 	}
-	s.gameMu.Lock()
-	s.customGameSent = append([]supabase.CustomGameSentence{item}, s.customGameSent...)
-	s.gameMu.Unlock()
-	return item, nil
-}
-
-func (s *pgStore) DeleteCustomGameSentence(_ context.Context, _, id string) error {
-	s.gameMu.Lock()
-	defer s.gameMu.Unlock()
-	for i := range s.customGameSent {
-		if s.customGameSent[i].ID == id {
-			s.customGameSent = append(s.customGameSent[:i], s.customGameSent[i+1:]...)
-			return nil
-		}
+	progress, _, err := items.Progress()
+	if err != nil {
+		return nil, err
 	}
-	return domain.ErrNotFound
-}
-
-func (s *pgStore) ListProgressiveGameCandidates(ctx context.Context, _ string, known *dictionary.UserKnownSnapshot, track string, limit int) ([]supabase.GameCandidateSentence, error) {
-	s.gameMu.Lock()
-	customCopy := append([]supabase.CustomGameSentence(nil), s.customGameSent...)
-	progCopy := make(map[string]supabase.SentenceProgressRecord, len(s.gameProgress))
-	for k, v := range s.gameProgress {
-		progCopy[k] = v
-	}
-	s.gameMu.Unlock()
-
 	var out []supabase.GameCandidateSentence
-	for _, c := range customCopy {
+	for _, c := range custom {
 		key := "custom:" + c.ID
 		out = append(out, supabase.GameCandidateSentence{
 			ExampleSentence: supabase.ExampleSentence{
-				ChineseText:   c.ChineseText,
-				PinyinText:    c.PinyinText,
-				TranslationPT: c.TranslationPT,
+				ChineseText: c.ChineseText, PinyinText: c.PinyinText, TranslationPT: c.TranslationPT,
 			},
-			SentenceKey: key,
-			Source:      "custom",
-			SourceNote:  c.SourceNote,
-			Progress:    progCopy[key],
+			SentenceKey: key, Source: "custom", SourceNote: c.SourceNote, Progress: progress[key],
 		})
 	}
 	if track == "custom" {
@@ -351,37 +298,15 @@ func (s *pgStore) ListProgressiveGameCandidates(ctx context.Context, _ string, k
 	for _, ex := range pgList {
 		key := fmt.Sprintf("tat:%d", ex.TatoebaID)
 		out = append(out, supabase.GameCandidateSentence{
-			ExampleSentence: ex,
-			SentenceKey:     key,
-			Source:          "tatoeba",
-			Progress:        progCopy[key],
+			ExampleSentence: ex, SentenceKey: key, Source: "tatoeba", Progress: progress[key],
 		})
 	}
 	return out, nil
 }
 
-func computeMemGameSummary(prog map[string]supabase.SentenceProgressRecord, customCount int) supabase.GameProgressSummary {
-	totalXP, mastered := 0, 0
-	for _, rec := range prog {
-		totalXP += rec.PassCount*25 + rec.MasteryTier*15
-		if rec.PassCount > 0 {
-			mastered++
-		}
-	}
-	return supabase.GameProgressSummary{
-		Level:         1 + (totalXP / 250),
-		TotalXP:       totalXP,
-		LevelXP:       totalXP % 250,
-		NextLevelXP:   250,
-		MasteredCount: mastered,
-		SeenCount:     len(prog),
-		CustomCount:   customCount,
-	}
-}
-
 type postgresSyncStatusOnly struct{}
 
-func (postgresSyncStatusOnly) Status() localdb.SyncStatus {
+func (postgresSyncStatusOnly) Status(context.Context) localdb.SyncStatus {
 	return localdb.SyncStatus{
 		Mode:   "postgres",
 		Online: true,

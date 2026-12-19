@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -182,7 +181,7 @@ func runAll(ctx context.Context, args []string) error {
 
 	if !*skipAudio {
 		fmt.Printf("[anki] Extraindo áudios .mp3 para %s...\n", filepath.Join(mediaDir, "cmn"))
-		aStats, err := anki.ExtractAudio(ctx, apkgPath, mediaDir, runtime.NumCPU())
+		aStats, err := anki.ExtractAudio(ctx, apkgPath, mediaDir, 0)
 		if err != nil {
 			return err
 		}
@@ -486,12 +485,9 @@ func runUploadAudio(ctx context.Context, args []string) error {
 		Force:         *force,
 		OnlyAudioKeys: onlyKeys,
 	})
-	if err != nil {
-		return err
-	}
-	fmt.Printf("[upload-audio] Concluído em %v: candidatos=%d enviados=%d já_em_cache=%d falhas=%d\n",
+	fmt.Printf("[upload-audio] Resultado em %v: candidatos=%d enviados=%d já_em_cache=%d falhas=%d\n",
 		time.Since(tStart).Round(time.Millisecond), stats.TotalCandidates, stats.Uploaded, stats.SkippedCached, stats.Failed)
-	return nil
+	return err
 }
 
 func envOrDefault(key, fallback string) string {

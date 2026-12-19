@@ -13,6 +13,8 @@ import (
 type DictionaryEntryData struct {
 	Surface      string
 	FocusChar    string
+	TargetID     string
+	FeedbackID   string
 	Word         *dictionary.WordLayer
 	Hanzi        []dictionary.HanziLayer
 	PoS          []dictionary.PoSTag
@@ -20,6 +22,31 @@ type DictionaryEntryData struct {
 	Confusables  []dictionary.ConfusableHint
 	FamilyWords  []dictionary.SearchHit
 	Examples     []supabase.ExampleSentence
+}
+
+func entryTargetSel(d DictionaryEntryData) string {
+	if strings.TrimSpace(d.TargetID) == "" {
+		return "#dict-detail"
+	}
+	return "#" + d.TargetID
+}
+
+func entryFeedbackID(d DictionaryEntryData) string {
+	if strings.TrimSpace(d.FeedbackID) == "" {
+		return "dict-mine-feedback"
+	}
+	return d.FeedbackID
+}
+
+func entryFeedbackSel(d DictionaryEntryData) string {
+	return "#" + entryFeedbackID(d)
+}
+
+func entryTargetQuery(d DictionaryEntryData) string {
+	if strings.TrimSpace(d.TargetID) == "" || d.TargetID == "dict-detail" {
+		return ""
+	}
+	return "&target=" + url.QueryEscape(d.TargetID)
 }
 
 templ DictionaryPage(query, radical string, strokes, hsk int, hits []dictionary.SearchHit, entry *DictionaryEntryData) {
@@ -158,10 +185,22 @@ templ DictionaryEntryDetail(d DictionaryEntryData) {
 						for _, s := range d.Word.Syllables {
 							<span class={ fmt.Sprintf("tone-%d", s.Tone) }>{ s.Text }</span>
 						}
-						if d.Word.AudioURL != "" {
-							<audio id="dict-word-audio" src={ d.Word.AudioURL } preload="none"></audio>
-							<button class="btn btn-ghost btn-sm" type="button" onclick="document.getElementById('dict-word-audio')?.play()">🔊 Áudio</button>
-						}
+						<button
+							class="btn btn-ghost btn-sm"
+							type="button"
+							data-pleco-speak={ d.Surface }
+							data-audio-url={ d.Word.AudioURL }
+							title="Ouvir pronúncia (com fallback TTS)"
+						>🔊 Ouvir</button>
+					</div>
+				} else {
+					<div class="pinyin-row" style="justify-content: flex-start; font-size: 20px; margin-top: 2px;">
+						<button
+							class="btn btn-ghost btn-sm"
+							type="button"
+							data-pleco-speak={ d.Surface }
+							title="Ouvir pronúncia (TTS)"
+						>🔊 Ouvir</button>
 					</div>
 				}
 			</div>
@@ -173,7 +212,7 @@ templ DictionaryEntryDetail(d DictionaryEntryData) {
 							✓ Já nos seus cards ({ formatStatePT(domainState(d.Word.CardStatus)) })
 						</span>
 					} else {
-						<form hx-post="/dictionary/mine-vocab" hx-target="#dict-mine-feedback" hx-swap="innerHTML">
+						<form hx-post="/dictionary/mine-vocab" hx-target={ entryFeedbackSel(d) } hx-swap="innerHTML">
 							<input type="hidden" name="simplified" value={ d.Word.Simplified }/>
 							<input type="hidden" name="traditional" value={ d.Word.Traditional }/>
 							<input type="hidden" name="pinyin" value={ d.Word.Pinyin }/>
@@ -187,7 +226,7 @@ templ DictionaryEntryDetail(d DictionaryEntryData) {
 			</div>
 		</div>
 
-		<div id="dict-mine-feedback" style="margin-top: 8px;"></div>
+		<div id={ entryFeedbackID(d) } style="margin-top: 8px;"></div>
 
 		if len(d.PoS) > 0 {
 			<div class="pos-list" style="justify-content: flex-start;">
@@ -218,8 +257,8 @@ templ DictionaryEntryDetail(d DictionaryEntryData) {
 						<button
 							type="button"
 							class={ "hanzi-chip-btn", templ.KV("active-dict-tile", h.Literal == d.FocusChar) }
-							hx-get={ "/dictionary/entry?q=" + url.QueryEscape(d.Surface) + "&char=" + url.QueryEscape(h.Literal) }
-							hx-target="#dict-detail"
+							hx-get={ "/dictionary/entry?q=" + url.QueryEscape(d.Surface) + "&char=" + url.QueryEscape(h.Literal) + entryTargetQuery(d) }
+							hx-target={ entryTargetSel(d) }
 							hx-swap="innerHTML"
 						>
 							<span class="hz-lit">{ h.Literal }</span>
@@ -281,7 +320,7 @@ templ DictionaryEntryDetail(d DictionaryEntryData) {
 							✓ Hanzi { d.ActiveDetail.Literal } já nos cards
 						</span>
 					} else {
-						<form hx-post="/dictionary/mine-hanzi" hx-target="#dict-mine-feedback" hx-swap="innerHTML">
+						<form hx-post="/dictionary/mine-hanzi" hx-target={ entryFeedbackSel(d) } hx-swap="innerHTML">
 							<input type="hidden" name="literal" value={ d.ActiveDetail.Literal }/>
 							<input type="hidden" name="sentence" value={ d.Surface }/>
 							<button class="btn btn-blue btn-sm" type="submit">
@@ -302,8 +341,8 @@ templ DictionaryEntryDetail(d DictionaryEntryData) {
 							<button
 								type="button"
 								class="confusable-char-btn"
-								hx-get={ "/dictionary/entry?q=" + url.QueryEscape(c.Literal) }
-								hx-target="#dict-detail"
+								hx-get={ "/dictionary/entry?q=" + url.QueryEscape(c.Literal) + entryTargetQuery(d) }
+								hx-target={ entryTargetSel(d) }
 								hx-swap="innerHTML"
 							>{ c.Literal }</button>
 							<div>
@@ -333,8 +372,8 @@ templ DictionaryEntryDetail(d DictionaryEntryData) {
 						<button
 							type="button"
 							class="hanzi-chip-btn"
-							hx-get={ "/dictionary/entry?q=" + url.QueryEscape(fw.Simplified) }
-							hx-target="#dict-detail"
+							hx-get={ "/dictionary/entry?q=" + url.QueryEscape(fw.Simplified) + entryTargetQuery(d) }
+							hx-target={ entryTargetSel(d) }
 							hx-swap="innerHTML"
 						>
 							<span class="hz-lit" style="font-size: 18px;">{ fw.Simplified }</span>

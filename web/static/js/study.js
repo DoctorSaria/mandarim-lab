@@ -165,6 +165,9 @@
     if (window.MandarimNav && typeof window.MandarimNav.isDrawerOpen === "function" && window.MandarimNav.isDrawerOpen()) {
       return;
     }
+    if (window.MandarimPleco && typeof window.MandarimPleco.isOverlayOpen === "function" && window.MandarimPleco.isOverlayOpen()) {
+      return;
+    }
 
     const stage = document.getElementById("study-stage");
     if (!stage) return;

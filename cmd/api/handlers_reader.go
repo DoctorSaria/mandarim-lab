@@ -92,7 +92,8 @@ func (s *Server) handleReaderAnalyze(w http.ResponseWriter, r *http.Request) {
 		activeID = item.ID
 		title = item.Title
 		rawText = item.Content
-		flash = fmt.Sprintf("✓ Texto %q salvo na sua biblioteca local.", item.Title)
+		s.triggerSync()
+		flash = fmt.Sprintf("✓ Texto %q salvo na sua biblioteca.", item.Title)
 	}
 
 	saved, err := s.store.ListReaderTexts(r.Context(), userID, 20)
@@ -132,6 +133,7 @@ func (s *Server) handleReaderDeleteText(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
+	s.triggerSync()
 	w.WriteHeader(http.StatusOK)
 }
 

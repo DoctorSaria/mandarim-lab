@@ -1,0 +1,180 @@
+package localdb
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/rubuska/mandarim-lab/internal/domain"
+	"github.com/rubuska/mandarim-lab/internal/supabase"
+)
+
+const learningTimeLayout = "2006-01-02T15:04:05.000Z"
+
+const learningSchema = `CREATE TABLE IF NOT EXISTS learning_items (
+	user_id TEXT NOT NULL,
+	kind TEXT NOT NULL CHECK (kind IN ('reader_text', 'custom_sentence', 'game_progress')),
+	item_id TEXT NOT NULL,
+	revision TEXT NOT NULL,
+	updated_at TEXT NOT NULL,
+	deleted INTEGER NOT NULL CHECK (deleted IN (0, 1)),
+	data TEXT NOT NULL CHECK (json_valid(data)),
+	PRIMARY KEY (user_id, kind, item_id)
+);`
+
+func (s *Store) importLegacyLearning(ctx context.Context) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("falha ao iniciar importação da biblioteca: %w", err)
+	}
+	defer tx.Rollback() // Uma transação confirmada já está encerrada.
+	replica := newUUID()
+	err = tx.QueryRowContext(ctx, `
+		INSERT INTO sync_meta (key, value) VALUES ('learning_replica', ?)
+		ON CONFLICT (key) DO NOTHING RETURNING value
+	`, replica).Scan(&replica)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil // A biblioteca e o marcador são gravados juntos.
+	}
+	if err != nil {
+		return fmt.Errorf("falha ao registrar dispositivo da biblioteca: %w", err)
+	}
+
+	// The old tables remain readable by older desktops. New versions never
+	// write to them. Each existing row is seeded only once.
+	_, err = tx.ExecContext(ctx, `
+		INSERT INTO learning_items (user_id, kind, item_id, revision, updated_at, deleted, data)
+		SELECT user_id, 'reader_text', id, ?,
+		       COALESCE(strftime('%Y-%m-%dT%H:%M:%fZ', updated_at), '1970-01-01T00:00:00.000Z'), 0,
+		       json_object('title', title, 'content', content)
+		FROM reader_texts
+		UNION ALL
+		SELECT user_id, 'custom_sentence', id, ?,
+		       COALESCE(strftime('%Y-%m-%dT%H:%M:%fZ', created_at), '1970-01-01T00:00:00.000Z'), 0,
+		       json_object('chinese_text', chinese_text, 'pinyin_text', pinyin_text,
+		                   'translation_pt', translation_pt, 'source_note', source_note)
+		FROM custom_game_sentences
+		UNION ALL
+		SELECT user_id, 'game_progress', ? || '/' || sentence_key, ?,
+		       COALESCE(strftime('%Y-%m-%dT%H:%M:%fZ', last_seen_at), '1970-01-01T00:00:00.000Z'), 0,
+		       json_object('sentence_key', sentence_key, 'seen_count', seen_count, 'pass_count', pass_count,
+		                   'fail_count', fail_count, 'mastery_tier', mastery_tier)
+		FROM game_sentence_progress
+	`, replica, replica, replica, replica)
+	if err != nil {
+		return fmt.Errorf("falha ao importar biblioteca local: %w", err)
+	}
+	_, err = tx.ExecContext(ctx, `
+		INSERT INTO sync_outbox (entity_type, entity_id, op, payload_json, created_at)
+		SELECT 'learning_item', item_id, 'upsert', json_object(
+		    'user_id', user_id, 'kind', kind, 'item_id', item_id, 'revision', revision,
+		    'updated_at', updated_at, 'deleted', json('false'), 'data', json(data)), ?
+		FROM learning_items
+	`, time.Now().UTC().Format(learningTimeLayout))
+	if err != nil {
+		return fmt.Errorf("falha ao enfileirar biblioteca importada: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("falha ao confirmar a importação da biblioteca: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) listLearningItems(ctx context.Context, userID string) (supabase.LearningItems, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT kind, item_id, revision, updated_at, deleted, data
+		FROM learning_items WHERE user_id = ? ORDER BY kind, item_id
+	`, userID)
+	if err != nil {
+		return nil, fmt.Errorf("falha ao abrir biblioteca local: %w", err)
+	}
+	defer rows.Close()
+	var items supabase.LearningItems
+	for rows.Next() {
+		item := supabase.LearningItem{UserID: userID}
+		var updated, data string
+		if err := rows.Scan(&item.Kind, &item.ID, &item.Revision, &updated, &item.Deleted, &data); err != nil {
+			return nil, fmt.Errorf("falha ao ler biblioteca local: %w", err)
+		}
+		item.UpdatedAt = parseTimeUTC(updated)
+		item.Data = json.RawMessage(data)
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("falha ao percorrer biblioteca local: %w", err)
+	}
+	return items, nil
+}
+
+func storeLearningItem(ctx context.Context, tx *sql.Tx, item supabase.LearningItem) error {
+	_, err := tx.ExecContext(ctx, `
+		INSERT INTO learning_items (user_id, kind, item_id, revision, updated_at, deleted, data)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(user_id, kind, item_id) DO UPDATE SET
+			revision = excluded.revision, updated_at = excluded.updated_at,
+			deleted = excluded.deleted, data = excluded.data
+		WHERE (learning_items.updated_at, learning_items.deleted, learning_items.revision)
+			< (excluded.updated_at, excluded.deleted, excluded.revision)
+	`, item.UserID, item.Kind, item.ID, item.Revision, item.UpdatedAt.UTC().Format(learningTimeLayout), item.Deleted, string(item.Data))
+	if err != nil {
+		return fmt.Errorf("falha ao espelhar %s %s: %w", item.Kind, item.ID, err)
+	}
+	return nil
+}
+
+func queueLearningItem(ctx context.Context, tx *sql.Tx, item supabase.LearningItem) error {
+	if err := storeLearningItem(ctx, tx, item); err != nil {
+		return err
+	}
+	return enqueueOutboxTx(ctx, tx, outboxEvent{EntityType: "learning_item", EntityID: item.ID, Op: "upsert", Payload: item})
+}
+
+func (s *Store) saveLearningItem(ctx context.Context, item supabase.LearningItem) (supabase.LearningItem, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return item, fmt.Errorf("falha ao iniciar gravação da biblioteca: %w", err)
+	}
+	defer tx.Rollback() // A conclusão bem-sucedida já encerra a transação.
+	var updated string
+	var deleted bool
+	err = tx.QueryRowContext(ctx, `
+		SELECT updated_at, deleted FROM learning_items WHERE user_id = ? AND kind = ? AND item_id = ?
+	`, item.UserID, item.Kind, item.ID).Scan(&updated, &deleted)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return item, fmt.Errorf("falha ao consultar a versão local: %w", err)
+	}
+	if deleted || (item.Deleted && errors.Is(err, sql.ErrNoRows)) {
+		return item, domain.ErrNotFound
+	}
+	item = item.PutAfter(parseTimeUTC(updated))
+	if err := queueLearningItem(ctx, tx, item); err != nil {
+		return item, err
+	}
+	if err := tx.Commit(); err != nil {
+		return item, fmt.Errorf("falha ao confirmar a gravação da biblioteca: %w", err)
+	}
+	return item, nil
+}
+
+func (s *Store) pullLearningItems(ctx context.Context, items supabase.LearningItems) error {
+	if len(items) == 0 {
+		return nil
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("falha ao iniciar espelhamento da biblioteca: %w", err)
+	}
+	defer tx.Rollback() // Se houve commit, a transação já terminou.
+	for _, item := range items {
+		if err := storeLearningItem(ctx, tx, item); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("falha ao confirmar espelhamento da biblioteca: %w", err)
+	}
+	return nil
+}

@@ -15,6 +15,30 @@ templ SettingsPanel(cfg domain.UserSettings, pwaSetupHash string, flash string) 
 		@SettingsForm(cfg, flash)
 
 		<section class="card" style="margin-top: 16px;">
+			<h2 class="card-title">Dicionário Rápido (Pleco)</h2>
+			<p style="margin: 0 0 12px; color: var(--muted); font-size: 13px;">
+				Escolha como abrir resultados da barra de busca superior e do atalho <kbd>Ctrl+Espaço</kbd> (ou <kbd>Ctrl+K</kbd>). Salvo automaticamente neste navegador.
+			</p>
+			<div class="pleco-mode-options">
+				<label class="check-row pleco-mode-card">
+					<input type="radio" name="mlab_pleco_mode" value="overlay" data-pleco-mode-radio="overlay" checked/>
+					<span>
+						<strong>🪟 Modo Sobreposto (Padrão)</strong><br/>
+						<small style="color: var(--muted);">Abre o card completo do Pleco (3 camadas, canvas de escrita, sósias, família e frases) em uma camada por cima da tela atual.</small>
+					</span>
+				</label>
+				<label class="check-row pleco-mode-card">
+					<input type="radio" name="mlab_pleco_mode" value="page" data-pleco-mode-radio="page"/>
+					<span>
+						<strong>📄 Modo Página Normal (/dictionary)</strong><br/>
+						<small style="color: var(--muted);">Navega diretamente para a página dedicada do Dicionário Pleco com lista lateral e filtros avançados.</small>
+					</span>
+				</label>
+			</div>
+			<div id="pleco-mode-feedback" style="margin-top: 8px; font-size: 12px; color: #86efac;"></div>
+		</section>
+
+		<section class="card" style="margin-top: 16px;">
 			<h2 class="card-title">App Android Offline (GitHub Pages / PWA)</h2>
 			<p style="margin: 0 0 12px; color: var(--muted); font-size: 13px;">
 				O App móvel em <code>apps/pwa/</code> roda <strong>100% independente do servidor Go</strong> no celular (usando Go FSRS WASM + IndexedDB + Supabase direto).

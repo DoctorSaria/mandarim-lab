@@ -39,7 +39,7 @@ func Layout(title, activeNav string, body templ.Component) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, " · Mandarim Lab</title><link rel=\"stylesheet\" href=\"/static/css/app.css\"><script src=\"/static/js/htmx.min.js\" defer></script><script src=\"/static/js/nav.js\" defer></script><script src=\"/static/js/ime.js\" defer></script><script src=\"/static/js/study.js\" defer></script><script src=\"/static/js/writing_pad.js\" defer></script><script src=\"/static/js/games.js\" defer></script><script src=\"/static/js/reader.js\" defer></script></head><body><header class=\"topbar\"><div class=\"topbar-inner\"><a class=\"brand\" href=\"/\"><span>汉字</span> <span>Mandarim Lab</span></a><nav class=\"nav\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, " · Mandarim Lab</title><link rel=\"stylesheet\" href=\"/static/css/app.css\"><script src=\"/static/js/htmx.min.js\" defer></script><script src=\"/static/js/nav.js\" defer></script><script src=\"/static/js/pleco_quick.js\" defer></script><script src=\"/static/js/ime.js\" defer></script><script src=\"/static/js/study.js\" defer></script><script src=\"/static/js/writing_pad.js\" defer></script><script src=\"/static/js/games.js\" defer></script><script src=\"/static/js/reader.js\" defer></script></head><body><header class=\"topbar\"><div class=\"topbar-inner\"><a class=\"brand\" href=\"/\"><span>汉字</span> <span>Mandarim Lab</span></a><div id=\"topbar-pleco-wrap\" class=\"topbar-search\" role=\"search\" aria-label=\"Busca rápida no dicionário Pleco\"><span class=\"topbar-search-ico\" aria-hidden=\"true\">🔍</span> <input id=\"topbar-pleco-input\" class=\"topbar-search-input\" type=\"search\" autocomplete=\"off\" placeholder=\"Buscar Pleco (Ctrl+Espaço)…\" aria-label=\"Buscar palavra ou Hanzi no dicionário Pleco\" aria-autocomplete=\"list\" aria-controls=\"topbar-pleco-results\" aria-expanded=\"false\"> <kbd class=\"nav-kbd topbar-search-kbd\">Ctrl+Espaço</kbd><div id=\"topbar-pleco-results\" class=\"topbar-search-dropdown hidden\" role=\"listbox\" aria-label=\"Resultados rápidos do Pleco\"></div></div><nav class=\"nav\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -159,7 +159,7 @@ func Layout(title, activeNav string, body templ.Component) templ.Component {
 			}
 			templ.ReleaseBuffer(templ_7745c5c3_Buffer)
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, ">Jogos</a> <button id=\"btn-ime-toggle\" type=\"button\" class=\"nav-link ime-toggle-btn\" data-ime-toggle=\"1\" aria-pressed=\"false\" title=\"Alternar digitação em Hanzi (Pinyin → 汉字) · Atalho: Alt+Z ou Ctrl+Espaço\"><span>⌨️</span> <span data-ime-label>PT</span></button> ")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, ">Jogos</a> <button id=\"btn-ime-toggle\" type=\"button\" class=\"nav-link ime-toggle-btn\" data-ime-toggle=\"1\" aria-pressed=\"false\" title=\"Alternar digitação em Hanzi (Pinyin → 汉字) · Atalho: Alt+Z\"><span>⌨️</span> <span data-ime-label>PT</span></button> ")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -559,7 +559,7 @@ func Layout(title, activeNav string, body templ.Component) templ.Component {
 			}
 			templ.ReleaseBuffer(templ_7745c5c3_Buffer)
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, "><span class=\"app-menu-ico\">⚙️</span> <span><strong>Configurações</strong> <small>FSRS, Gate Hanzi-First e pareamento</small></span></a></div></nav><div class=\"app-drawer-shortcuts\"><div class=\"app-menu-group-title\">Atalhos (1 Mão)</div><div class=\"shortcut-grid\"><span><kbd>Tab</kbd> Menu</span> <span><kbd>Esc</kbd> Fechar</span> <span><kbd>Alt+Z</kbd> Teclado 汉字</span> <span><kbd>Espaço</kbd> / <kbd>F</kbd> Virar</span> <span><kbd>E</kbd> / <kbd>R</kbd> Áudio</span> <span><kbd>W</kbd> Frase</span> <span><kbd>Q</kbd> Traços</span> <span><kbd>1–4</kbd> / <kbd>A S D F</kbd> Avaliar</span></div></div></aside><main class=\"container\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, "><span class=\"app-menu-ico\">⚙️</span> <span><strong>Configurações</strong> <small>FSRS, Gate Hanzi-First e pareamento</small></span></a></div></nav><div class=\"app-drawer-shortcuts\"><div class=\"app-menu-group-title\">Atalhos (1 Mão)</div><div class=\"shortcut-grid\"><span><kbd>Tab</kbd> Menu</span> <span><kbd>Ctrl+Espaço</kbd> Buscar Pleco</span> <span><kbd>Esc</kbd> Fechar</span> <span><kbd>Alt+Z</kbd> Teclado 汉字</span> <span><kbd>Espaço</kbd> / <kbd>F</kbd> Virar</span> <span><kbd>E</kbd> / <kbd>R</kbd> Áudio</span> <span><kbd>W</kbd> Frase</span> <span><kbd>Q</kbd> Traços</span> <span><kbd>1–4</kbd> / <kbd>A S D F</kbd> Avaliar</span></div></div></aside><main class=\"container\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -567,7 +567,7 @@ func Layout(title, activeNav string, body templ.Component) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "</main></body></html>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "</main><div id=\"pleco-overlay-backdrop\" class=\"pleco-overlay-backdrop hidden\" aria-hidden=\"true\"></div><section id=\"pleco-overlay\" class=\"pleco-overlay hidden\" role=\"dialog\" aria-modal=\"true\" aria-label=\"Dicionário Rápido Pleco\" aria-hidden=\"true\"><div class=\"pleco-overlay-head\"><span class=\"pleco-overlay-badge\">📚 Pleco</span> <input id=\"pleco-overlay-search\" class=\"input pleco-overlay-search\" type=\"search\" autocomplete=\"off\" placeholder=\"Pesquisar outra palavra, Hanzi ou pinyin...\" aria-label=\"Pesquisar no Pleco sobreposto\"> <button id=\"pleco-overlay-mode-btn\" type=\"button\" class=\"btn btn-ghost btn-sm\" title=\"Alternar entre modo sobreposto e página normal\">🪟 Sobreposto</button> <a id=\"pleco-overlay-full-link\" class=\"btn btn-ghost btn-sm\" href=\"/dictionary\" title=\"Abrir na página completa do dicionário\">↗ Página</a> <button id=\"pleco-overlay-close\" type=\"button\" class=\"app-drawer-close\" aria-label=\"Fechar Pleco (Esc)\" title=\"Fechar (Esc)\">✕</button></div><div id=\"pleco-overlay-quickhits\" class=\"pleco-overlay-quickhits hidden\"></div><div id=\"pleco-overlay-body\" class=\"pleco-overlay-body\"><div class=\"card\" style=\"text-align: center; padding: 28px 16px; color: var(--muted);\">Digite acima ou pressione <kbd>Ctrl+Espaço</kbd> para pesquisar no Pleco sem sair da tela atual.</div></div></section></body></html>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

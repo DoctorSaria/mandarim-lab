@@ -148,6 +148,7 @@ func (s *Server) handleGamesProgressAPI(w http.ResponseWriter, r *http.Request) 
 		writeError(w, err)
 		return
 	}
+	s.triggerSync()
 	writeJSON(w, http.StatusOK, prog)
 }
 
@@ -184,6 +185,7 @@ func (s *Server) handleGamesCustomCreateAPI(w http.ResponseWriter, r *http.Reque
 		writeError(w, err)
 		return
 	}
+	s.triggerSync()
 	prog, _ := s.store.GetGameProgressSummary(r.Context(), userID)
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"item":     item,
@@ -202,6 +204,7 @@ func (s *Server) handleGamesCustomDeleteAPI(w http.ResponseWriter, r *http.Reque
 		writeError(w, err)
 		return
 	}
+	s.triggerSync()
 	prog, _ := s.store.GetGameProgressSummary(r.Context(), userID)
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": id, "progress": prog})
 }

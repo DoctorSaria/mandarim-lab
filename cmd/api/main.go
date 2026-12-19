@@ -33,7 +33,9 @@ func main() {
 func run() error {
 	_ = supabase.LoadEnv(".env")
 
-	bootCtx, cancelBoot := context.WithTimeout(context.Background(), 2*time.Minute)
+	sigCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	bootCtx, cancelBoot := context.WithTimeout(sigCtx, 2*time.Minute)
 	defer cancelBoot()
 
 	tStart := time.Now()
@@ -54,9 +56,6 @@ func run() error {
 			cleanups[i]()
 		}
 	}()
-
-	runCtx, cancelRun := context.WithCancel(context.Background())
-	defer cancelRun()
 
 	if storageMode == "postgres" {
 		pool, err := supabase.OpenPool(bootCtx, dbURL)
@@ -107,16 +106,15 @@ func run() error {
 				return fmt.Errorf("banco SQLite local vazio e Supabase inacessível para carga inicial: %w", err)
 			}
 			initialPool = pool
+			cleanups = append(cleanups, pool.Close)
 			var email string
 			uid, email, err = supabase.EnsureLocalUser(bootCtx, pool, currentUID)
 			if err != nil {
-				pool.Close()
 				return err
 			}
 			persistLocalUserEnv(uid, currentUID)
 			log.Printf("[api] Primeira inicialização offline: espelhando catálogo do Supabase (%s) -> %s...", email, localDBPath)
 			if err := localdb.PullFullFromPostgres(bootCtx, lStore, pool, uid); err != nil {
-				pool.Close()
 				return err
 			}
 		} else {
@@ -139,14 +137,9 @@ func run() error {
 			engine.SetConfusables(confMap)
 		}
 
-		worker := localdb.NewSyncWorker(lStore, dbURL, uid, initialPool)
-		cleanups = append(cleanups, func() {
-			worker.Close()
-			if initialPool != nil {
-				initialPool.Close()
-			}
-		})
-		worker.Start(runCtx)
+		worker := localdb.NewSyncWorker(sigCtx, lStore, dbURL, uid, initialPool)
+		cleanups = append(cleanups, worker.Close)
+		worker.Start()
 
 		store = lStore
 		syncCtrl = worker
@@ -195,18 +188,18 @@ func run() error {
 		close(errCh)
 	}()
 
-	sigCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
-
 	select {
 	case err := <-errCh:
 		return err
 	case <-sigCtx.Done():
 		log.Println("[api] Encerrando servidor...")
-		cancelRun()
 		shutCtx, cancelShut := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancelShut()
-		return httpSrv.Shutdown(shutCtx)
+		err := httpSrv.Shutdown(shutCtx)
+		if err != nil {
+			err = errors.Join(err, httpSrv.Close())
+		}
+		return errors.Join(err, <-errCh)
 	}
 }
 

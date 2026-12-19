@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -127,21 +128,28 @@ type Hub struct {
 	onConfigChange func(HUDConfig)
 	onQuit         func()
 
-	mu               sync.RWMutex
-	profile          GameProfile
-	hudCfg           HUDConfig
-	interactive      bool
-	visible          bool
-	monitor          Region
-	selectedTokenIdx int
-	selectedHanziIdx int
-	history          []SubtitleEvent
-	historyIdx       int
-	latest           *SubtitleEvent
-	seq              uint64
-	knownSnapshot    *dictionary.UserKnownSnapshot
-	lastOCRText      string
-	lastCapturePNG   []byte
+	profileWrite      sync.Mutex
+	translateWake     chan struct{}
+	ocrSlot           chan struct{}
+	manualSlot        chan struct{}
+	mu                sync.RWMutex
+	translateRevision uint64
+	captureRevision   uint64
+	manualCaptures    int
+	autoCancel        context.CancelFunc
+	profile           GameProfile
+	hudCfg            HUDConfig
+	interactive       bool
+	visible           bool
+	monitor           Region
+	selectedTokenIdx  int
+	selectedHanziIdx  int
+	history           []SubtitleEvent
+	historyIdx        int
+	latest            *SubtitleEvent
+	seq               uint64
+	knownSnapshot     *dictionary.UserKnownSnapshot
+	lastCapturePNG    []byte
 
 	subMu       sync.Mutex
 	subscribers map[chan sseMessage]struct{}
@@ -213,6 +221,9 @@ func NewHub(cfg HubConfig) (*Hub, error) {
 		selectedHanziIdx: 0,
 		historyIdx:       -1,
 		subscribers:      make(map[chan sseMessage]struct{}),
+		translateWake:    make(chan struct{}, 1),
+		ocrSlot:          make(chan struct{}, 1),
+		manualSlot:       make(chan struct{}, 1),
 	}
 	if err := h.refreshKnownSnapshot(context.Background()); err != nil {
 		log.Printf("[hud] aviso ao carregar knownSnapshot local: %v", err)
@@ -252,20 +263,50 @@ func (h *Hub) hudUILocked() HUDUIState {
 	}
 }
 
-// Start runs the hybrid frame-diff OCR capture loop until ctx is canceled.
-func (h *Hub) Start(ctx context.Context) {
-	if h.capturer == nil || h.ocr == nil {
-		return
+// Run owns the background capture and retranslation loops for the HUD lifetime.
+func (h *Hub) Run(ctx context.Context) {
+	var wg sync.WaitGroup
+	if h.capturer != nil && h.ocr != nil {
+		frames := make(chan capturedFrame, 1)
+		retry := make(chan []uint8, 1)
+		wg.Go(func() { h.captureLoop(ctx, frames, retry) })
+		wg.Go(func() { h.recognizeFrames(ctx, frames, retry) })
 	}
-	go h.captureLoop(ctx)
+	defer wg.Wait()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-h.translateWake:
+			h.mu.RLock()
+			prev, prof, revision := h.latest, h.profile, h.translateRevision
+			h.mu.RUnlock()
+			if prev != nil {
+				h.retranslateEvent(ctx, *prev, prof, revision)
+			}
+		}
+	}
 }
 
-func (h *Hub) captureLoop(ctx context.Context) {
+type capturedFrame struct {
+	png       []byte
+	signature []uint8
+	region    Region
+	full      bool
+	auto      bool
+	revision  uint64
+}
+
+func (h *Hub) captureLoop(ctx context.Context, frames chan capturedFrame, retry <-chan []uint8) {
 	var (
-		lastSig      []uint8
-		pendingSig   []uint8
-		pendingSince time.Time
-		pendingPNG   []byte
+		lastSig       []uint8
+		pendingSig    []uint8
+		pendingSince  time.Time
+		unstableSince time.Time
+		pendingPNG    []byte
+		lastRegion    Region
+		lastRevision  uint64
+		retryAfter    time.Time
 	)
 
 	for {
@@ -277,10 +318,26 @@ func (h *Hub) captureLoop(ctx context.Context) {
 		case <-time.After(wait):
 		}
 
-		// Pause auto-OCR when HUD is disabled, AutoCapture is off, region missing, or cover mode without explicit cover auto-capture.
-		if !h.HUDUI().Visible || !p.AutoCapture || !p.Region.IsValid() || (p.OverlayMode == OverlayModeCover && !p.CoverAutoCapture) {
-			pendingSig = nil
-			pendingPNG = nil
+		h.mu.RLock()
+		revision := h.captureRevision
+		canCapture := h.autoCaptureEnabled(p)
+		h.mu.RUnlock()
+		if !canCapture || p.Region != lastRegion || revision != lastRevision {
+			lastSig, pendingSig, pendingPNG = nil, nil, nil
+			lastRegion, lastRevision = p.Region, revision
+		}
+		if !canCapture {
+			continue
+		}
+		select {
+		case rejected := <-retry:
+			if slices.Equal(rejected, lastSig) {
+				lastSig = nil
+				retryAfter = time.Now().Add(time.Second)
+			}
+		default:
+		}
+		if time.Now().Before(retryAfter) {
 			continue
 		}
 
@@ -298,27 +355,29 @@ func (h *Hub) captureLoop(ctx context.Context) {
 
 		if lastSig == nil {
 			lastSig = sig
-			h.processCapturedFrame(ctx, pngBytes, "ocr", p.Region, false)
+			offerFrame(frames, capturedFrame{png: pngBytes, signature: sig, region: p.Region, auto: true, revision: revision})
 			continue
 		}
 
-		const deltaThreshold = 1.8
-		if FrameDelta(sig, lastSig) < deltaThreshold {
+		if !frameChanged(sig, lastSig) {
 			pendingSig = nil
 			pendingPNG = nil
 			continue
 		}
 
-		if pendingSig == nil || FrameDelta(sig, pendingSig) >= deltaThreshold {
+		now := time.Now()
+		if pendingSig == nil {
+			unstableSince = now
+		}
+		if pendingSig == nil || frameChanged(sig, pendingSig) {
 			pendingSig = sig
 			pendingPNG = pngBytes
-			pendingSince = time.Now()
-			if p.StabilizeMs > 0 {
-				continue
-			}
+			pendingSince = now
 		}
 
-		if time.Since(pendingSince) < time.Duration(p.StabilizeMs)*time.Millisecond {
+		stabilize := time.Duration(p.StabilizeMs) * time.Millisecond
+		// A moving background can keep resetting the stability timer.
+		if now.Sub(pendingSince) < stabilize && now.Sub(unstableSince) < max(1200*time.Millisecond, 2*stabilize) {
 			continue
 		}
 
@@ -326,36 +385,115 @@ func (h *Hub) captureLoop(ctx context.Context) {
 		chosen := pendingPNG
 		pendingSig = nil
 		pendingPNG = nil
-		h.processCapturedFrame(ctx, chosen, "ocr", p.Region, false)
+		offerFrame(frames, capturedFrame{png: chosen, signature: lastSig, region: p.Region, auto: true, revision: revision})
 	}
 }
 
-func (h *Hub) processCapturedFrame(ctx context.Context, pngBytes []byte, source string, captureRegion Region, isFull bool) {
-	ocrCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
-	res, err := h.ocr.Recognize(ocrCtx, pngBytes)
-	cancel()
-	if err != nil {
-		log.Printf("[hud] OCR falhou: %v", err)
-		return
+// The sampler never waits for OCR. With one producer, dropping the queued
+// frame before sending its replacement always leaves space for the latest.
+func offerFrame(frames chan capturedFrame, frame capturedFrame) {
+	select {
+	case frames <- frame:
+	default:
+		select {
+		case <-frames:
+		default:
+		}
+		frames <- frame
 	}
-	text := strings.TrimSpace(res.Text)
-	if text == "" && len(res.Blocks) == 0 {
-		return
-	}
-	h.mu.Lock()
-	dup := source == "ocr" && text == h.lastOCRText
-	if !dup {
-		h.lastOCRText = text
-		h.lastCapturePNG = append([]byte(nil), pngBytes...)
-	}
-	h.mu.Unlock()
-	if dup {
-		return
-	}
+}
 
-	if _, err := h.processOCRResult(ctx, res, source, captureRegion, isFull); err != nil {
-		log.Printf("[hud] processOCRResult falhou: %v", err)
+func (h *Hub) autoCaptureEnabled(p GameProfile) bool {
+	return h.visible && h.manualCaptures == 0 && p.AutoCapture && p.Region.IsValid() &&
+		(p.OverlayMode != OverlayModeCover || p.CoverAutoCapture)
+}
+
+func (h *Hub) recognizeFrames(ctx context.Context, frames <-chan capturedFrame, retry chan<- []uint8) {
+	var previous OCRResult
+	var lastRegion Region
+	var lastRevision uint64
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case frame := <-frames:
+			if frame.region != lastRegion || frame.revision != lastRevision {
+				previous = OCRResult{}
+				lastRegion, lastRevision = frame.region, frame.revision
+			}
+			next, err := h.processAutomaticFrame(ctx, frame, previous)
+			if err != nil {
+				if !errors.Is(err, context.Canceled) && ctx.Err() == nil {
+					log.Printf("[hud] OCR automático falhou: %v", err)
+					select {
+					case retry <- frame.signature:
+					default:
+					}
+				}
+				continue
+			}
+			previous = next
+		}
 	}
+}
+
+func (h *Hub) processAutomaticFrame(ctx context.Context, frame capturedFrame, previous OCRResult) (OCRResult, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	h.mu.Lock()
+	if !h.autoCaptureEnabled(h.profile) || h.profile.Region != frame.region || h.captureRevision != frame.revision {
+		h.mu.Unlock()
+		return previous, context.Canceled
+	}
+	h.autoCancel = cancel
+	h.mu.Unlock()
+	defer func() {
+		h.mu.Lock()
+		h.autoCancel = nil
+		h.mu.Unlock()
+	}()
+	ocrCtx, cancelOCR := context.WithTimeout(ctx, 8*time.Second)
+	res, err := h.recognize(ocrCtx, frame.png)
+	cancelOCR()
+	if err != nil {
+		return previous, err
+	}
+	if equivalentOCR(previous, res) {
+		return previous, nil
+	}
+	event, err := h.processOCRResult(ctx, res, "ocr", frame)
+	if err == nil && event != nil && event.TranslateErr != "" {
+		return previous, errors.New(event.TranslateErr)
+	}
+	return res, err
+}
+
+func equivalentOCR(a, b OCRResult) bool {
+	if a.ImageWidth != b.ImageWidth || a.ImageHeight != b.ImageHeight || len(a.Blocks) != len(b.Blocks) {
+		return false
+	}
+	if len(a.Blocks) == 0 {
+		return strings.Join(strings.Fields(a.Text), " ") == strings.Join(strings.Fields(b.Text), " ")
+	}
+	for i, old := range a.Blocks {
+		next := b.Blocks[i]
+		if old.X != next.X || old.Y != next.Y || old.W != next.W || old.H != next.H ||
+			strings.Join(strings.Fields(old.Text), " ") != strings.Join(strings.Fields(next.Text), " ") ||
+			isNoisySingleRune(old.Text, old.Confidence) != isNoisySingleRune(next.Text, next.Confidence) {
+			return false
+		}
+	}
+	return true
+}
+
+func (h *Hub) recognize(ctx context.Context, png []byte) (OCRResult, error) {
+	select {
+	case <-ctx.Done():
+		return OCRResult{}, ctx.Err()
+	case h.ocrSlot <- struct{}{}:
+		defer func() { <-h.ocrSlot }()
+	}
+	return h.ocr.Recognize(ctx, png)
 }
 
 func (h *Hub) monitorRect() Region {
@@ -366,6 +504,14 @@ func (h *Hub) monitorRect() Region {
 
 // ProcessSubtitle runs 3-layer segmentation + translation, appends to history, and broadcasts to SSE listeners.
 func (h *Hub) ProcessSubtitle(ctx context.Context, text, source string) (SubtitleEvent, error) {
+	event, err := h.analyzeSubtitle(ctx, text, source)
+	if err != nil {
+		return SubtitleEvent{}, err
+	}
+	return h.appendSubtitleEvent(event), nil
+}
+
+func (h *Hub) analyzeSubtitle(ctx context.Context, text, source string) (SubtitleEvent, error) {
 	clean := strings.TrimSpace(text)
 	if clean == "" {
 		return SubtitleEvent{}, fmt.Errorf("%w: legenda vazia", domain.ErrInvalidInput)
@@ -392,12 +538,12 @@ func (h *Hub) ProcessSubtitle(ctx context.Context, text, source string) (Subtitl
 		TranslateErr: trErrS,
 		Analysis:     &analysis,
 	}
-	return h.appendSubtitleEvent(ev), nil
+	return ev, ctx.Err()
 }
 
 const maxARBlocks = 24
 
-func (h *Hub) processOCRResult(ctx context.Context, res OCRResult, source string, captureRegion Region, isFull bool) (*SubtitleEvent, error) {
+func (h *Hub) processOCRResult(ctx context.Context, res OCRResult, source string, frame capturedFrame) (*SubtitleEvent, error) {
 	h.mu.RLock()
 	prof := h.profile
 	known := h.knownSnapshot
@@ -415,7 +561,7 @@ func (h *Hub) processOCRResult(ctx context.Context, res OCRResult, source string
 				continue
 			}
 		}
-		b.Text = txt
+		b.Text = strings.Join(strings.Fields(txt), " ")
 		filtered = append(filtered, b)
 		if len(filtered) >= maxARBlocks {
 			break
@@ -429,17 +575,36 @@ func (h *Hub) processOCRResult(ctx context.Context, res OCRResult, source string
 		if strings.TrimSpace(res.Text) == "" {
 			return nil, nil
 		}
-		ev, err := h.ProcessSubtitle(ctx, res.Text, source)
+		ev, err := h.analyzeSubtitle(ctx, res.Text, source)
 		if err != nil {
 			return nil, err
 		}
-		return &ev, nil
+		return h.publishCapture(ctx, ev, frame)
 	}
 
 	trCtx, cancelTr := context.WithTimeout(ctx, 15*time.Second)
 	defer cancelTr()
 
 	blocks := make([]SubtitleBlock, 0, len(filtered))
+	type blockTranslation struct {
+		value *domain.TranslationResult
+		err   string
+	}
+	translations := make([]blockTranslation, len(filtered))
+	var wg sync.WaitGroup
+	if h.tr != nil && prof.TranslatorProvider != translator.ProviderOff {
+		wg.Go(func() {
+			seen := make(map[string]blockTranslation)
+			for i, block := range filtered {
+				tr, ok := seen[block.Text]
+				if !ok {
+					tr.value, tr.err = h.translateText(trCtx, block.Text, prof)
+					seen[block.Text] = tr
+				}
+				translations[i] = tr
+			}
+		})
+	}
 	var combinedTokens []dictionary.SegmentToken
 	var textParts []string
 	var trParts []string
@@ -451,33 +616,23 @@ func (h *Hub) processOCRResult(ctx context.Context, res OCRResult, source string
 		combinedTokens = append(combinedTokens, blkAnalysis.Tokens...)
 		textParts = append(textParts, b.Text)
 
-		trRes, trErrS := h.translateText(trCtx, b.Text, prof)
-		if trRes != nil && trRes.TargetText != "" {
-			if firstTrRes == nil {
-				cp := *trRes
-				firstTrRes = &cp
-			}
-			trParts = append(trParts, trRes.TargetText)
-		} else if trErrS != "" {
-			lastTrErr = trErrS
-		}
-
-		nx, ny, nw, nh := normalizeBlockRect(b, res.ImageWidth, res.ImageHeight, captureRegion, mon, isFull)
+		nx, ny, nw, nh := normalizeBlockRect(b, res.ImageWidth, res.ImageHeight, frame.region, mon, frame.full)
 		blocks = append(blocks, SubtitleBlock{
-			Text:         b.Text,
-			X:            b.X,
-			Y:            b.Y,
-			W:            b.W,
-			H:            b.H,
-			NX:           nx,
-			NY:           ny,
-			NW:           nw,
-			NH:           nh,
-			Confidence:   b.Confidence,
-			Translation:  trRes,
-			TranslateErr: trErrS,
-			Analysis:     &blkAnalysis,
+			Text: b.Text, X: b.X, Y: b.Y, W: b.W, H: b.H,
+			NX: nx, NY: ny, NW: nw, NH: nh, Confidence: b.Confidence, Analysis: &blkAnalysis,
 		})
+	}
+	wg.Wait() // Each translation is read only after its producer has finished.
+	for i, tr := range translations {
+		blocks[i].Translation, blocks[i].TranslateErr = tr.value, tr.err
+		if tr.value != nil && tr.value.TargetText != "" {
+			if firstTrRes == nil {
+				firstTrRes = tr.value
+			}
+			trParts = append(trParts, tr.value.TargetText)
+		} else if tr.err != "" {
+			lastTrErr = tr.err
+		}
 	}
 
 	combinedText := strings.Join(textParts, "\n")
@@ -503,7 +658,20 @@ func (h *Hub) processOCRResult(ctx context.Context, res OCRResult, source string
 		ImageWidth:  res.ImageWidth,
 		ImageHeight: res.ImageHeight,
 	}
-	stored := h.appendSubtitleEvent(ev)
+	return h.publishCapture(ctx, ev, frame)
+}
+
+func (h *Hub) publishCapture(ctx context.Context, ev SubtitleEvent, frame capturedFrame) (*SubtitleEvent, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if frame.auto && (h.captureRevision != frame.revision || h.profile.Region != frame.region || !h.autoCaptureEnabled(h.profile)) {
+		return nil, context.Canceled
+	}
+	h.lastCapturePNG = append([]byte(nil), frame.png...)
+	stored := h.appendSubtitleLocked(ev)
 	return &stored, nil
 }
 
@@ -526,6 +694,11 @@ func (h *Hub) translateText(ctx context.Context, text string, prof GameProfile) 
 
 func (h *Hub) appendSubtitleEvent(ev SubtitleEvent) SubtitleEvent {
 	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.appendSubtitleLocked(ev)
+}
+
+func (h *Hub) appendSubtitleLocked(ev SubtitleEvent) SubtitleEvent {
 	h.seq++
 	ev.Seq = h.seq
 	h.latest = &ev
@@ -545,21 +718,12 @@ func (h *Hub) appendSubtitleEvent(ev SubtitleEvent) SubtitleEvent {
 		h.selectedHanziIdx = 0
 	}
 	ui := h.hudUILocked()
-	h.mu.Unlock()
-
 	h.broadcast("subtitle", ev)
 	h.broadcast("hud_ui", ui)
 	return ev
 }
 
-func (h *Hub) retranslateEvent(ctx context.Context, prev SubtitleEvent, prof GameProfile) {
-	if len(prev.Blocks) == 0 {
-		if _, err := h.ProcessSubtitle(ctx, prev.Text, "retranslate"); err != nil {
-			log.Printf("[hud] retranslate warning: %v", err)
-		}
-		return
-	}
-
+func (h *Hub) retranslateEvent(ctx context.Context, prev SubtitleEvent, prof GameProfile, revision uint64) {
 	tCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
@@ -582,8 +746,10 @@ func (h *Hub) retranslateEvent(ctx context.Context, prev SubtitleEvent, prof Gam
 		}
 	}
 
-	var combinedTr *domain.TranslationResult
-	if firstTrRes != nil {
+	combinedTr := firstTrRes
+	if len(blocks) == 0 {
+		combinedTr, lastTrErr = h.translateText(tCtx, prev.Text, prof)
+	} else if firstTrRes != nil {
 		cp := *firstTrRes
 		cp.SourceText = prev.Text
 		cp.TargetText = strings.Join(trParts, "\n")
@@ -596,7 +762,11 @@ func (h *Hub) retranslateEvent(ctx context.Context, prev SubtitleEvent, prof Gam
 	next.Blocks = blocks
 	next.Translation = combinedTr
 	next.TranslateErr = lastTrErr
-	h.appendSubtitleEvent(next)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if ctx.Err() == nil && h.latest != nil && h.latest.Seq == prev.Seq && h.translateRevision == revision {
+		h.appendSubtitleLocked(next)
+	}
 }
 
 func normalizeBlockRect(b OCRBlock, imgW, imgH int, captureRegion, mon Region, isFull bool) (float64, float64, float64, float64) {
@@ -894,11 +1064,7 @@ func (h *Hub) DispatchAction(ctx context.Context, rawAction string) (ActionResul
 		out.Message = "Encerrando HUD"
 		h.broadcast("host_cmd", map[string]any{"type": "close"})
 		if h.onQuit != nil {
-			quitFn := h.onQuit
-			go func() {
-				time.Sleep(80 * time.Millisecond)
-				quitFn()
-			}()
+			h.onQuit()
 		}
 	}
 
@@ -936,6 +1102,24 @@ func (h *Hub) captureFrameAndProcess(ctx context.Context, source string, hideOve
 	if h.capturer == nil || h.ocr == nil {
 		return nil, fmt.Errorf("%w: captura OCR indisponível neste modo", domain.ErrInvalidInput)
 	}
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case h.manualSlot <- struct{}{}:
+		defer func() { <-h.manualSlot }()
+	}
+	h.mu.Lock()
+	h.manualCaptures++
+	h.captureRevision++
+	if h.autoCancel != nil {
+		h.autoCancel()
+	}
+	h.mu.Unlock()
+	defer func() {
+		h.mu.Lock()
+		h.manualCaptures--
+		h.mu.Unlock()
+	}()
 	pngBytes, err := func() ([]byte, error) {
 		if hideOverlay {
 			h.broadcast("host_cmd", map[string]any{"type": "hide_for_capture"})
@@ -951,7 +1135,7 @@ func (h *Hub) captureFrameAndProcess(ctx context.Context, source string, hideOve
 	if err != nil {
 		return nil, err
 	}
-	res, err := h.ocr.Recognize(ctx, pngBytes)
+	res, err := h.recognize(ctx, pngBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -959,15 +1143,12 @@ func (h *Hub) captureFrameAndProcess(ctx context.Context, source string, hideOve
 	if text == "" && len(res.Blocks) == 0 {
 		return nil, nil
 	}
-	h.mu.Lock()
-	h.lastCapturePNG = append([]byte(nil), pngBytes...)
-	h.lastOCRText = text
-	h.mu.Unlock()
-
-	return h.processOCRResult(ctx, res, source, captureRegion, isFull)
+	return h.processOCRResult(ctx, res, source, capturedFrame{png: pngBytes, region: captureRegion, full: isFull})
 }
 
 func (h *Hub) saveProfileTransform(fn func(GameProfile) GameProfile) (GameProfile, error) {
+	h.profileWrite.Lock()
+	defer h.profileWrite.Unlock()
 	h.mu.RLock()
 	prev := h.profile
 	h.mu.RUnlock()
@@ -986,13 +1167,18 @@ func (h *Hub) saveProfileTransform(fn func(GameProfile) GameProfile) (GameProfil
 
 	h.mu.Lock()
 	h.profile = next
-	curSub := h.latest
+	if prev.FromLang != next.FromLang || prev.ToLang != next.ToLang || prev.TranslatorProvider != next.TranslatorProvider || prev.ModelProfile != next.ModelProfile {
+		h.translateRevision++
+		if h.latest != nil {
+			select {
+			case h.translateWake <- struct{}{}:
+			default:
+			}
+		}
+	}
 	h.mu.Unlock()
 
 	h.broadcast("profile", next)
-	if curSub != nil && (prev.FromLang != next.FromLang || prev.ToLang != next.ToLang || prev.TranslatorProvider != next.TranslatorProvider || prev.ModelProfile != next.ModelProfile) {
-		go h.retranslateEvent(context.Background(), *curSub, next)
-	}
 	return next, nil
 }
 
@@ -1851,7 +2037,7 @@ func (h *Hub) handleMedia(w http.ResponseWriter, r *http.Request) {
 func (h *Hub) handleQuit(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"quitting": true})
 	if h.onQuit != nil {
-		go h.onQuit()
+		h.onQuit()
 	}
 }
 

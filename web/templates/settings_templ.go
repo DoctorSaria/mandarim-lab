@@ -65,7 +65,7 @@ func SettingsPanel(cfg domain.UserSettings, pwaSetupHash string, flash string) t
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<section class=\"card\" style=\"margin-top: 16px;\"><h2 class=\"card-title\">App Android Offline (GitHub Pages / PWA)</h2><p style=\"margin: 0 0 12px; color: var(--muted); font-size: 13px;\">O App móvel em <code>apps/pwa/</code> roda <strong>100% independente do servidor Go</strong> no celular (usando Go FSRS WASM + IndexedDB + Supabase direto).</p><div style=\"display: flex; gap: 10px; flex-wrap: wrap; align-items: center;\"><a class=\"btn btn-blue btn-sm\" href=\"/pwa/\">🚀 Abrir App PWA (/pwa/)</a></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<section class=\"card\" style=\"margin-top: 16px;\"><h2 class=\"card-title\">Dicionário Rápido (Pleco)</h2><p style=\"margin: 0 0 12px; color: var(--muted); font-size: 13px;\">Escolha como abrir resultados da barra de busca superior e do atalho <kbd>Ctrl+Espaço</kbd> (ou <kbd>Ctrl+K</kbd>). Salvo automaticamente neste navegador.</p><div class=\"pleco-mode-options\"><label class=\"check-row pleco-mode-card\"><input type=\"radio\" name=\"mlab_pleco_mode\" value=\"overlay\" data-pleco-mode-radio=\"overlay\" checked> <span><strong>🪟 Modo Sobreposto (Padrão)</strong><br><small style=\"color: var(--muted);\">Abre o card completo do Pleco (3 camadas, canvas de escrita, sósias, família e frases) em uma camada por cima da tela atual.</small></span></label> <label class=\"check-row pleco-mode-card\"><input type=\"radio\" name=\"mlab_pleco_mode\" value=\"page\" data-pleco-mode-radio=\"page\"> <span><strong>📄 Modo Página Normal (/dictionary)</strong><br><small style=\"color: var(--muted);\">Navega diretamente para a página dedicada do Dicionário Pleco com lista lateral e filtros avançados.</small></span></label></div><div id=\"pleco-mode-feedback\" style=\"margin-top: 8px; font-size: 12px; color: #86efac;\"></div></section><section class=\"card\" style=\"margin-top: 16px;\"><h2 class=\"card-title\">App Android Offline (GitHub Pages / PWA)</h2><p style=\"margin: 0 0 12px; color: var(--muted); font-size: 13px;\">O App móvel em <code>apps/pwa/</code> roda <strong>100% independente do servidor Go</strong> no celular (usando Go FSRS WASM + IndexedDB + Supabase direto).</p><div style=\"display: flex; gap: 10px; flex-wrap: wrap; align-items: center;\"><a class=\"btn btn-blue btn-sm\" href=\"/pwa/\">🚀 Abrir App PWA (/pwa/)</a></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -77,7 +77,7 @@ func SettingsPanel(cfg domain.UserSettings, pwaSetupHash string, flash string) t
 			var templ_7745c5c3_Var3 string
 			templ_7745c5c3_Var3, templ_7745c5c3_Err = templruntime.NewAttributeExpression(pwaSetupHash).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/settings.templ`, Line: 30, Col: 107}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/settings.templ`, Line: 54, Col: 107}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var3)
 			if templ_7745c5c3_Err != nil {
@@ -125,7 +125,7 @@ func SettingsForm(cfg domain.UserSettings, flash string) templ.Component {
 			var templ_7745c5c3_Var5 string
 			templ_7745c5c3_Var5, templ_7745c5c3_Err = templ.JoinStringErrs(flash)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/settings.templ`, Line: 40, Col: 29}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/settings.templ`, Line: 64, Col: 29}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var5))
 			if templ_7745c5c3_Err != nil {
@@ -143,7 +143,7 @@ func SettingsForm(cfg domain.UserSettings, flash string) templ.Component {
 		var templ_7745c5c3_Var6 string
 		templ_7745c5c3_Var6, templ_7745c5c3_Err = templruntime.NewAttributeExpression(fmt.Sprintf("%d", cfg.DailyNewHanziLimit)).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/settings.templ`, Line: 48, Col: 164}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/settings.templ`, Line: 72, Col: 164}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var6)
 		if templ_7745c5c3_Err != nil {
@@ -156,7 +156,7 @@ func SettingsForm(cfg domain.UserSettings, flash string) templ.Component {
 		var templ_7745c5c3_Var7 string
 		templ_7745c5c3_Var7, templ_7745c5c3_Err = templruntime.NewAttributeExpression(fmt.Sprintf("%d", cfg.DailyNewVocabLimit)).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/settings.templ`, Line: 52, Col: 164}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/settings.templ`, Line: 76, Col: 164}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var7)
 		if templ_7745c5c3_Err != nil {
@@ -169,7 +169,7 @@ func SettingsForm(cfg domain.UserSettings, flash string) templ.Component {
 		var templ_7745c5c3_Var8 string
 		templ_7745c5c3_Var8, templ_7745c5c3_Err = templruntime.NewAttributeExpression(fmt.Sprintf("%d", cfg.DailyReviewLimit)).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/settings.templ`, Line: 56, Col: 158}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/settings.templ`, Line: 80, Col: 158}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var8)
 		if templ_7745c5c3_Err != nil {
@@ -182,7 +182,7 @@ func SettingsForm(cfg domain.UserSettings, flash string) templ.Component {
 		var templ_7745c5c3_Var9 string
 		templ_7745c5c3_Var9, templ_7745c5c3_Err = templruntime.NewAttributeExpression(fmt.Sprintf("%.2f", cfg.DesiredRetention)).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/settings.templ`, Line: 60, Col: 172}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/settings.templ`, Line: 84, Col: 172}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var9)
 		if templ_7745c5c3_Err != nil {
@@ -195,7 +195,7 @@ func SettingsForm(cfg domain.UserSettings, flash string) templ.Component {
 		var templ_7745c5c3_Var10 string
 		templ_7745c5c3_Var10, templ_7745c5c3_Err = templruntime.NewAttributeExpression(fmt.Sprintf("%.1f", cfg.HanziUnlockMinStab)).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/settings.templ`, Line: 64, Col: 187}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/settings.templ`, Line: 88, Col: 187}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var10)
 		if templ_7745c5c3_Err != nil {

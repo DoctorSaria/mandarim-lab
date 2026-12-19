@@ -3,6 +3,8 @@ package localdb
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"math/rand"
 	"strings"
@@ -14,161 +16,91 @@ import (
 	"github.com/rubuska/mandarim-lab/internal/supabase"
 )
 
-// GetGameProgressSummary aggregates XP, level, mastered sentences, and custom sentence counts.
+// GetGameProgressSummary aggregates attempts across all synchronized devices.
 func (s *Store) GetGameProgressSummary(ctx context.Context, userID string) (supabase.GameProgressSummary, error) {
-	summary := supabase.GameProgressSummary{
-		Level:       1,
-		NextLevelXP: 250,
+	items, err := s.listLearningItems(ctx, userID)
+	if err != nil {
+		return supabase.GameProgressSummary{}, err
 	}
-	if userID == "" {
-		return summary, nil
-	}
-
-	var totalXP, mastered, seen int
-	if err := s.db.QueryRowContext(ctx, `
-		SELECT
-			COALESCE(SUM(pass_count * 25 + mastery_tier * 15), 0),
-			COALESCE(SUM(CASE WHEN pass_count > 0 THEN 1 ELSE 0 END), 0),
-			COUNT(*)
-		FROM game_sentence_progress
-		WHERE user_id = ?
-	`, userID).Scan(&totalXP, &mastered, &seen); err != nil {
-		return summary, fmt.Errorf("falha ao consultar progresso dos jogos: %w", err)
-	}
-
-	var customCnt int
-	if err := s.db.QueryRowContext(ctx, `
-		SELECT COUNT(*) FROM custom_game_sentences WHERE user_id = ?
-	`, userID).Scan(&customCnt); err != nil {
-		return summary, fmt.Errorf("falha ao contar frases customizadas: %w", err)
-	}
-
-	summary.TotalXP = totalXP
-	summary.Level = 1 + (totalXP / 250)
-	summary.LevelXP = totalXP % 250
-	summary.MasteredCount = mastered
-	summary.SeenCount = seen
-	summary.CustomCount = customCnt
-	return summary, nil
+	_, summary, err := items.Progress()
+	return summary, err
 }
 
-// RecordGameSentenceResult records a sentence attempt locally for anti-repetition cooldown and XP.
-func (s *Store) RecordGameSentenceResult(ctx context.Context, userID, sentenceKey, challengeType string, correct bool) (supabase.GameProgressSummary, error) {
+func (s *Store) RecordGameSentenceResult(ctx context.Context, userID, sentenceKey, challenge string, correct bool) (supabase.GameProgressSummary, error) {
 	key := strings.TrimSpace(sentenceKey)
 	if userID == "" || key == "" {
 		return s.GetGameProgressSummary(ctx, userID)
 	}
-
-	passDelta := 0
-	failDelta := 0
-	tier := 0
-	if correct {
-		passDelta = 1
-		switch challengeType {
-		case "typing", "cloze":
-			tier = 2
-		default:
-			tier = 1
-		}
-	} else {
-		failDelta = 1
+	if utf8.RuneCountInString(key) > 150 {
+		return supabase.GameProgressSummary{}, fmt.Errorf("%w: chave de frase muito longa", domain.ErrInvalidInput)
 	}
-
-	nowStr := formatTimeUTC(time.Now().UTC())
-	if _, err := s.db.ExecContext(ctx, `
-		INSERT INTO game_sentence_progress (user_id, sentence_key, seen_count, pass_count, fail_count, mastery_tier, last_seen_at)
-		VALUES (?, ?, 1, ?, ?, ?, ?)
-		ON CONFLICT(user_id, sentence_key) DO UPDATE SET
-			seen_count   = game_sentence_progress.seen_count + 1,
-			pass_count   = game_sentence_progress.pass_count + excluded.pass_count,
-			fail_count   = game_sentence_progress.fail_count + excluded.fail_count,
-			mastery_tier = MAX(game_sentence_progress.mastery_tier, excluded.mastery_tier),
-			last_seen_at = excluded.last_seen_at
-	`, userID, key, passDelta, failDelta, tier, nowStr); err != nil {
-		return supabase.GameProgressSummary{}, fmt.Errorf("falha ao salvar progresso da frase no jogo: %w", err)
+	if err := s.recordGameResult(ctx, userID, key, challenge, correct); err != nil {
+		return supabase.GameProgressSummary{}, err
 	}
-
 	return s.GetGameProgressSummary(ctx, userID)
 }
 
-// ListCustomGameSentences lists sentences manually added by the user for game practice.
-func (s *Store) ListCustomGameSentences(ctx context.Context, userID string, limit int) ([]supabase.CustomGameSentence, error) {
-	if limit <= 0 || limit > 200 {
-		limit = 50
-	}
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, chinese_text, pinyin_text, translation_pt, source_note, created_at
-		FROM custom_game_sentences
-		WHERE user_id = ?
-		ORDER BY created_at DESC
-		LIMIT ?
-	`, userID, limit)
+func (s *Store) recordGameResult(ctx context.Context, userID, key, challenge string, correct bool) error {
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, fmt.Errorf("falha ao listar frases customizadas: %w", err)
+		return fmt.Errorf("falha ao iniciar revisão da frase: %w", err)
 	}
-	defer rows.Close()
-
-	var out []supabase.CustomGameSentence
-	for rows.Next() {
-		var item supabase.CustomGameSentence
-		var createdStr string
-		if err := rows.Scan(&item.ID, &item.ChineseText, &item.PinyinText, &item.TranslationPT, &item.SourceNote, &createdStr); err != nil {
-			return nil, err
+	defer tx.Rollback() // O commit bem-sucedido encerra a transação.
+	var replica string
+	if err := tx.QueryRowContext(ctx, "SELECT value FROM sync_meta WHERE key = 'learning_replica'").Scan(&replica); err != nil {
+		return fmt.Errorf("falha ao identificar dispositivo de estudo: %w", err)
+	}
+	data := supabase.GameProgressData{SentenceKey: key}
+	var updated, raw string
+	err = tx.QueryRowContext(ctx, `
+		SELECT updated_at, data FROM learning_items
+		WHERE user_id = ? AND kind = 'game_progress' AND item_id = ?
+	`, userID, replica+"/"+key).Scan(&updated, &raw)
+	switch {
+	case err == nil:
+		if err := json.Unmarshal([]byte(raw), &data); err != nil {
+			return fmt.Errorf("falha ao ler progresso do dispositivo: %w", err)
 		}
-		item.CreatedAt = parseTimeUTC(createdStr)
-		out = append(out, item)
+	case !errors.Is(err, sql.ErrNoRows):
+		return fmt.Errorf("falha ao consultar progresso do dispositivo: %w", err)
 	}
-	return out, rows.Err()
-}
-
-// AddCustomGameSentence saves a user-supplied real-world/internet sentence for immediate game practice.
-func (s *Store) AddCustomGameSentence(ctx context.Context, userID, chineseText, pinyinText, translationPT, sourceNote string) (supabase.CustomGameSentence, error) {
-	var item supabase.CustomGameSentence
-	zh := strings.TrimSpace(chineseText)
-	if len(domain.ExtractHanziRunes(zh)) < 2 {
-		return item, fmt.Errorf("%w: informe uma frase com pelo menos 2 Hanzi", domain.ErrInvalidInput)
-	}
-	if utf8.RuneCountInString(zh) > 120 {
-		return item, fmt.Errorf("%w: frase muito longa (máximo 120 caracteres)", domain.ErrInvalidInput)
-	}
-
-	id := newUUID()
-	now := time.Now().UTC()
-	nowStr := formatTimeUTC(now)
-	py := strings.TrimSpace(pinyinText)
-	pt := strings.TrimSpace(translationPT)
-	note := strings.TrimSpace(sourceNote)
-
-	if _, err := s.db.ExecContext(ctx, `
-		INSERT INTO custom_game_sentences (id, user_id, chinese_text, pinyin_text, translation_pt, source_note, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
-	`, id, userID, zh, py, pt, note, nowStr); err != nil {
-		return item, fmt.Errorf("falha ao salvar frase customizada: %w", err)
-	}
-
-	return supabase.CustomGameSentence{
-		ID:            id,
-		ChineseText:   zh,
-		PinyinText:    py,
-		TranslationPT: pt,
-		SourceNote:    note,
-		CreatedAt:     now,
-	}, nil
-}
-
-// DeleteCustomGameSentence removes a custom user sentence from the game deck.
-func (s *Store) DeleteCustomGameSentence(ctx context.Context, userID, id string) error {
-	res, err := s.db.ExecContext(ctx, `
-		DELETE FROM custom_game_sentences WHERE user_id = ? AND id = ?
-	`, userID, strings.TrimSpace(id))
+	data.AddResult(challenge, correct)
+	item, err := supabase.NewGameProgressItem(userID, replica, data)
 	if err != nil {
-		return fmt.Errorf("falha ao excluir frase customizada: %w", err)
+		return err
 	}
-	aff, _ := res.RowsAffected()
-	if aff == 0 {
-		return domain.ErrNotFound
+	if err := queueLearningItem(ctx, tx, item.PutAfter(parseTimeUTC(updated))); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("falha ao gravar progresso do dispositivo: %w", err)
 	}
 	return nil
+}
+
+func (s *Store) ListCustomGameSentences(ctx context.Context, userID string, limit int) ([]supabase.CustomGameSentence, error) {
+	items, err := s.listLearningItems(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	return items.CustomSentences(limit)
+}
+
+func (s *Store) AddCustomGameSentence(ctx context.Context, userID, chineseText, pinyinText, translationPT, sourceNote string) (supabase.CustomGameSentence, error) {
+	item, err := supabase.NewCustomSentenceItem(userID, chineseText, pinyinText, translationPT, sourceNote)
+	if err != nil {
+		return supabase.CustomGameSentence{}, err
+	}
+	item, err = s.saveLearningItem(ctx, item)
+	if err != nil {
+		return supabase.CustomGameSentence{}, err
+	}
+	return item.CustomSentence()
+}
+
+func (s *Store) DeleteCustomGameSentence(ctx context.Context, userID, id string) error {
+	_, err := s.saveLearningItem(ctx, supabase.NewLearningDeletion(userID, supabase.LearningCustomSentence, strings.TrimSpace(id)))
+	return err
 }
 
 // ListProgressiveGameCandidates assembles a diverse pool of custom, mined, user-hanzi-linked,
@@ -184,27 +116,13 @@ func (s *Store) ListProgressiveGameCandidates(
 		limit = 900
 	}
 
-	progressByKey := make(map[string]supabase.SentenceProgressRecord, 128)
-	if userID != "" {
-		pRows, err := s.db.QueryContext(ctx, `
-			SELECT sentence_key, seen_count, pass_count, fail_count, mastery_tier, last_seen_at
-			FROM game_sentence_progress
-			WHERE user_id = ?
-		`, userID)
-		if err != nil {
-			return nil, fmt.Errorf("falha ao carregar histórico de frases do jogo: %w", err)
-		}
-		for pRows.Next() {
-			var rec supabase.SentenceProgressRecord
-			var seenStr string
-			if err := pRows.Scan(&rec.SentenceKey, &rec.SeenCount, &rec.PassCount, &rec.FailCount, &rec.MasteryTier, &seenStr); err != nil {
-				pRows.Close()
-				return nil, err
-			}
-			rec.LastSeenAt = parseTimeUTC(seenStr)
-			progressByKey[rec.SentenceKey] = rec
-		}
-		pRows.Close()
+	items, err := s.listLearningItems(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	progressByKey, _, err := items.Progress()
+	if err != nil {
+		return nil, err
 	}
 
 	seenTexts := make(map[string]struct{}, limit)
@@ -233,7 +151,7 @@ func (s *Store) ListProgressiveGameCandidates(
 	}
 
 	// 1. User's custom internet/real-world sentences
-	customList, err := s.ListCustomGameSentences(ctx, userID, 100)
+	customList, err := items.CustomSentences(100)
 	if err == nil {
 		for _, item := range customList {
 			appendCandidate(supabase.GameCandidateSentence{

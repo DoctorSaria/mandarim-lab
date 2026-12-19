@@ -11,6 +11,7 @@ templ Layout(title, activeNav string, body templ.Component) {
 			<link rel="stylesheet" href="/static/css/app.css"/>
 			<script src="/static/js/htmx.min.js" defer></script>
 			<script src="/static/js/nav.js" defer></script>
+			<script src="/static/js/pleco_quick.js" defer></script>
 			<script src="/static/js/ime.js" defer></script>
 			<script src="/static/js/study.js" defer></script>
 			<script src="/static/js/writing_pad.js" defer></script>
@@ -24,6 +25,22 @@ templ Layout(title, activeNav string, body templ.Component) {
 						<span>汉字</span>
 						<span>Mandarim Lab</span>
 					</a>
+					<div id="topbar-pleco-wrap" class="topbar-search" role="search" aria-label="Busca rápida no dicionário Pleco">
+						<span class="topbar-search-ico" aria-hidden="true">🔍</span>
+						<input
+							id="topbar-pleco-input"
+							class="topbar-search-input"
+							type="search"
+							autocomplete="off"
+							placeholder="Buscar Pleco (Ctrl+Espaço)…"
+							aria-label="Buscar palavra ou Hanzi no dicionário Pleco"
+							aria-autocomplete="list"
+							aria-controls="topbar-pleco-results"
+							aria-expanded="false"
+						/>
+						<kbd class="nav-kbd topbar-search-kbd">Ctrl+Espaço</kbd>
+						<div id="topbar-pleco-results" class="topbar-search-dropdown hidden" role="listbox" aria-label="Resultados rápidos do Pleco"></div>
+					</div>
 					<nav class="nav">
 						<a class={ "nav-link", templ.KV("active", activeNav == "dashboard") } href="/">Início</a>
 						<a class={ "nav-link", templ.KV("active", activeNav == "study") } href="/study">Estudar</a>
@@ -34,7 +51,7 @@ templ Layout(title, activeNav string, body templ.Component) {
 							class="nav-link ime-toggle-btn"
 							data-ime-toggle="1"
 							aria-pressed="false"
-							title="Alternar digitação em Hanzi (Pinyin → 汉字) · Atalho: Alt+Z ou Ctrl+Espaço"
+							title="Alternar digitação em Hanzi (Pinyin → 汉字) · Atalho: Alt+Z"
 						>
 							<span>⌨️</span>
 							<span data-ime-label>PT</span>
@@ -164,6 +181,7 @@ templ Layout(title, activeNav string, body templ.Component) {
 					<div class="app-menu-group-title">Atalhos (1 Mão)</div>
 					<div class="shortcut-grid">
 						<span><kbd>Tab</kbd> Menu</span>
+						<span><kbd>Ctrl+Espaço</kbd> Buscar Pleco</span>
 						<span><kbd>Esc</kbd> Fechar</span>
 						<span><kbd>Alt+Z</kbd> Teclado 汉字</span>
 						<span><kbd>Espaço</kbd> / <kbd>F</kbd> Virar</span>
@@ -177,6 +195,29 @@ templ Layout(title, activeNav string, body templ.Component) {
 			<main class="container">
 				@body
 			</main>
+			<div id="pleco-overlay-backdrop" class="pleco-overlay-backdrop hidden" aria-hidden="true"></div>
+			<section id="pleco-overlay" class="pleco-overlay hidden" role="dialog" aria-modal="true" aria-label="Dicionário Rápido Pleco" aria-hidden="true">
+				<div class="pleco-overlay-head">
+					<span class="pleco-overlay-badge">📚 Pleco</span>
+					<input
+						id="pleco-overlay-search"
+						class="input pleco-overlay-search"
+						type="search"
+						autocomplete="off"
+						placeholder="Pesquisar outra palavra, Hanzi ou pinyin..."
+						aria-label="Pesquisar no Pleco sobreposto"
+					/>
+					<button id="pleco-overlay-mode-btn" type="button" class="btn btn-ghost btn-sm" title="Alternar entre modo sobreposto e página normal">🪟 Sobreposto</button>
+					<a id="pleco-overlay-full-link" class="btn btn-ghost btn-sm" href="/dictionary" title="Abrir na página completa do dicionário">↗ Página</a>
+					<button id="pleco-overlay-close" type="button" class="app-drawer-close" aria-label="Fechar Pleco (Esc)" title="Fechar (Esc)">✕</button>
+				</div>
+				<div id="pleco-overlay-quickhits" class="pleco-overlay-quickhits hidden"></div>
+				<div id="pleco-overlay-body" class="pleco-overlay-body">
+					<div class="card" style="text-align: center; padding: 28px 16px; color: var(--muted);">
+						Digite acima ou pressione <kbd>Ctrl+Espaço</kbd> para pesquisar no Pleco sem sair da tela atual.
+					</div>
+				</div>
+			</section>
 		</body>
 	</html>
 }

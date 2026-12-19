@@ -2,8 +2,8 @@ package localdb
 
 import (
 	"context"
+	"errors"
 	"testing"
-	"time"
 
 	"github.com/rubuska/mandarim-lab/internal/supabase"
 )
@@ -25,10 +25,10 @@ func TestSyncWorkerOfflineLifecycle(t *testing.T) {
 	}
 	_ = engine
 
-	worker := NewSyncWorker(st, "", userID, nil)
+	worker := NewSyncWorker(ctx, st, "", userID, nil)
 	defer worker.Close()
 
-	stInitial := worker.Status()
+	stInitial := worker.Status(ctx)
 	if stInitial.Mode != "local_first" || stInitial.Online || stInitial.State != "offline" {
 		t.Fatalf("unexpected initial status: %+v", stInitial)
 	}
@@ -39,15 +39,17 @@ func TestSyncWorkerOfflineLifecycle(t *testing.T) {
 	if err := worker.SyncNow(ctx); err != nil {
 		t.Fatalf("SyncNow offline returned error: %v", err)
 	}
-	stAfter := worker.Status()
+	stAfter := worker.Status(ctx)
 	if stAfter.Online || stAfter.State != "offline" || stAfter.Pending < 1 {
 		t.Fatalf("unexpected status after offline SyncNow: %+v", stAfter)
 	}
 
 	// Verify background loop reacts to Trigger and shuts down cleanly on cancel under -race.
-	loopCtx, loopCancel := context.WithCancel(ctx)
-	worker.Start(loopCtx)
+	worker.Start()
+	worker.Start()
 	worker.Trigger()
-	time.Sleep(50 * time.Millisecond)
-	loopCancel()
+	worker.Close()
+	if err := worker.SyncNow(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("closed worker sync = %v, want context.Canceled", err)
+	}
 }

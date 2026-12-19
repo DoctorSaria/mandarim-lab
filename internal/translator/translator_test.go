@@ -154,3 +154,57 @@ func TestRouterProvidersAndErrors(t *testing.T) {
 		t.Fatalf("expected ErrInvalidInput when cloud is unconfigured, got %v", err)
 	}
 }
+
+func TestRouterSharesColdRequests(t *testing.T) {
+	var calls atomic.Int32
+	entered := make(chan struct{}, 1)
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		calls.Add(1)
+		select {
+		case entered <- struct{}{}:
+		default:
+		}
+		select {
+		case <-req.Context().Done():
+			return
+		case <-release:
+		}
+		if err := json.NewEncoder(w).Encode(map[string]string{"target_text": "Good morning"}); err != nil {
+			t.Error(err)
+		}
+	}))
+	defer server.Close()
+	router := NewRouter(Config{LocalURL: server.URL, CacheSize: 8})
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+	defer cancel()
+	var workers sync.WaitGroup
+	start := make(chan struct{})
+	for range 12 {
+		workers.Go(func() {
+			<-start
+			result, err := router.Translate(ctx, "早上好", "zh", "en")
+			if err != nil || result.TargetText != "Good morning" {
+				t.Errorf("translate = %+v, err = %v", result, err)
+			}
+		})
+	}
+	close(start)
+	select {
+	case <-entered:
+	case <-ctx.Done():
+		close(release)
+		workers.Wait()
+		t.Fatal("nenhum worker alcançou o tradutor")
+	}
+	waiterCtx, cancelWaiter := context.WithCancel(ctx)
+	cancelWaiter()
+	if _, err := router.Translate(waiterCtx, "早上好", "zh", "en"); !errors.Is(err, context.Canceled) {
+		t.Errorf("requisição cancelada retornou %v", err)
+	}
+	close(release)
+	workers.Wait()
+	if calls.Load() != 1 {
+		t.Fatalf("chamadas ao tradutor = %d, esperado 1", calls.Load())
+	}
+}

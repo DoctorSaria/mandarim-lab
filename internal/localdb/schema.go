@@ -307,6 +307,7 @@ func (s *Store) initSchema(ctx context.Context) error {
 			created_at     TEXT NOT NULL
 		);`,
 		`CREATE INDEX IF NOT EXISTS idx_local_custom_game_user ON custom_game_sentences (user_id, created_at DESC);`,
+		learningSchema,
 	}
 
 	for _, stmt := range stmts {
@@ -317,7 +318,7 @@ func (s *Store) initSchema(ctx context.Context) error {
 	if err := s.deduplicateFacetCards(ctx); err != nil {
 		return err
 	}
-	return nil
+	return s.importLegacyLearning(ctx)
 }
 
 // deduplicateFacetCards removes duplicate (user_id, subject_type, hanzi_literal, vocab_id, facet) cards

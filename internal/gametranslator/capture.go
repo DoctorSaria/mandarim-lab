@@ -158,6 +158,27 @@ func FrameDelta(a, b []uint8) float64 {
 	return total / float64(len(a))
 }
 
+// A small glyph may change only a few cells in an otherwise identical frame.
+func frameChanged(a, b []uint8) bool {
+	if FrameDelta(a, b) >= 1.8 {
+		return true
+	}
+	cells := 0
+	for i := range a {
+		delta := math.Abs(float64(a[i]) - float64(b[i]))
+		if delta >= 45 {
+			return true
+		}
+		if delta >= 18 {
+			cells++
+			if cells == 2 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func maxInt(a, b int) int {
 	if a > b {
 		return a

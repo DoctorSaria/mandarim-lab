@@ -26,9 +26,9 @@ type mockSyncController struct {
 	status localdb.SyncStatus
 }
 
-func (m *mockSyncController) Status() localdb.SyncStatus        { return m.status }
-func (m *mockSyncController) SyncNow(_ context.Context) error { return nil }
-func (m *mockSyncController) Trigger()                        {}
+func (m *mockSyncController) Status(context.Context) localdb.SyncStatus { return m.status }
+func (m *mockSyncController) SyncNow(_ context.Context) error           { return nil }
+func (m *mockSyncController) Trigger()                                  {}
 
 type mockAPIStore struct {
 	known          *dictionary.UserKnownSnapshot
@@ -316,7 +316,7 @@ func (m *mockAPIStore) DeleteReaderText(_ context.Context, _, textID string) err
 }
 
 func (m *mockAPIStore) GetGameProgressSummary(_ context.Context, _ string) (supabase.GameProgressSummary, error) {
-	return computeMemGameSummary(m.gameProgress, len(m.customGameSent)), nil
+	return supabase.SummarizeGameProgress(m.gameProgress, len(m.customGameSent), 0), nil
 }
 
 func (m *mockAPIStore) RecordGameSentenceResult(_ context.Context, _, sentenceKey, challengeType string, correct bool) (supabase.GameProgressSummary, error) {
@@ -340,7 +340,7 @@ func (m *mockAPIStore) RecordGameSentenceResult(_ context.Context, _, sentenceKe
 	}
 	rec.LastSeenAt = time.Now().UTC()
 	m.gameProgress[sentenceKey] = rec
-	return computeMemGameSummary(m.gameProgress, len(m.customGameSent)), nil
+	return supabase.SummarizeGameProgress(m.gameProgress, len(m.customGameSent), 0), nil
 }
 
 func (m *mockAPIStore) ListCustomGameSentences(_ context.Context, _ string, limit int) ([]supabase.CustomGameSentence, error) {
@@ -921,7 +921,7 @@ func TestOCRAnalyzeAndGameHUDPreset(t *testing.T) {
 
 	store := &mockAPIStore{
 		known: &dictionary.UserKnownSnapshot{
-			Hanzi: make(map[string]dictionary.CardSummary),
+			Hanzi:             make(map[string]dictionary.CardSummary),
 			VocabBySimplified: make(map[string]dictionary.CardSummary),
 		},
 	}
@@ -1002,7 +1002,6 @@ func TestOCRAnalyzeAndGameHUDPreset(t *testing.T) {
 	}
 }
 
-
 func TestReaderAndDashboardFSRSWebRoutes(t *testing.T) {
 	srv, store, _ := newTestServer(t)
 	handler := withLocalAuth("user-1", srv.Routes())
@@ -1068,7 +1067,7 @@ func TestReaderAndDashboardFSRSWebRoutes(t *testing.T) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("HX-Request", "true")
 	handler.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "salvo na sua biblioteca local") {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "salvo na sua biblioteca") {
 		t.Fatalf("POST /reader/analyze save failed: code=%d body=%s", rec.Code, rec.Body.String())
 	}
 	if len(store.readerTexts) != 1 {
@@ -1108,7 +1107,6 @@ func TestReaderAndDashboardFSRSWebRoutes(t *testing.T) {
 		t.Fatalf("DELETE /reader/texts/%s failed: code=%d len=%d", savedID, rec.Code, len(store.readerTexts))
 	}
 }
-
 
 func TestProgressiveGamesJourneyAndCustomEndpoints(t *testing.T) {
 	srv, _, _ := newTestServer(t)
@@ -1177,7 +1175,6 @@ func TestProgressiveGamesJourneyAndCustomEndpoints(t *testing.T) {
 		t.Fatalf("DELETE /api/v1/games/custom-sentences failed: code=%d body=%s", rec.Code, rec.Body.String())
 	}
 }
-
 
 func TestTTSEndpointNativeCacheOnlineAndOfflineConcat(t *testing.T) {
 	eng := dictionary.NewEngine(
@@ -1307,5 +1304,57 @@ func TestIMEAndTradToSimpNormalizationEndpoints(t *testing.T) {
 	}
 	if len(exResp.Examples) == 0 || exResp.Examples[0].ChineseText != "发展很快。" {
 		t.Fatalf("expected normalized Simplified sentence '发展很快。', got %+v", exResp.Examples)
+	}
+}
+
+func TestPlecoQuickSearchAndOverlayTarget(t *testing.T) {
+	srv, _, _ := newTestServer(t)
+	handler := withLocalAuth("user-1", srv.Routes())
+
+	// 1. Topbar search bar, overlay shell, and quick JS are rendered in Layout
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	handler.ServeHTTP(rec, req)
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET / status=%d", rec.Code)
+	}
+	for _, want := range []string{"topbar-pleco-input", "pleco-overlay", "/static/js/pleco_quick.js"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("GET / missing %q in layout HTML", want)
+		}
+	}
+
+	// 2. Settings exposes overlay/page mode selector
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/settings", nil)
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "data-pleco-mode-radio") {
+		t.Fatalf("GET /settings missing Pleco mode selector: code=%d", rec.Code)
+	}
+
+	// 3. Static JS asset served
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/static/js/pleco_quick.js", nil)
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || rec.Body.Len() == 0 {
+		t.Fatalf("GET /static/js/pleco_quick.js failed: code=%d len=%d", rec.Code, rec.Body.Len())
+	}
+
+	// 4. Overlay entry keeps internal HTMX targets inside #pleco-overlay-body and #pleco-overlay-feedback
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/dictionary/entry?q="+url.QueryEscape("发展")+"&target=pleco-overlay-body", nil)
+	handler.ServeHTTP(rec, req)
+	ovBody := rec.Body.String()
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /dictionary/entry overlay failed: code=%d body=%s", rec.Code, ovBody)
+	}
+	for _, want := range []string{`hx-target="#pleco-overlay-body"`, `id="pleco-overlay-feedback"`, `hx-target="#pleco-overlay-feedback"`, `data-pleco-speak="发展"`} {
+		if !strings.Contains(ovBody, want) {
+			t.Fatalf("overlay entry missing %q; body=%s", want, ovBody)
+		}
+	}
+	if strings.Contains(ovBody, `target=pleco-overlay-body`) == false {
+		t.Fatalf("overlay entry internal links missing target=pleco-overlay-body")
 	}
 }

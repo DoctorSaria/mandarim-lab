@@ -1,9 +1,8 @@
 import { AUDIO_CACHE, getConfig, getSession, saveSession } from "./config.js";
 import {
-  idbClearPendingMines,
+  idbClearPendingMine,
   idbClearPendingReviews,
   idbGetAll,
-  idbReplaceCards,
   idbReplaceStore,
   idbSetMeta,
 } from "./idb.js";
@@ -73,13 +72,17 @@ export async function ensureValidSession() {
     email: data.user?.email || session.email,
     user_id: data.user?.id || session.user_id,
   };
+  if (getSession() !== session) throw new Error("A sessão mudou durante a renovação.");
   saveSession(next);
   return next;
 }
 
-export async function callSupabaseRPC(fnName, params = {}) {
+export async function callSupabaseRPC(fnName, params = {}, expectedUser = "") {
   const cfg = getConfig();
   const sess = await ensureValidSession();
+  if (expectedUser && (sess.user_id !== expectedUser || getSession()?.user_id !== expectedUser)) {
+    throw new Error("A conta mudou durante a sincronização.");
+  }
   const resp = await fetch(`${cfg.supabaseUrl}/rest/v1/rpc/${fnName}`, {
     method: "POST",
     headers: {
@@ -91,7 +94,9 @@ export async function callSupabaseRPC(fnName, params = {}) {
   });
   const data = await resp.json().catch(() => null);
   if (!resp.ok) {
-    throw new Error(data?.message || data?.error || `Erro RPC ${fnName} (HTTP ${resp.status})`);
+    const err = new Error(data?.message || data?.error || `Erro RPC ${fnName} (HTTP ${resp.status})`);
+    err.code = data?.code;
+    throw err;
   }
   return data;
 }
@@ -107,9 +112,10 @@ export function storageAudioURL(storageKey) {
 }
 
 export async function syncPendingReviews() {
-  const pending = await idbGetAll("pending_reviews");
+  const user = getSession()?.user_id;
+  const pending = (await idbGetAll("pending_reviews")).filter((p) => !p.user_id || p.user_id === user);
   if (pending.length === 0) return 0;
-  await callSupabaseRPC("sync_mobile_reviews", { p_reviews: pending });
+  await callSupabaseRPC("sync_mobile_reviews", { p_reviews: pending }, user);
   await idbClearPendingReviews(pending.map((p) => p.log_id));
   await idbSetMeta("last_sync_at", new Date().toISOString());
   return pending.length;
@@ -117,75 +123,47 @@ export async function syncPendingReviews() {
 
 export async function syncPendingMines() {
   const mines = await idbGetAll("pending_mines");
-  if (mines.length === 0) return 0;
-  const doneIds = [];
+  let count = 0;
   for (const m of mines) {
     if (m.kind === "hanzi") {
       await mineHanziOnline(m.literal, m.sentence || "");
-      doneIds.push(m.id);
     } else if (m.kind === "vocab") {
       await mineVocabOnline(m.payload || {});
-      doneIds.push(m.id);
+    } else {
+      continue;
     }
+    await idbClearPendingMine(m.id);
+    count++;
   }
-  if (doneIds.length > 0) {
-    await idbClearPendingMines(doneIds);
-  }
-  return doneIds.length;
+  return count;
 }
 
-export async function downloadOfflineBundle({
-  currentCards,
-  currentSettings,
-  includeAudio = true,
-  onProgress = () => {},
-}) {
+export async function fetchOfflineBundle() {
   if (!navigator.onLine) {
     throw new Error("Sem conexão com a internet no momento.");
   }
-  onProgress("Baixando cards, sósias e frases do Supabase...", 10);
-  const bundle = await callSupabaseRPC("get_mobile_offline_bundle", { p_limit: 150 });
-  const nextSettings = bundle.settings || currentSettings;
-  const nextHSK = Array.isArray(bundle.hsk) ? bundle.hsk : [];
-  await idbSetMeta("settings", nextSettings);
-  await idbSetMeta("hsk_progress", nextHSK);
-  await idbSetMeta("last_sync_at", new Date().toISOString());
+  return callSupabaseRPC("get_mobile_offline_bundle", { p_limit: 150 });
+}
 
-  const pending = await idbGetAll("pending_reviews");
-  const pendingSet = new Set(pending.map((p) => p.card_id));
-  const existingById = new Map(currentCards.map((c) => [c.Card.ID, c]));
-
-  const nextCards = (bundle.cards || []).map((sc) => {
-    if (pendingSet.has(sc.Card.ID) && existingById.has(sc.Card.ID)) {
-      return existingById.get(sc.Card.ID);
-    }
-    return sc;
-  });
-  await idbReplaceCards(nextCards);
-
-  const audioKeys = Array.isArray(bundle.audio_keys) ? bundle.audio_keys : [];
-  if (includeAudio && audioKeys.length > 0 && "caches" in window) {
-    const cache = await caches.open(AUDIO_CACHE);
-    let done = 0;
-    for (const key of audioKeys) {
-      done++;
-      const pct = Math.round((done * 100) / audioKeys.length);
-      onProgress(`Cacheando áudios no celular (${done}/${audioKeys.length})...`, pct);
-      const aUrl = storageAudioURL(key);
-      if (!aUrl) continue;
-      try {
-        const hit = await cache.match(aUrl);
-        if (!hit) {
-          const r = await fetch(aUrl);
-          if (r && r.ok) await cache.put(aUrl, r);
-        }
-      } catch {
-        // Ignore individual missing audio files in Storage bucket
+export async function cacheOfflineAudio(audioKeys, onProgress) {
+  if (!Array.isArray(audioKeys) || audioKeys.length === 0 || !("caches" in window)) return;
+  const cache = await caches.open(AUDIO_CACHE);
+  for (const [index, key] of audioKeys.entries()) {
+    const done = index + 1;
+    const pct = Math.round((done * 100) / audioKeys.length);
+    onProgress(`Cacheando áudios no celular (${done}/${audioKeys.length})...`, pct);
+    const aUrl = storageAudioURL(key);
+    if (!aUrl) continue;
+    try {
+      const hit = await cache.match(aUrl);
+      if (!hit) {
+        const r = await fetch(aUrl);
+        if (r.ok) await cache.put(aUrl, r);
       }
+    } catch {
+      // Individual audio failures leave the app free to use speech synthesis.
     }
   }
-
-  return { settings: nextSettings, hskProgress: nextHSK, cards: nextCards };
 }
 
 export async function downloadOfflineDictionaryPack({ hskMax = 3, onProgress = () => {} } = {}) {

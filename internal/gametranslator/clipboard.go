@@ -38,18 +38,20 @@ func (w *ClipboardWatcher) SetEnabled(enabled bool) {
 	w.mu.Unlock()
 }
 
-// Start runs `wl-paste --watch` in the background if `wl-paste` is installed.
-func (w *ClipboardWatcher) Start(ctx context.Context) {
+// Run watches the Wayland clipboard until the context is canceled.
+func (w *ClipboardWatcher) Run(ctx context.Context) {
 	if w == nil || w.onText == nil {
 		return
 	}
 	if _, err := exec.LookPath("wl-paste"); err != nil {
 		return
 	}
-	go w.loop(ctx)
+	w.loop(ctx)
 }
 
 func (w *ClipboardWatcher) loop(ctx context.Context) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	cmd := exec.CommandContext(ctx, "wl-paste", "--type", "text/plain", "--watch", "sh", "-c", "printf '%s\\n' \"$(tr '\\n' ' ')\"")
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -59,7 +61,10 @@ func (w *ClipboardWatcher) loop(ctx context.Context) {
 		log.Printf("[hud-clipboard] aviso ao iniciar wl-paste: %v", err)
 		return
 	}
-	defer func() { _ = cmd.Wait() }()
+	defer func() {
+		cancel()       // Also close the process if scanning stops before cancellation.
+		_ = cmd.Wait() // Expected to exit from cancellation or when clipboard monitoring ends.
+	}()
 
 	sc := bufio.NewScanner(stdout)
 	sc.Buffer(make([]byte, 0, 16*1024), 128*1024)
@@ -79,6 +84,9 @@ func (w *ClipboardWatcher) loop(ctx context.Context) {
 		w.last = txt
 		w.mu.Unlock()
 		w.onText(ctx, txt)
+	}
+	if err := sc.Err(); err != nil && ctx.Err() == nil {
+		log.Printf("[hud-clipboard] leitura interrompida: %v", err)
 	}
 }
 

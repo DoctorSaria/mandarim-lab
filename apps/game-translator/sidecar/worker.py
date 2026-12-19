@@ -34,6 +34,7 @@ class SidecarRuntime:
         self._ocr_err: str = ""
 
         self._tr_lock = threading.Lock()
+        self._tokenizer_lock = threading.Lock()
         self._translators: dict[str, tuple[Any, Any, str]] = {}
 
     def _ensure_cublas12(self) -> bool:
@@ -234,25 +235,21 @@ class SidecarRuntime:
             return tr, tok, device
 
     def _run_translate_batch(self, tr: Any, tok: Any, text: str, from_lang: str, to_lang: str, model_key: str) -> str:
-        if model_key == "nllb-600m":
-            src_code = NLLB_LANG_CODES.get(from_lang, "zho_Hans")
-            tgt_code = NLLB_LANG_CODES.get(to_lang, "eng_Latn")
-            tok.src_lang = src_code
-            encoded = tok.encode(text)
-            tokens = tok.convert_ids_to_tokens(encoded)
-            results = tr.translate_batch([tokens], target_prefix=[[tgt_code]], beam_size=2, max_decoding_length=160)
-            out_tokens = results[0].hypotheses[0]
-            if out_tokens and out_tokens[0] == tgt_code:
-                out_tokens = out_tokens[1:]
+        target_code = None
+        with self._tokenizer_lock:
+            if model_key == "nllb-600m":
+                tok.src_lang = NLLB_LANG_CODES.get(from_lang, "zho_Hans")
+                target_code = NLLB_LANG_CODES.get(to_lang, "eng_Latn")
+            tokens = tok.convert_ids_to_tokens(tok.encode(text))
+
+        options = {"target_prefix": [[target_code]]} if target_code is not None else {}
+        results = tr.translate_batch([tokens], beam_size=2, max_decoding_length=160, **options)
+        out_tokens = results[0].hypotheses[0]
+        if target_code is not None and out_tokens and out_tokens[0] == target_code:
+            out_tokens = out_tokens[1:]
+        with self._tokenizer_lock:
             out_ids = tok.convert_tokens_to_ids(out_tokens)
             return tok.decode(out_ids, skip_special_tokens=True).strip()
-
-        encoded = tok.encode(text)
-        tokens = tok.convert_ids_to_tokens(encoded)
-        results = tr.translate_batch([tokens], beam_size=2, max_decoding_length=160)
-        out_tokens = results[0].hypotheses[0]
-        out_ids = tok.convert_tokens_to_ids(out_tokens)
-        return tok.decode(out_ids, skip_special_tokens=True).strip()
 
     def translate(self, text: str, from_lang: str, to_lang: str, requested_model: str) -> dict[str, Any]:
         model_key = self.pick_model_key(requested_model, from_lang, to_lang)

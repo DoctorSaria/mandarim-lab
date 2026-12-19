@@ -34,21 +34,21 @@ func ensureSQLiteCollation() error {
 
 // RawNote represents a single deduplicated lexical note from the canonical Anki notetype.
 type RawNote struct {
-	NoteID            int64
-	GUID              string
-	HSKLevel          int16
-	HSKLabel          string
-	DeckOrder         int32
-	Simplified        string
-	Traditional       string
-	Pinyin            string
-	Zhuyin            string
-	PoSRaw            string
-	PoSTags           []string
-	MeaningsEN        []string
-	MeaningRawHTML    string
-	AudioFilename     string
-	AudioStorageKey   string
+	NoteID          int64
+	GUID            string
+	HSKLevel        int16
+	HSKLabel        string
+	DeckOrder       int32
+	Simplified      string
+	Traditional     string
+	Pinyin          string
+	Zhuyin          string
+	PoSRaw          string
+	PoSTags         []string
+	MeaningsEN      []string
+	MeaningRawHTML  string
+	AudioFilename   string
+	AudioStorageKey string
 }
 
 // AudioExtractStats reports the outcome of extracting .mp3 audio files from an .apkg archive.
@@ -205,10 +205,10 @@ func ReadHSKNotes(ctx context.Context, apkgPath string) ([]RawNote, error) {
 func ExtractAudio(ctx context.Context, apkgPath, mediaBaseDir string, workers int) (AudioExtractStats, error) {
 	var stats AudioExtractStats
 	if workers <= 0 {
-		workers = runtime.NumCPU()
-		if workers < 2 {
-			workers = 2
-		}
+		workers = min(runtime.GOMAXPROCS(0), 8)
+	}
+	if err := ctx.Err(); err != nil {
+		return stats, err
 	}
 
 	zr, err := zip.OpenReader(apkgPath)
@@ -249,70 +249,37 @@ func ExtractAudio(ctx context.Context, apkgPath, mediaBaseDir string, workers in
 	}
 
 	type extractJob struct {
-		destPath   string
-		compressed []byte
+		destPath string
+		file     *zip.File
 	}
-
-	jobs := make(chan extractJob, workers*2)
-	errCh := make(chan error, 1)
+	workerCtx, cancelWorkers := context.WithCancelCause(ctx)
+	defer cancelWorkers(nil)
+	workers = min(workers, len(entries))
+	jobs := make(chan extractJob, workers)
 	var extractedCount atomic.Int64
 	var wg sync.WaitGroup
-
-	workerCtx, cancelWorkers := context.WithCancel(ctx)
-	defer cancelWorkers()
-
-	for w := 0; w < workers; w++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			dec, err := zstd.NewReader(nil)
+	for range workers {
+		wg.Go(func() {
+			decoder, err := zstd.NewReader(nil, zstd.WithDecoderConcurrency(1))
 			if err != nil {
-				select {
-				case errCh <- fmt.Errorf("falha ao inicializar decoder zstd: %w", err):
-				default:
-				}
-				cancelWorkers()
+				cancelWorkers(fmt.Errorf("falha ao inicializar decoder zstd: %w", err))
 				return
 			}
-			defer dec.Close()
-
+			defer decoder.Close()
 			for job := range jobs {
 				if workerCtx.Err() != nil {
 					return
 				}
-				plain, err := dec.DecodeAll(job.compressed, nil)
-				if err != nil {
-					select {
-					case errCh <- fmt.Errorf("falha ao descomprimir áudio %s: %w", filepath.Base(job.destPath), err):
-					default:
-					}
-					cancelWorkers()
-					return
-				}
-				tmp := job.destPath + ".tmp"
-				if err := os.WriteFile(tmp, plain, 0o644); err != nil {
-					_ = os.Remove(tmp)
-					select {
-					case errCh <- fmt.Errorf("falha ao gravar áudio %s: %w", filepath.Base(job.destPath), err):
-					default:
-					}
-					cancelWorkers()
-					return
-				}
-				if err := os.Rename(tmp, job.destPath); err != nil {
-					_ = os.Remove(tmp)
-					select {
-					case errCh <- fmt.Errorf("falha ao finalizar áudio %s: %w", filepath.Base(job.destPath), err):
-					default:
-					}
-					cancelWorkers()
+				if err := extractAudioFile(workerCtx, decoder, job.file, job.destPath); err != nil {
+					cancelWorkers(fmt.Errorf("falha ao extrair áudio %s: %w", filepath.Base(job.destPath), err))
 					return
 				}
 				extractedCount.Add(1)
 			}
-		}()
+		})
 	}
 
+	destinations := make(map[string]struct{})
 producerLoop:
 	for idx, entry := range entries {
 		if workerCtx.Err() != nil {
@@ -324,66 +291,73 @@ producerLoop:
 			continue
 		}
 		stats.TotalMP3++
-
 		destPath := filepath.Join(cmnDir, baseName)
+		if _, duplicate := destinations[destPath]; duplicate {
+			stats.SkippedExisting++
+			continue
+		}
+		destinations[destPath] = struct{}{}
 		if entry.Size > 0 {
 			if st, err := os.Stat(destPath); err == nil && st.Size() == entry.Size {
 				stats.SkippedExisting++
 				continue
 			}
 		}
-
 		zf, ok := zipByName[strconv.Itoa(idx)]
 		if !ok {
-			select {
-			case errCh <- fmt.Errorf("membro zip %d (%s) não encontrado no .apkg", idx, baseName):
-			default:
-			}
-			cancelWorkers()
+			cancelWorkers(fmt.Errorf("membro zip %d (%s) não encontrado no .apkg", idx, baseName))
 			break
 		}
-
-		zrc, err := zf.Open()
-		if err != nil {
-			select {
-			case errCh <- fmt.Errorf("falha ao abrir membro zip %d: %w", idx, err):
-			default:
-			}
-			cancelWorkers()
-			break
-		}
-		compBytes, err := io.ReadAll(zrc)
-		_ = zrc.Close()
-		if err != nil {
-			select {
-			case errCh <- fmt.Errorf("falha ao ler membro zip %d: %w", idx, err):
-			default:
-			}
-			cancelWorkers()
-			break
-		}
-
 		select {
-		case jobs <- extractJob{destPath: destPath, compressed: compBytes}:
+		case jobs <- extractJob{destPath: destPath, file: zf}:
 		case <-workerCtx.Done():
 			break producerLoop
 		}
 	}
-
 	close(jobs)
 	wg.Wait()
+	stats.Extracted = int(extractedCount.Load())
+	return stats, context.Cause(workerCtx)
+}
 
-	select {
-	case werr := <-errCh:
-		return stats, werr
-	default:
+func extractAudioFile(ctx context.Context, decoder *zstd.Decoder, file *zip.File, dest string) error {
+	rc, err := file.Open()
+	if err != nil {
+		return fmt.Errorf("falha ao abrir membro zip: %w", err)
+	}
+	compressed, err := io.ReadAll(rc)
+	if closeErr := rc.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return fmt.Errorf("falha ao ler membro zip: %w", err)
+	}
+	plain, err := decoder.DecodeAll(compressed, nil)
+	if err != nil {
+		return fmt.Errorf("falha ao descomprimir membro zip: %w", err)
 	}
 	if err := ctx.Err(); err != nil {
-		return stats, err
+		return err
 	}
-
-	stats.Extracted = int(extractedCount.Load())
-	return stats, nil
+	tmp, err := os.CreateTemp(filepath.Dir(dest), ".audio-*.tmp")
+	if err != nil {
+		return fmt.Errorf("falha ao criar áudio temporário: %w", err)
+	}
+	defer os.Remove(tmp.Name()) // O rename remove o nome temporário quando tem sucesso.
+	_, err = tmp.Write(plain)
+	if closeErr := tmp.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return fmt.Errorf("falha ao gravar áudio: %w", err)
+	}
+	if err := os.Chmod(tmp.Name(), 0o644); err != nil {
+		return fmt.Errorf("falha ao ajustar permissões do áudio: %w", err)
+	}
+	if err := os.Rename(tmp.Name(), dest); err != nil {
+		return fmt.Errorf("falha ao finalizar áudio: %w", err)
+	}
+	return nil
 }
 
 func findZipFile(files []*zip.File, name string) *zip.File {

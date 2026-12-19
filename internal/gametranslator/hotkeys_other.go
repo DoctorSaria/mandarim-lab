@@ -12,4 +12,4 @@ func NewEvdevHotkeyListener(_ HUDConfig, _ func(action string)) *EvdevHotkeyList
 }
 
 func (*EvdevHotkeyListener) UpdateConfig(_ HUDConfig) {}
-func (*EvdevHotkeyListener) Start(_ context.Context)  {}
+func (*EvdevHotkeyListener) Run(_ context.Context)    {}

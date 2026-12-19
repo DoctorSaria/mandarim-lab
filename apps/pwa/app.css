@@ -959,3 +959,76 @@ body {
   font-weight: 600;
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55);
 }
+
+/* Pleco Quick Search Overlay Sheet (Mobile PWA) */
+#btn-pwa-pleco-search {
+  cursor: pointer;
+  padding: 5px 9px;
+}
+.pwa-pleco-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 160;
+  background: rgba(2, 6, 23, 0.72);
+  backdrop-filter: blur(3px);
+}
+.pwa-pleco-sheet {
+  position: fixed;
+  left: 50%;
+  top: 12px;
+  transform: translateX(-50%);
+  width: min(560px, 95vw);
+  max-height: calc(100dvh - 28px);
+  z-index: 170;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border: 1px solid #60a5fa;
+  border-radius: 14px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+  overflow: hidden;
+}
+.pwa-pleco-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.pwa-pleco-body {
+  padding: 10px;
+  overflow-y: auto;
+  flex: 1;
+}
+.pwa-pleco-results {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.pwa-pleco-hit {
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 8px 10px;
+  cursor: pointer;
+  font: inherit;
+}
+.pwa-pleco-hit strong {
+  font-size: 18px;
+  color: #fff;
+}
+.pwa-pleco-py {
+  font-size: 12px;
+  color: #93c5fd;
+  margin-left: 6px;
+}
+.pwa-pleco-hit small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 2px;
+}

@@ -192,3 +192,15 @@ A migração [`supabase/migrations/0005_mobile_dictionary_and_games.sql`](../sup
    - `public.get_mobile_offline_dictionary_pack(p_hsk_max INT, p_limit INT)`: pacote compacto para IndexedDB com Hanzi (incluindo array `strokes` do Make Me a Hanzi), vocabulário HSK, os 214 radicais de Kangxi, sósias e frases curtas do Tatoeba para os 3 mini-games offline.
 3. **RPCs de mineração em 1 clique (`SECURITY DEFINER` com verificação estrita de `auth.uid()`)**:
    - `public.mine_mobile_hanzi(p_literal TEXT, p_sentence TEXT)` e `public.mine_mobile_vocab(...)`: permitem salvar qualquer Hanzi ou palavra (inclusive entradas não-HSK do CC-CEDICT) diretamente do celular respeitando o gating *Hanzi-First*.
+
+---
+
+## 10. Biblioteca e progresso entre dispositivos — Migração `0006_learning_sync.sql`
+
+A [migração 0006](../supabase/migrations/0006_learning_sync.sql) adiciona `learning_items`, com acesso limitado ao dono por RLS. Os registros distinguem textos do Leitor, frases próprias e progresso por frase e dispositivo. As RPCs do PWA aplicam alterações com a identidade da sessão.
+
+- **Desktop offline** grava no SQLite e registra a alteração no `sync_outbox` na mesma transação. O worker envia suas versões ao Supabase e mescla as versões remotas no SQLite.
+- **Celular offline** usa IndexedDB para armazenar a biblioteca, o estado pendente e os eventos de revisão recentes. Confirma uma alteração somente se a versão enviada ainda for a mesma. A importação inicial vincula a biblioteca mobile antiga à conta ativa.
+- **Exclusões e conflitos** são versionados por data UTC, marcador de exclusão e ID da revisão. O marcador impede que uma versão anterior recoloque um texto ou frase na biblioteca. O histórico de prática é preservado.
+- **Progresso** mantém uma contagem acumulada por frase e dispositivo. A mesclagem soma contagens de dispositivos diferentes e mantém o maior domínio. SQLite e PWA importam seus registros antigos uma vez.
+- **Estudo** recebe o dia UTC, os IDs das revisões e os termos dominados por `get_mobile_study_state()`. Os limites e a compreensão podem usar dados de cards que ficaram fora do pacote offline.

@@ -94,3 +94,19 @@ func TestFrameDiffAndProfileStore(t *testing.T) {
 		t.Fatalf("unexpected reloaded profile: %+v", reloaded)
 	}
 }
+
+func TestFrameChangeAndLatestPendingFrame(t *testing.T) {
+	original := make([]uint8, sigWidth*sigHeight)
+	next := bytes.Clone(original)
+	next[101], next[102] = 23, 28
+	if FrameDelta(original, next) >= 1.8 || !frameChanged(original, next) {
+		t.Fatal("uma alteração concentrada na região da legenda deve disparar OCR")
+	}
+	queue := make(chan capturedFrame, 1)
+	for i := range 5 {
+		offerFrame(queue, capturedFrame{revision: uint64(i)})
+	}
+	if len(queue) != 1 || (<-queue).revision != 4 {
+		t.Fatal("o consumidor deve receber o quadro pendente mais recente")
+	}
+}

@@ -18,6 +18,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -161,7 +162,9 @@ func run() (int, error) {
 	cedictPath := resolveProjectPath(projectRoot, os.Getenv("CEDICT_PATH"), filepath.Join("data/raw", dictionary.CedictFilename))
 	mediaDir := resolveProjectPath(projectRoot, os.Getenv("LOCAL_MEDIA_CACHE_DIR"), "data/media")
 
-	bootCtx, cancelBoot := context.WithTimeout(context.Background(), 30*time.Second)
+	sigCtx, stopSig := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
+	defer stopSig()
+	bootCtx, cancelBoot := context.WithTimeout(sigCtx, 30*time.Second)
 	defer cancelBoot()
 
 	// Offline-first strictly: open local SQLite only; never connect to Supabase or spawn SyncWorker during gameplay.
@@ -300,135 +303,138 @@ func run() (int, error) {
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      65 * time.Second,
 	}
-	go func() {
-		if err := httpSrv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Printf("[mandarim-hud] servidor HTTP encerrado: %v", err)
-		}
-	}()
-	defer func() {
-		shutCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		defer cancel()
-		_ = httpSrv.Shutdown(shutCtx)
-	}()
-
-	hub.Start(runCtx)
-
 	activeProf := hub.Profile()
-	enableEvdev := hub.Config().EnableEvdevHotkeys
+	evdevCfg := hub.Config()
 	if activeProf.EnableEvdev != nil {
-		enableEvdev = *activeProf.EnableEvdev
+		evdevCfg.EnableEvdevHotkeys = *activeProf.EnableEvdev
 	}
-	if enableEvdev {
-		hotkeyListener = gametranslator.NewEvdevHotkeyListener(hub.Config(), func(action string) {
-			go func() {
-				if _, aerr := hub.DispatchAction(runCtx, action); aerr != nil {
-					log.Printf("[hud-hotkeys] erro ao executar %s: %v", action, aerr)
-				}
-			}()
+	hotkeyActions := make(chan string, 8)
+	if evdevCfg.EnableEvdevHotkeys {
+		hotkeyListener = gametranslator.NewEvdevHotkeyListener(evdevCfg, func(action string) {
+			select {
+			case hotkeyActions <- action:
+			default: // Ignore excess key presses while the HUD is busy.
+			}
 		})
-		hotkeyListener.Start(runCtx)
 	}
-
 	watchClip := hub.Config().WatchClipboard
 	if !flagClipboard && activeProf.WatchClipboard != nil {
 		watchClip = *activeProf.WatchClipboard
 	}
 	clipWatcher = gametranslator.NewClipboardWatcher(watchClip, func(ctx context.Context, text string) {
-		if _, perr := hub.ProcessSubtitle(ctx, text, "clipboard"); perr != nil {
-			log.Printf("[hud-clipboard] aviso: %v", perr)
+		if _, err := hub.ProcessSubtitle(ctx, text, "clipboard"); err != nil && ctx.Err() == nil {
+			log.Printf("[hud-clipboard] aviso: %v", err)
 		}
 	})
-	clipWatcher.Start(runCtx)
 
-	log.Printf("[mandarim-hud] HUD offline pronto em %s/overlay/ · Controle externo: %s/control (perfil=%s, padrao=%s, passivo=%v, evdev=%v, db=%s)",
-		hudBaseURL, hudBaseURL, activeProf.GameID, cfgStore.Get().DefaultProfile, !hub.HUDUI().Interactive, enableEvdev, dbPath)
-
-	// Start isolated Python sidecar (RapidOCR + CTranslate2) if venv exists and not disabled.
-	var sidecarCmd *exec.Cmd
-	if !flagNoSidecar {
-		sidecarCmd = startSidecarIfPresent(projectRoot, flagSidecarPort)
-		if sidecarCmd != nil {
-			defer stopChild(sidecarCmd, "sidecar")
-		}
+	var workers sync.WaitGroup
+	workers.Go(func() { hub.Run(runCtx) })
+	workers.Go(func() { clipWatcher.Run(runCtx) })
+	if hotkeyListener != nil {
+		workers.Go(func() { hotkeyListener.Run(runCtx) })
+		workers.Go(func() {
+			for {
+				select {
+				case <-runCtx.Done():
+					return
+				case action := <-hotkeyActions:
+					if runCtx.Err() != nil {
+						return
+					}
+					if _, err := hub.DispatchAction(runCtx, action); err != nil && runCtx.Err() == nil {
+						log.Printf("[hud-hotkeys] erro ao executar %s: %v", action, err)
+					}
+				}
+			}
+		})
 	}
 
-	// Start GTK3 Layer-Shell WebKit overlay window unless --no-overlay or profile.NoOverlay.
-	var overlayCmd *exec.Cmd
-	overlayDone := make(chan error, 1)
-	if !flagNoOverlay && (!activeProf.NoOverlay || flagInteractive) {
-		overlayCmd = startOverlayProcess(projectRoot, hudBaseURL+"/overlay/", gameID)
-		if overlayCmd != nil {
-			go func() { overlayDone <- overlayCmd.Wait() }()
-			defer stopChild(overlayCmd, "overlay")
-		}
-	}
-
-	sigCtx, stopSig := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
-	defer stopSig()
-
-	// Wrapper mode (Steam/Lutris/Heroic `%command%`)
-	if len(gameCmdArgs) > 0 {
-		log.Printf("[mandarim-hud] Iniciando jogo: %s %s", gameCmdArgs[0], strings.Join(gameCmdArgs[1:], " "))
-		gameCmd := exec.Command(gameCmdArgs[0], gameCmdArgs[1:]...)
-		gameCmd.Stdin = os.Stdin
-		gameCmd.Stdout = os.Stdout
-		gameCmd.Stderr = os.Stderr
-		if err := gameCmd.Start(); err != nil {
-			return 1, fmt.Errorf("falha ao iniciar comando do jogo (%s): %w", gameCmdArgs[0], err)
-		}
-		gameDone := make(chan error, 1)
-		go func() { gameDone <- gameCmd.Wait() }()
-
-		select {
-		case gerr := <-gameDone:
+	httpSrv.BaseContext = func(net.Listener) context.Context { return runCtx }
+	workers.Go(func() {
+		if err := httpSrv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Printf("[mandarim-hud] servidor HTTP encerrado: %v", err)
 			cancelRun()
-			if gerr == nil {
+		}
+	})
+	log.Printf("[mandarim-hud] HUD offline pronto em %s/overlay/ · Controle externo: %s/control (perfil=%s, padrao=%s, passivo=%v, evdev=%v, db=%s)",
+		hudBaseURL, hudBaseURL, activeProf.GameID, cfgStore.Get().DefaultProfile, !hub.HUDUI().Interactive, evdevCfg.EnableEvdevHotkeys, dbPath)
+
+	var overlay, sidecar *childProcess
+	if !flagNoSidecar {
+		sidecar = watchChild(startSidecarIfPresent(projectRoot, flagSidecarPort))
+	}
+	if !flagNoOverlay && (!activeProf.NoOverlay || flagInteractive) {
+		overlay = watchChild(startOverlayProcess(projectRoot, hudBaseURL+"/overlay/", gameID))
+	}
+	stopHUD := sync.OnceFunc(func() {
+		cancelRun()
+		shutCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		if err := httpSrv.Shutdown(shutCtx); err != nil {
+			log.Printf("[mandarim-hud] encerramento HTTP: %v", err)
+			if closeErr := httpSrv.Close(); closeErr != nil {
+				log.Printf("[mandarim-hud] fechamento HTTP: %v", closeErr)
+			}
+		}
+		overlay.stop("overlay")
+		sidecar.stop("sidecar")
+		workers.Wait()
+	})
+	defer stopHUD()
+
+	var overlayDone <-chan struct{}
+	if overlay != nil {
+		overlayDone = overlay.done
+	}
+	if len(gameCmdArgs) == 0 {
+		select {
+		case <-sigCtx.Done():
+		case <-runCtx.Done():
+		case <-overlayDone:
+			if overlay.err != nil {
+				log.Printf("[mandarim-hud] overlay encerrado: %v", overlay.err)
+			}
+		}
+		return 0, nil
+	}
+
+	log.Printf("[mandarim-hud] Iniciando jogo: %s %s", gameCmdArgs[0], strings.Join(gameCmdArgs[1:], " "))
+	gameCmd := exec.Command(gameCmdArgs[0], gameCmdArgs[1:]...)
+	gameCmd.Stdin = os.Stdin
+	gameCmd.Stdout = os.Stdout
+	gameCmd.Stderr = os.Stderr
+	if err := gameCmd.Start(); err != nil {
+		return 1, fmt.Errorf("falha ao iniciar comando do jogo (%s): %w", gameCmdArgs[0], err)
+	}
+	game := watchChild(gameCmd)
+	hudDone := runCtx.Done()
+	for {
+		select {
+		case <-game.done:
+			if game.err == nil {
 				return 0, nil
 			}
 			var exitErr *exec.ExitError
-			if errors.As(gerr, &exitErr) {
+			if errors.As(game.err, &exitErr) {
 				return exitErr.ExitCode(), nil
 			}
-			return 1, gerr
+			return 1, game.err
 		case <-sigCtx.Done():
-			log.Println("[mandarim-hud] Sinal recebido; encerrando...")
-			if gameCmd.Process != nil {
-				_ = gameCmd.Process.Signal(syscall.SIGTERM)
-			}
+			game.terminate()
 			select {
-			case <-gameDone:
+			case <-game.done:
 			case <-time.After(3 * time.Second):
 			}
-			cancelRun()
 			return 0, nil
-		case <-runCtx.Done():
-			// Overlay quit requested; keep game running or let user continue without HUD.
-			log.Println("[mandarim-hud] Overlay fechado pelo usuário; aguardando encerramento do jogo...")
-			gerr := <-gameDone
-			if gerr == nil {
-				return 0, nil
-			}
-			var exitErr *exec.ExitError
-			if errors.As(gerr, &exitErr) {
-				return exitErr.ExitCode(), nil
-			}
-			return 1, gerr
+		case <-hudDone:
+			log.Println("[mandarim-hud] HUD encerrado; aguardando o jogo.")
+			stopHUD()
+			hudDone, overlayDone = nil, nil
+		case <-overlayDone:
+			cancelRun()
+			overlayDone = nil
 		}
 	}
-
-	// Standalone mode (wait until Ctrl+C or overlay closes)
-	select {
-	case <-sigCtx.Done():
-		log.Println("[mandarim-hud] Encerrando modo standalone...")
-	case <-runCtx.Done():
-		log.Println("[mandarim-hud] Encerramento solicitado pelo HUD...")
-	case oerr := <-overlayDone:
-		if oerr != nil {
-			log.Printf("[mandarim-hud] Overlay encerrado: %v", oerr)
-		}
-	}
-	cancelRun()
-	return 0, nil
 }
 
 func startSidecarIfPresent(projectRoot, port string) *exec.Cmd {
@@ -485,21 +491,44 @@ func startOverlayProcess(projectRoot, url, gameID string) *exec.Cmd {
 	return cmd
 }
 
-func stopChild(cmd *exec.Cmd, name string) {
-	if cmd == nil || cmd.Process == nil {
+// childProcess has exactly one waiter. Closing done publishes its exit status.
+type childProcess struct {
+	cmd  *exec.Cmd
+	done chan struct{}
+	err  error
+}
+
+func watchChild(cmd *exec.Cmd) *childProcess {
+	if cmd == nil {
+		return nil
+	}
+	p := &childProcess{cmd: cmd, done: make(chan struct{})}
+	go func() {
+		p.err = cmd.Wait()
+		close(p.done)
+	}()
+	return p
+}
+
+func (p *childProcess) terminate() {
+	if err := p.cmd.Process.Signal(syscall.SIGTERM); err != nil && !errors.Is(err, os.ErrProcessDone) {
+		log.Printf("[mandarim-hud] falha ao sinalizar PID %d: %v", p.cmd.Process.Pid, err)
+	}
+}
+
+func (p *childProcess) stop(name string) {
+	if p == nil {
 		return
 	}
-	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
-		return
-	}
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
+	p.terminate()
 	select {
-	case <-done:
+	case <-p.done:
 	case <-time.After(2 * time.Second):
-		_ = cmd.Process.Kill()
-		<-done
-		log.Printf("[mandarim-hud] %s finalizado com SIGKILL após timeout", name)
+		if err := p.cmd.Process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
+			log.Printf("[mandarim-hud] falha ao encerrar %s: %v", name, err)
+			return
+		}
+		<-p.done
 	}
 }
 

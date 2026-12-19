@@ -15,18 +15,24 @@ import {
   getPreviewsForCard,
   loadGoFSRS,
   renderColoredPinyin,
+  reviewBudget,
+  studyKnowledge,
 } from "./fsrs.js";
 import {
+  idbAddCardConfusable,
   idbAddPendingMine,
-  idbAddPendingReview,
   idbGetAll,
   idbGetMeta,
-  idbPutCard,
+  idbRecentReviews,
+  idbSaveReview,
+  idbSaveStudyBundle,
+  idbSetMeta,
 } from "./idb.js";
 import {
+  cacheOfflineAudio,
   callSupabaseRPC,
-  downloadOfflineBundle,
   downloadOfflineDictionaryPack,
+  fetchOfflineBundle,
   mineHanziOnline,
   mineVocabOnline,
   signInPassword,
@@ -39,6 +45,7 @@ import { initGamesModule } from "./games.js";
 import { initReaderModule } from "./reader.js";
 import { initOfflineIME } from "./ime.js";
 import { hydrateTradConverter, toSimplified } from "./trad2simp.js";
+import { initLearningLibrary, pendingLearningCount, syncLearningLibrary } from "./learning.js";
 
 let dictModule = null;
 let gamesModule = null;
@@ -48,6 +55,8 @@ let imeModule = null;
 let settings = null;
 let cards = [];
 let hskProgress = [];
+let studyState = null;
+let dailyReviews = [];
 let activeTab = "home";
 let activeMode = "all";
 let currentCard = null;
@@ -55,6 +64,141 @@ let revealed = false;
 let shownAt = Date.now();
 let activeAudio = null;
 let strokeTimer = null;
+let savingReview = false;
+let librarySyncTimer = null;
+let plecoOverlayHits = [];
+let plecoOverlayTimer = null;
+const PLECO_MODE_KEY = "mlab_pwa_pleco_mode";
+
+function serializeTasks() {
+  let tail = Promise.resolve();
+  return (task) => {
+    const result = tail.then(task);
+    // An action can fail without blocking later actions.
+    tail = result.catch(() => {});
+    return result;
+  };
+}
+
+const queueSync = serializeTasks();
+const queueStudyWrite = serializeTasks();
+
+function getPlecoMode() {
+  try {
+    return localStorage.getItem(PLECO_MODE_KEY) === "page" ? "page" : "overlay";
+  } catch {
+    return "overlay";
+  }
+}
+
+function syncPlecoModeUI() {
+  const mode = getPlecoMode();
+  const modeBtn = $("pwa-pleco-mode-btn");
+  if (modeBtn) {
+    modeBtn.textContent = mode === "overlay" ? "🪟" : "📄";
+    modeBtn.title = mode === "overlay" ? "Modo Sobreposto (toque para mudar para Aba)" : "Modo Aba (toque para mudar para Sobreposto)";
+  }
+  for (const b of document.querySelectorAll("[data-pwa-pleco-mode]")) {
+    const active = b.dataset.pwaPlecoMode === mode;
+    b.classList.toggle("btn-primary", active);
+    b.classList.toggle("btn-ghost", !active);
+  }
+}
+
+function setPlecoMode(next) {
+  const mode = next === "page" ? "page" : "overlay";
+  try {
+    localStorage.setItem(PLECO_MODE_KEY, mode);
+  } catch {
+    // Ignore storage errors
+  }
+  syncPlecoModeUI();
+}
+
+function isPlecoOverlayOpen() {
+  const ov = $("pwa-pleco-overlay");
+  return Boolean(ov && !ov.classList.contains("hidden"));
+}
+
+function openPlecoOverlay() {
+  closeDrawer();
+  const ov = $("pwa-pleco-overlay");
+  const bd = $("pwa-pleco-overlay-backdrop");
+  if (!ov) return;
+  ov.classList.remove("hidden");
+  ov.setAttribute("aria-hidden", "false");
+  if (bd) {
+    bd.classList.remove("hidden");
+    bd.setAttribute("aria-hidden", "false");
+  }
+  syncPlecoModeUI();
+  const inp = $("pwa-pleco-quick-q");
+  if (inp) {
+    inp.focus();
+    inp.select();
+  }
+}
+
+function closePlecoOverlay() {
+  const ov = $("pwa-pleco-overlay");
+  const bd = $("pwa-pleco-overlay-backdrop");
+  if (!ov) return;
+  ov.classList.add("hidden");
+  ov.setAttribute("aria-hidden", "true");
+  if (bd) {
+    bd.classList.add("hidden");
+    bd.setAttribute("aria-hidden", "true");
+  }
+}
+
+function triggerPlecoQuickSearch() {
+  if (getPlecoMode() === "page") {
+    closePlecoOverlay();
+    switchTab("dict");
+    setTimeout(() => {
+      const inp = $("dict-pwa-q");
+      if (inp) {
+        inp.focus();
+        inp.select();
+      }
+    }, 60);
+    return;
+  }
+  openPlecoOverlay();
+}
+
+async function runPlecoOverlaySearch() {
+  const q = ($("pwa-pleco-quick-q")?.value || "").trim();
+  const resEl = $("pwa-pleco-quick-results");
+  const detEl = $("pwa-pleco-overlay-detail");
+  if (!resEl) return;
+  if (!q) {
+    plecoOverlayHits = [];
+    resEl.innerHTML = `<div style="font-size:12.5px; color:var(--muted); text-align:center; padding:12px;">Digite um Hanzi, pinyin ou significado para consultar sem sair desta tela.</div>`;
+    return;
+  }
+  const { hits } = (await dictModule?.search(q, 0)) || { hits: [] };
+  plecoOverlayHits = hits.slice(0, 15);
+  if (detEl) detEl.classList.add("hidden");
+  if (!plecoOverlayHits.length) {
+    resEl.innerHTML = `<div style="font-size:12.5px; color:var(--muted); text-align:center; padding:12px;">Nenhum resultado para "${escapeHTML(q)}".</div>`;
+    return;
+  }
+  resEl.innerHTML = plecoOverlayHits
+    .map((h, i) => {
+      const defs = (h.meanings_pt?.length ? h.meanings_pt : h.meanings_en || []).slice(0, 2).join("; ");
+      return `
+        <button type="button" class="pwa-pleco-hit" data-pwa-ov-hit="${i}">
+          <div>
+            <strong>${escapeHTML(h.simplified)}</strong>
+            <span class="pwa-pleco-py">${escapeHTML(h.pinyin || "")}</span>
+          </div>
+          ${defs ? `<small>${escapeHTML(defs)}</small>` : ""}
+        </button>
+      `;
+    })
+    .join("");
+}
 
 function setBanner(el, msg, kind) {
   if (!el) return;
@@ -144,13 +288,33 @@ async function refreshOfflineModules() {
   await imeModule?.hydrate(hanziList, vocabList);
 }
 
+async function loadCachedStudy() {
+  const userID = getSession()?.user_id;
+  const [rows, cachedSettings, cachedHSK, cachedState] = await Promise.all([
+    idbGetAll("cards"), idbGetMeta("settings"), idbGetMeta("hsk_progress"),
+    userID ? idbGetMeta(`study_state_${userID}`) : null,
+  ]);
+  cards = rows.map((row) => row.data).filter((sc) => sc && (!sc.Card.UserID || sc.Card.UserID === userID));
+  settings = cachedSettings && (!cachedSettings.UserID || cachedSettings.UserID === userID) ? cachedSettings : null;
+  hskProgress = settings ? cachedHSK || [] : [];
+  studyState = cachedState;
+  dailyReviews = await idbRecentReviews(userID, cards);
+}
+
+function refreshAfterMining() {
+  runBundleDownload(false).catch((err) => {
+    hideProgress();
+    setBanner($("sync-msg"), "Card salvo. Falha ao atualizar o pacote: " + err.message, "err");
+  });
+}
+
 async function mineHanziOfflineAware(literal, sentence = "") {
   const cleanLit = String(literal || "").trim();
   const cleanSent = toSimplified(sentence);
   if (!cleanLit) throw new Error("Hanzi inválido");
   if (navigator.onLine) {
     await mineHanziOnline(cleanLit, cleanSent);
-    runBundleDownload(false).catch(() => {});
+    refreshAfterMining();
     return `✓ Hanzi ${cleanLit} salvo no Supabase!`;
   }
   await idbAddPendingMine({ id: makeUUID(), kind: "hanzi", literal: cleanLit, sentence: cleanSent });
@@ -168,7 +332,7 @@ async function mineVocabOfflineAware(payload) {
   if (navigator.onLine) {
     const res = await mineVocabOnline(cleanPayload);
     const extra = res?.enqueued_hanzi?.length ? ` (+ Hanzi: ${res.enqueued_hanzi.join(" ")})` : "";
-    runBundleDownload(false).catch(() => {});
+    refreshAfterMining();
     return `✓ Palavra ${cleanPayload.simplified} salva!${extra}`;
   }
   await idbAddPendingMine({ id: makeUUID(), kind: "vocab", payload: cleanPayload });
@@ -245,13 +409,15 @@ function renderHomeDashboard() {
 }
 
 async function updateSyncPanel() {
-  const [pending, pendingMines, dictMeta] = await Promise.all([
+  const [pending, pendingMines, dictMeta, pendingLearning] = await Promise.all([
     idbGetAll("pending_reviews"),
     idbGetAll("pending_mines"),
     idbGetMeta("dict_pack_meta"),
+    pendingLearningCount(),
   ]);
-  const cnt = pending.length + pendingMines.length;
   const session = getSession();
+  const cnt = pending.filter((item) => !item.user_id || item.user_id === session?.user_id).length
+    + pendingMines.length + pendingLearning;
   if ($("drawer-pending-cnt")) $("drawer-pending-cnt").textContent = String(cnt);
   if ($("sync-pending-cnt")) $("sync-pending-cnt").textContent = String(cnt);
   $("menu-pending-dot")?.classList.toggle("hidden", cnt === 0);
@@ -288,6 +454,7 @@ function switchTab(tabName) {
   $("pane-sync")?.classList.toggle("hidden", activeTab !== "sync");
 
   if (activeTab === "home") renderHomeDashboard();
+  if (activeTab === "study" && !currentCard) pickAndRenderNext();
   if (activeTab === "dict") dictModule?.refresh();
   if (activeTab === "games") gamesModule?.start();
   if (activeTab === "reader") readerModule?.refresh();
@@ -298,6 +465,7 @@ function showView(isLoggedIn) {
   $("view-app").classList.toggle("hidden", !isLoggedIn);
   $("pwa-bottom-nav")?.classList.toggle("hidden", !isLoggedIn);
   $("btn-pwa-menu")?.classList.toggle("hidden", !isLoggedIn);
+  $("btn-pwa-pleco-search")?.classList.toggle("hidden", !isLoggedIn);
 }
 
 function speakMandarinTTS(text) {
@@ -388,7 +556,7 @@ function renderExamplesHTML(examples) {
 }
 
 function pickAndRenderNext() {
-  const q = getEligibleCards(cards, activeMode);
+  const q = getEligibleCards(cards, activeMode, reviewBudget(settings, studyState, dailyReviews));
   if ($("tab-queue-cnt")) $("tab-queue-cnt").textContent = String(q.length);
   currentCard = q[0] || null;
   revealed = false;
@@ -398,22 +566,81 @@ function pickAndRenderNext() {
   renderHomeDashboard();
 }
 
-async function runBundleDownload(includeAudio = true) {
-  const res = await downloadOfflineBundle({
-    currentCards: cards,
-    currentSettings: settings,
-    includeAudio,
-    onProgress: showProgress,
+async function fetchStudyState(userID) {
+  try {
+    return await callSupabaseRPC("get_mobile_study_state", {}, userID);
+  } catch (err) {
+    // A PWA arriving before migration 0006 can still study and sync cards.
+    if (err.code === "PGRST202") return null;
+    throw err;
+  }
+}
+
+async function syncLibraryCloud() {
+  try {
+    await syncLearningLibrary();
+    if (activeTab === "games") await gamesModule?.refreshLibrary();
+    return true;
+  } catch (err) {
+    if (err.code === "PGRST202") return false;
+    throw err;
+  }
+}
+
+function onLibraryChange() {
+  updateSyncPanel().catch(console.warn);
+  clearTimeout(librarySyncTimer);
+  if (!navigator.onLine) return;
+  const user = getSession()?.user_id;
+  librarySyncTimer = setTimeout(() => {
+    queueSync(async () => {
+      if (user !== getSession()?.user_id || !navigator.onLine) return;
+      try {
+        await syncLibraryCloud();
+      } finally {
+        await updateSyncPanel();
+      }
+    }).catch((err) => setBanner($("sync-msg"), "Biblioteca pendente: " + err.message, "err"));
+  }, 650);
+}
+
+async function runBundleDownload(includeAudio, pushPending = false) {
+  const userID = getSession()?.user_id;
+  let librarySynced = true;
+  const bundle = await queueSync(async () => {
+    if (userID !== getSession()?.user_id) throw new Error("A conta mudou durante a sincronização.");
+    if (pushPending) {
+      showProgress("Enviando revisões e itens minerados...", 5);
+      await syncPendingReviews();
+      await syncPendingMines();
+    }
+    showProgress("Baixando cards, sósias e frases do Supabase...", 10);
+    const next = await fetchOfflineBundle();
+    if (!Array.isArray(next?.cards)) throw new Error("O Supabase não retornou o pacote de cards.");
+    const nextStudy = await fetchStudyState(userID);
+    await queueStudyWrite(async () => {
+      if (userID !== getSession()?.user_id) throw new Error("A conta mudou durante a sincronização.");
+      const nextSettings = next.settings || settings;
+      const nextHSK = Array.isArray(next.hsk) ? next.hsk : [];
+      cards = await idbSaveStudyBundle({
+        cards: next.cards, settings: nextSettings, hskProgress: nextHSK, studyState: nextStudy, userID,
+      });
+      settings = nextSettings;
+      hskProgress = nextHSK;
+      if (nextStudy) studyState = nextStudy;
+      dailyReviews = await idbRecentReviews(userID, cards);
+      renderHSKList();
+      pickAndRenderNext();
+    });
+    if (pushPending) librarySynced = await syncLibraryCloud();
+    return next;
   });
-  settings = res.settings;
-  hskProgress = res.hskProgress;
-  cards = res.cards;
-  showProgress(`Pronto! ${cards.length} cards offline salvos.`, 100);
-  setTimeout(hideProgress, 2000);
   await refreshOfflineModules();
   await updateSyncPanel();
-  renderHSKList();
-  pickAndRenderNext();
+  if (includeAudio) await cacheOfflineAudio(bundle.audio_keys, showProgress);
+  showProgress(`Pronto! ${cards.length} cards offline salvos.`, 100);
+  setTimeout(hideProgress, 2000);
+  return librarySynced;
 }
 
 async function syncNow(includeAudio = true) {
@@ -422,15 +649,10 @@ async function syncNow(includeAudio = true) {
     return;
   }
   try {
-    const pending = await idbGetAll("pending_reviews");
-    const pendingMines = await idbGetAll("pending_mines");
-    if (pending.length > 0 || pendingMines.length > 0) {
-      showProgress(`Enviando ${pending.length} revisões e ${pendingMines.length} itens minerados...`, 35);
-      if (pending.length > 0) await syncPendingReviews();
-      if (pendingMines.length > 0) await syncPendingMines();
-    }
-    await runBundleDownload(includeAudio);
-    setBanner($("sync-msg"), "Sincronizado direto com o Supabase Cloud!", "ok");
+    const librarySynced = await runBundleDownload(includeAudio, true);
+    setBanner($("sync-msg"), librarySynced
+      ? "Estudo e biblioteca sincronizados."
+      : "Cards sincronizados. A biblioteca aguarda a migração 0006 do Supabase.", librarySynced ? "ok" : "err");
     setBanner($("pwa-study-banner"), "", "");
   } catch (err) {
     hideProgress();
@@ -440,56 +662,81 @@ async function syncNow(includeAudio = true) {
   }
 }
 
-async function syncPendingOnlyInBackground() {
+async function syncPendingOnlyInBackground(includeLibrary = false) {
+  const userID = getSession()?.user_id;
   try {
-    const pushedRev = await syncPendingReviews();
-    const pushedMines = await syncPendingMines();
-    if (pushedRev > 0 || pushedMines > 0) {
-      await updateSyncPanel();
-    }
+    await queueSync(async () => {
+      if (userID !== getSession()?.user_id || !navigator.onLine) return;
+      try {
+        await syncPendingReviews();
+        await syncPendingMines();
+        const next = await fetchStudyState(userID);
+        if (next && userID && userID === getSession()?.user_id) {
+          await idbSetMeta(`study_state_${userID}`, next);
+          studyState = next;
+        }
+        if (includeLibrary) await syncLibraryCloud();
+      } finally {
+        await updateSyncPanel();
+      }
+    });
   } catch {
     // Keeps pending items safely in IndexedDB
   }
 }
 
-async function submitReview(rating) {
-  if (!currentCard || rating < 1 || rating > 4) return;
-  const sc = currentCard;
+async function submitReview(sc, rating) {
+  if (savingReview || sc !== currentCard || !revealed || !Number.isInteger(rating) || rating < 1 || rating > 4) return;
+  savingReview = true;
   const now = new Date();
-  const durationMs = Math.max(0, Date.now() - shownAt);
-  const logID = makeUUID();
+  const userID = getSession()?.user_id;
+  const durationMs = Math.max(0, now.getTime() - shownAt);
+  try {
+    const saved = await queueStudyWrite(async () => {
+      if (sc !== currentCard || userID !== getSession()?.user_id) return false;
+      dailyReviews = await idbRecentReviews(userID, cards);
+      const budget = reviewBudget(settings, studyState, dailyReviews, now.getTime());
+      if (!getEligibleCards(cards, activeMode, budget, now.getTime()).includes(sc)) {
+        pickAndRenderNext();
+        setBanner($("pwa-study-banner"), "O limite diário deste tipo de card foi atingido.", "err");
+        return false;
+      }
+      const { card, review_log: log } = applyFSRSReview(sc, rating, now, durationMs, settings);
+      const review = {
+        log_id: makeUUID(), user_id: userID, subject_type: card.SubjectType,
+        reviewed_at: now.toISOString(), state_before: log.StateBefore,
+      };
+      await idbSaveReview(sc.Card, card, {
+        ...review,
+        card_id: card.ID,
+        rating,
+        duration_ms: durationMs,
+        state: card.State,
+        due_at: card.DueAt,
+        stability: card.Stability,
+        difficulty: card.Difficulty,
+        elapsed_days: log.ElapsedDays,
+        scheduled_days: log.ScheduledDays,
+        reps: card.Reps,
+        lapses: card.Lapses,
+        learning_step: card.LearningStep,
+        stability_before: log.StabilityBefore,
+        difficulty_before: log.DifficultyBefore,
+      });
+      dailyReviews.push(review);
+      sc.Card = card;
+      pickAndRenderNext();
+      return true;
+    });
+    if (!saved) return;
 
-  const stateBefore = sc.Card.State;
-  const stabBefore = sc.Card.Stability;
-  const diffBefore = sc.Card.Difficulty;
-
-  const revLog = applyFSRSReview(sc, rating, now, durationMs, settings);
-
-  await idbPutCard(sc);
-  await idbAddPendingReview({
-    log_id: logID,
-    card_id: sc.Card.ID,
-    rating,
-    duration_ms: durationMs,
-    reviewed_at: now.toISOString(),
-    state: sc.Card.State,
-    due_at: sc.Card.DueAt,
-    stability: sc.Card.Stability,
-    difficulty: sc.Card.Difficulty,
-    elapsed_days: revLog?.ElapsedDays ?? sc.Card.ElapsedDays,
-    scheduled_days: revLog?.ScheduledDays ?? sc.Card.ScheduledDays,
-    reps: sc.Card.Reps,
-    lapses: sc.Card.Lapses,
-    learning_step: sc.Card.LearningStep,
-    state_before: stateBefore,
-    stability_before: stabBefore,
-    difficulty_before: diffBefore,
-  });
-
-  await updateSyncPanel();
-  pickAndRenderNext();
-  if (navigator.onLine) {
-    syncPendingOnlyInBackground();
+    setBanner($("pwa-study-banner"), "", "");
+    if (navigator.onLine) syncPendingOnlyInBackground();
+    await updateSyncPanel();
+  } catch (err) {
+    setBanner($("pwa-study-banner"), "Erro na revisão: " + err.message, "err");
+  } finally {
+    savingReview = false;
   }
 }
 
@@ -498,29 +745,36 @@ function renderStage() {
   if (!stage) return;
 
   if (!currentCard) {
+    const refreshLocally = cards.length > 0 && !navigator.onLine;
+    const limited = cards.length > 0
+      && getEligibleCards(cards, activeMode, { newHanzi: Infinity, newVocab: Infinity, reviews: Infinity }).length > 0;
     stage.innerHTML = `
       <div class="flashcard" style="text-align:center; padding: 32px 16px;">
         <h2 style="margin-top:0; color: var(--gold);">
-          ${cards.length === 0 ? "Pacote offline vazio" : "Fila concluída!"}
+          ${cards.length === 0 ? "Pacote offline vazio" : limited ? "Limite diário atingido" : "Fila concluída!"}
         </h2>
         <p style="color: var(--muted); font-size: 13.5px;">
           ${cards.length === 0
             ? "Toque abaixo para baixar seus cards e áudios do Supabase."
-            : "Todos os cards deste modo já foram revisados até o próximo vencimento. Você pode destravar mais em Menu → Destravar HSK!"}
+            : limited ? "A fila volta a liberar cards na virada do dia UTC."
+              : "Todos os cards deste modo já foram revisados até o próximo vencimento. Você pode destravar mais em Menu → Destravar HSK!"}
         </p>
         <button id="pwa-empty-btn" class="btn btn-primary" type="button">
-          ${cards.length === 0 ? "📥 Baixar Pacote Offline" : "🔄 Sincronizar Agora"}
+          ${refreshLocally ? "Atualizar fila" : cards.length === 0 ? "📥 Baixar Pacote Offline" : "🔄 Sincronizar Agora"}
         </button>
       </div>
     `;
     const emptyBtn = $("pwa-empty-btn");
-    if (emptyBtn) emptyBtn.addEventListener("click", () => syncNow(true));
+    emptyBtn?.addEventListener("click", () => {
+      if (cards.length > 0 && !navigator.onLine) pickAndRenderNext();
+      else syncNow(true);
+    });
     return;
   }
 
   const sc = currentCard;
   const isHanzi = sc.Card.SubjectType === "hanzi" && sc.Hanzi;
-  const previews = getPreviewsForCard(sc, settings);
+  const previews = revealed ? getPreviewsForCard(sc, settings) : null;
   const showTrad = settings ? settings.ShowTraditional !== false : true;
   const showZy = settings ? Boolean(settings.ShowZhuyin) : false;
   const handKeys = ["A", "S", "D", "F"];
@@ -669,7 +923,8 @@ function renderStage() {
       ` : `
         <div class="card-back">${backHTML}</div>
         <div class="bottom-dock">
-          <div class="rating-bar">
+          ${previews ? `
+            <div class="rating-bar">
             ${previews.map((p, idx) => `
               <button id="pwa-rate-${idx + 1}" class="rate-btn rate-${idx + 1}" type="button" data-rate="${p.rating}">
                 <small style="font-size:9.5px; opacity:0.65;">${idx + 1} · ${handKeys[idx]}</small>
@@ -677,7 +932,8 @@ function renderStage() {
                 <span>${escapeHTML(p.interval_label)}</span>
               </button>
             `).join("")}
-          </div>
+            </div>
+          ` : '<div class="msg-err" role="status">Motor FSRS indisponível. Recarregue o app para tentar novamente.</div>'}
         </div>
       `}
     </div>
@@ -701,7 +957,7 @@ function renderStage() {
     aBtn.addEventListener("click", () => playAudioWithFallback(aBtn.dataset.playUrl, aBtn.dataset.tts));
   }
   for (const rBtn of stage.querySelectorAll("[data-rate]")) {
-    rBtn.addEventListener("click", () => submitReview(Number(rBtn.dataset.rate)));
+    rBtn.addEventListener("click", () => submitReview(sc, Number(rBtn.dataset.rate)));
   }
 
   const confForm = $("pwa-conf-form");
@@ -720,10 +976,14 @@ function renderStage() {
           p_hanzi_b: hanziB,
           p_note_pt: notePT,
         });
-        sc.Confusables = sc.Confusables || [];
-        sc.Confusables.unshift({ literal: added.hanzi_b, pinyin: "", meaning: "", note_pt: added.note_pt });
-        await idbPutCard(sc);
-        renderStage();
+        const confusable = { literal: added.hanzi_b, pinyin: "", meaning: "", note_pt: added.note_pt };
+        await queueStudyWrite(async () => {
+          const studyCard = cards.find((item) => item.Card.ID === sc.Card.ID);
+          if (!studyCard) return;
+          await idbAddCardConfusable(studyCard.Card.ID, confusable);
+          studyCard.Confusables = [confusable, ...(studyCard.Confusables || [])];
+          if (currentCard === studyCard) renderStage();
+        });
       } catch (err) {
         setBanner($("pwa-conf-msg"), err.message, "err");
       }
@@ -792,7 +1052,7 @@ async function init() {
 
   window.addEventListener("online", () => {
     updateNetPill();
-    if (getSession()) syncPendingOnlyInBackground();
+    if (getSession()) syncPendingOnlyInBackground(true);
   });
   window.addEventListener("offline", updateNetPill);
 
@@ -806,7 +1066,68 @@ async function init() {
   $("pwa-drawer-close")?.addEventListener("click", closeDrawer);
   $("pwa-drawer-backdrop")?.addEventListener("click", closeDrawer);
 
+  $("btn-pwa-pleco-search")?.addEventListener("click", triggerPlecoQuickSearch);
+  $("pwa-pleco-close")?.addEventListener("click", closePlecoOverlay);
+  $("pwa-pleco-overlay-backdrop")?.addEventListener("click", closePlecoOverlay);
+  $("pwa-pleco-mode-btn")?.addEventListener("click", () => {
+    const next = getPlecoMode() === "overlay" ? "page" : "overlay";
+    setPlecoMode(next);
+    if (next === "page") {
+      const q = ($("pwa-pleco-quick-q")?.value || "").trim();
+      closePlecoOverlay();
+      switchTab("dict");
+      if (q && $("dict-pwa-q")) {
+        $("dict-pwa-q").value = q;
+        dictModule?.refresh();
+      }
+    }
+  });
+  for (const mb of document.querySelectorAll("[data-pwa-pleco-mode]")) {
+    mb.addEventListener("click", () => setPlecoMode(mb.dataset.pwaPlecoMode));
+  }
+  $("pwa-pleco-quick-q")?.addEventListener("input", () => {
+    clearTimeout(plecoOverlayTimer);
+    plecoOverlayTimer = setTimeout(runPlecoOverlaySearch, 180);
+  });
+  $("pwa-pleco-quick-q")?.addEventListener("keydown", (e) => {
+    if (imeModule?.isComposing?.()) return;
+    if (e.key === "Enter" && plecoOverlayHits[0]) {
+      e.preventDefault();
+      dictModule?.openEntryInto($("pwa-pleco-overlay-detail"), plecoOverlayHits[0], "", () => {
+        $("pwa-pleco-overlay-detail")?.classList.add("hidden");
+      });
+    }
+  });
+  $("pwa-pleco-quick-results")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-pwa-ov-hit]");
+    if (!btn) return;
+    const hit = plecoOverlayHits[Number(btn.dataset.pwaOvHit)];
+    if (hit) {
+      dictModule?.openEntryInto($("pwa-pleco-overlay-detail"), hit, "", () => {
+        $("pwa-pleco-overlay-detail")?.classList.add("hidden");
+      });
+    }
+  });
+  syncPlecoModeUI();
+
   document.addEventListener("keydown", (e) => {
+    const isCtrlSpace = e.ctrlKey && !e.altKey && !e.metaKey && e.code === "Space";
+    const isCtrlK = e.ctrlKey && !e.altKey && !e.metaKey && (e.key || "").toLowerCase() === "k";
+    if (isCtrlSpace || isCtrlK) {
+      if (getSession()) {
+        e.preventDefault();
+        e.stopPropagation();
+        triggerPlecoQuickSearch();
+      }
+      return;
+    }
+
+    if (e.key === "Escape" && isPlecoOverlayOpen() && !imeModule?.isComposing?.()) {
+      e.preventDefault();
+      closePlecoOverlay();
+      return;
+    }
+
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     if (imeModule?.isComposing?.()) return;
     const tag = e.target?.tagName || "";
@@ -822,9 +1143,10 @@ async function init() {
       closeDrawer();
       return;
     }
-    if (isTyping || isDrawerOpen()) return;
+    if (isTyping || isDrawerOpen() || isPlecoOverlayOpen()) return;
 
     if (activeTab === "study" && currentCard) {
+      if (e.repeat) return;
       const k = (e.key || "").toLowerCase();
       if (!revealed && (e.code === "Space" || e.key === "Enter" || k === "f")) {
         e.preventDefault();
@@ -889,6 +1211,8 @@ async function init() {
     setBanner($("login-msg"), "", "");
     try {
       await signInPassword($("inp-email").value.trim(), $("inp-password").value);
+      await initLearningLibrary();
+      await loadCachedStudy();
       showView(true);
       await syncNow(true);
     } catch (err) {
@@ -921,6 +1245,7 @@ async function init() {
   });
 
   $("btn-logout").addEventListener("click", () => {
+    clearTimeout(librarySyncTimer);
     saveSession(null);
     showView(false);
   });
@@ -931,28 +1256,28 @@ async function init() {
   dictModule = initDictionaryModule({
     getCards: () => cards,
     playAudio: playAudioWithFallback,
-    onMined: () => runBundleDownload(false),
+    mineHanzi: mineHanziOfflineAware,
+    mineVocab: mineVocabOfflineAware,
   });
   gamesModule = initGamesModule({
     getCards: () => cards,
     playAudio: playAudioWithFallback,
     mineHanzi: mineHanziOfflineAware,
     mineVocab: mineVocabOfflineAware,
+    onLibraryChange,
   });
   readerModule = initReaderModule({
-    getCards: () => cards,
+    getKnowledge: () => studyKnowledge(cards, settings, studyState),
     playAudio: playAudioWithFallback,
     mineHanzi: mineHanziOfflineAware,
     mineVocab: mineVocabOfflineAware,
+    onLibraryChange,
   });
 
   await loadGoFSRS();
 
-  const savedCards = await idbGetAll("cards");
-  cards = savedCards.map((r) => r.data).filter(Boolean);
-  settings = await idbGetMeta("settings");
-  hskProgress = (await idbGetMeta("hsk_progress")) || [];
-
+  await initLearningLibrary();
+  await loadCachedStudy();
   await refreshOfflineModules();
 
   if (!getSession()) {
@@ -970,7 +1295,7 @@ async function init() {
     pickAndRenderNext();
     switchTab("home");
     if (navigator.onLine) {
-      syncPendingOnlyInBackground();
+      syncPendingOnlyInBackground(true);
     }
   }
 }

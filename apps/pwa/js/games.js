@@ -1,9 +1,8 @@
 import { $, escapeHTML, makeUUID } from "./config.js";
-import { idbGetAll, idbGetMeta, idbSetMeta } from "./idb.js";
+import { idbGetAll } from "./idb.js";
+import { CUSTOM_SENTENCE, listLearningLibrary, loadGameProgress, saveGameAttempt, saveLearningLibraryItem } from "./learning.js";
 import { toSimplified } from "./trad2simp.js";
 
-const PROGRESS_META_KEY = "pwa_game_progress_v1";
-const CUSTOM_SENTS_META_KEY = "pwa_custom_sentences_v1";
 const COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
 
 const FALLBACK_SENTENCES = [
@@ -316,7 +315,7 @@ function checkTypingOffline(q, userRaw) {
   };
 }
 
-export function initGamesModule({ getCards, playAudio, mineHanzi, mineVocab }) {
+export function initGamesModule({ getCards, playAudio, mineHanzi, mineVocab, onLibraryChange }) {
   let format = "mixed";
   let track = "auto";
   let sessionQuestions = [];
@@ -329,45 +328,31 @@ export function initGamesModule({ getCards, playAudio, mineHanzi, mineVocab }) {
   let hintVisible = false;
   let customOpen = false;
   let inspectedChipIdx = -1;
-  let progress = { xp: 0, level: 1, mastered: {}, history: {} };
+  let progress = { xp: 0, level: 1, mastered: 0, history: {} };
   let customSentences = [];
 
   async function loadPersisted() {
-    const [savedProg, savedCustom] = await Promise.all([
-      idbGetMeta(PROGRESS_META_KEY),
-      idbGetMeta(CUSTOM_SENTS_META_KEY),
-    ]);
-    if (savedProg && typeof savedProg === "object") {
-      progress = {
-        xp: Number(savedProg.xp || 0),
-        level: Number(savedProg.level || 1),
-        mastered: savedProg.mastered || {},
-        history: savedProg.history || {},
-      };
-    }
-    customSentences = Array.isArray(savedCustom) ? savedCustom : [];
+    [progress, customSentences] = await Promise.all([loadGameProgress(), listLearningLibrary(CUSTOM_SENTENCE)]);
   }
 
-  async function recordResult(sentenceKey, isCorrect) {
-    const hist = progress.history[sentenceKey] || { seen: 0, pass: 0, fail: 0, lastSeen: 0 };
-    hist.seen += 1;
-    if (isCorrect) {
-      hist.pass += 1;
-      progress.mastered[sentenceKey] = true;
-      progress.xp += 25 + combo * 5;
-    } else {
-      hist.fail += 1;
-      progress.xp += 5;
+  async function recordResult(question, correct) {
+    try {
+      await saveGameAttempt(question.sentenceKey, question.challengeType, correct);
+      onLibraryChange();
+      progress = await loadGameProgress();
+      return sessionQuestions[qIndex] === question;
+    } catch (err) {
+      if (sessionQuestions[qIndex] === question) {
+        answered = false;
+        const feedback = $("pwa-game-fb");
+        if (feedback) feedback.textContent = err.message;
+      }
+      return false;
     }
-    hist.lastSeen = Date.now();
-    progress.history[sentenceKey] = hist;
-    progress.level = Math.max(1, Math.floor(progress.xp / 250) + 1);
-    await idbSetMeta(PROGRESS_META_KEY, progress);
-    updateHeader();
   }
 
   function updateHeader() {
-    const masteredCnt = Object.keys(progress.mastered || {}).length;
+    const masteredCnt = progress.mastered;
     const nextXP = progress.level * 250;
     const levelXP = progress.xp % 250;
     if ($("pwa-game-level")) $("pwa-game-level").textContent = String(progress.level);
@@ -417,14 +402,14 @@ export function initGamesModule({ getCards, playAudio, mineHanzi, mineVocab }) {
       ...customSentences.map((c) => ({
         sentenceKey: `custom:${c.id}`,
         source: "custom",
-        sourceNote: c.source_note || "Minha Frase",
+        sourceNote: c.source_note || "",
         chinese_text: c.chinese_text,
         pinyin_text: c.pinyin_text || "",
         translation_pt: c.translation_pt || "",
         translation_en: "",
       })),
       ...sentList.map((s) => ({
-        sentenceKey: `tatoeba:${s.tatoeba_id}`,
+        sentenceKey: `tat:${s.tatoeba_id}`,
         source: "tatoeba",
         sourceNote: "",
         chinese_text: s.chinese_text,
@@ -815,6 +800,7 @@ export function initGamesModule({ getCards, playAudio, mineHanzi, mineVocab }) {
       <div class="card">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px;">
           <span class="badge">${badgeLabel}</span>
+          ${q.source === "custom" ? `<span class="badge">Minha frase${q.sourceNote ? " · " + escapeHTML(q.sourceNote) : ""}</span>` : ""}
           <span class="badge">${q.knownPercent}% conhecido</span>
         </div>
         <div style="font-size:17.5px; font-weight:700; margin-bottom:10px;">${escapeHTML(q.prompt)}</div>
@@ -844,16 +830,17 @@ export function initGamesModule({ getCards, playAudio, mineHanzi, mineVocab }) {
         renderQuestion();
       });
       $("pwa-sb-check")?.addEventListener("click", async () => {
+        if (answered) return;
         const built = chosenIdx.map((pi) => q.poolChips[pi].text).join("");
         const ok = built === q.chips.map((c) => c.text).join("");
         answered = true;
+        if (!await recordResult(q, ok)) return;
         if (ok) {
           combo++;
           score += 100 + combo * 15;
         } else {
           combo = 0;
         }
-        await recordResult(q.sentenceKey, ok);
         renderQuestion();
         $("pwa-game-fb").innerHTML = ok
           ? `<div class="msg-ok">✓ ${escapeHTML(q.answer)} (${escapeHTML(q.pinyin)})</div>`
@@ -868,13 +855,13 @@ export function initGamesModule({ getCards, playAudio, mineHanzi, mineVocab }) {
         const picked = q.options[Number(b.dataset.clozeOpt)];
         const ok = picked === q.blankAnswer;
         answered = true;
+        if (!await recordResult(q, ok)) return;
         if (ok) {
           combo++;
           score += 110 + combo * 15;
         } else {
           combo = 0;
         }
-        await recordResult(q.sentenceKey, ok);
         renderQuestion();
         $("pwa-game-fb").innerHTML = ok
           ? `<div class="msg-ok">✓ ${escapeHTML(q.answer)} (${escapeHTML(q.pinyin)})</div>`
@@ -884,6 +871,7 @@ export function initGamesModule({ getCards, playAudio, mineHanzi, mineVocab }) {
     } else if (q.challengeType === "typing") {
       const inp = $("pwa-typing-input");
       const checkNow = async () => {
+        if (answered) return;
         const val = inp ? inp.value : "";
         const res = checkTypingOffline(q, val);
         typingResult = res;
@@ -893,13 +881,13 @@ export function initGamesModule({ getCards, playAudio, mineHanzi, mineVocab }) {
           return;
         }
         answered = true;
+        if (!await recordResult(q, res.correct)) return;
         if (res.correct) {
           combo++;
           score += 130 + combo * 20;
         } else {
           combo = 0;
         }
-        await recordResult(q.sentenceKey, res.correct);
         renderQuestion();
         $("pwa-game-fb").innerHTML = res.correct
           ? `<div class="msg-ok">${escapeHTML(res.feedback)} ${escapeHTML(q.answer)} (${escapeHTML(q.pinyin)})</div>`
@@ -960,10 +948,28 @@ export function initGamesModule({ getCards, playAudio, mineHanzi, mineVocab }) {
       .join("");
     for (const del of listEl.querySelectorAll("[data-del-custom]")) {
       del.addEventListener("click", async () => {
-        customSentences = customSentences.filter((x) => x.id !== del.dataset.delCustom);
-        await idbSetMeta(CUSTOM_SENTS_META_KEY, customSentences);
-        updateHeader();
-        await renderCustomList();
+        del.disabled = true;
+        try {
+          const id = del.dataset.delCustom;
+          await saveLearningLibraryItem(CUSTOM_SENTENCE, id, null);
+          customSentences = customSentences.filter((item) => item.id !== id);
+          const key = "custom:" + id;
+          const current = sessionQuestions[qIndex];
+          qIndex -= sessionQuestions.slice(0, qIndex).filter((q) => q.sentenceKey === key).length;
+          sessionQuestions = sessionQuestions.filter((q) => q.sentenceKey !== key);
+          if (current?.sentenceKey === key) {
+            chosenIdx = [];
+            answered = false;
+            renderQuestion();
+          }
+          onLibraryChange();
+          updateHeader();
+          await renderCustomList();
+          if ($("pwa-custom-msg")) $("pwa-custom-msg").textContent = "Frase removida.";
+        } catch (err) {
+          if ($("pwa-custom-msg")) $("pwa-custom-msg").textContent = err.message;
+          del.disabled = false;
+        }
       });
     }
   }
@@ -982,36 +988,43 @@ export function initGamesModule({ getCards, playAudio, mineHanzi, mineVocab }) {
       await renderCustomList();
     }
   });
-  $("pwa-custom-save")?.addEventListener("click", async () => {
-    const rawZh = ($("pwa-custom-zh")?.value || "").trim();
+  $("pwa-custom-save")?.addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    const zh = toSimplified(($("pwa-custom-zh")?.value || "").trim());
     const pt = ($("pwa-custom-pt")?.value || "").trim();
     const note = ($("pwa-custom-note")?.value || "").trim();
     const msg = $("pwa-custom-msg");
-    const zh = toSimplified(rawZh);
-    if (!zh || !/[\u4E00-\u9FFF]/.test(zh)) {
-      if (msg) msg.innerHTML = `<div class="msg-err">Informe uma frase com caracteres chineses.</div>`;
+    const chars = Array.from(zh);
+    if (chars.filter((ch) => /\p{Unified_Ideograph}/u.test(ch)).length < 2 || chars.length > 120) {
+      if (msg) msg.textContent = "Informe pelo menos 2 Hanzi, com até 120 caracteres.";
       return;
     }
-    await loadPersisted();
-    customSentences.unshift({
-      id: makeUUID(),
-      chinese_text: zh,
-      translation_pt: pt,
-      source_note: note,
-      created_at: new Date().toISOString(),
-    });
-    await idbSetMeta(CUSTOM_SENTS_META_KEY, customSentences);
-    if ($("pwa-custom-zh")) $("pwa-custom-zh").value = "";
-    if ($("pwa-custom-pt")) $("pwa-custom-pt").value = "";
-    if ($("pwa-custom-note")) $("pwa-custom-note").value = "";
-    if (msg) msg.innerHTML = `<div class="msg-ok">✓ Frase salva no aparelho!</div>`;
-    updateHeader();
-    await renderCustomList();
+    button.disabled = true;
+    try {
+      await saveLearningLibraryItem(CUSTOM_SENTENCE, makeUUID(), {
+        chinese_text: zh, translation_pt: pt, source_note: note, created_at: new Date().toISOString(),
+      });
+      onLibraryChange();
+      await loadPersisted();
+      for (const id of ["pwa-custom-zh", "pwa-custom-pt", "pwa-custom-note"]) $(id).value = "";
+      if (msg) msg.textContent = "Minha frase salva na Jornada.";
+      updateHeader();
+      await renderCustomList();
+    } catch (err) {
+      if (msg) msg.textContent = err.message;
+    } finally {
+      button.disabled = false;
+    }
   });
   $("pwa-btn-play-custom")?.addEventListener("click", () => buildSession(format, "custom"));
 
   return {
     start: () => buildSession(format, track),
+    refreshLibrary: async () => {
+      await loadPersisted();
+      updateHeader();
+      if (customOpen) await renderCustomList();
+    },
     handleKey: (e) => {
       const q = sessionQuestions[qIndex];
       if (!q) return false;

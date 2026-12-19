@@ -435,7 +435,7 @@
             !answered
               ? `<button type="button" class="btn btn-primary" id="btn-typing-check">✓ Conferir</button>
                  <button type="button" class="btn btn-ghost" id="btn-typing-hint">💡 Dica</button>
-                 <button type="button" class="btn btn-ghost ime-inline-btn" data-ime-toggle="1" title="Alternar teclado Pinyin → Hanzi integrado (Alt+Z ou Ctrl+Espaço)">⌨️ <span data-ime-label-long>Hanzi: OFF (Alt+Z)</span></button>`
+                 <button type="button" class="btn btn-ghost ime-inline-btn" data-ime-toggle="1" title="Alternar teclado Pinyin → Hanzi integrado (Alt+Z)">⌨️ <span data-ime-label-long>Hanzi: OFF (Alt+Z)</span></button>`
               : ""
           }
         </div>
@@ -754,11 +754,34 @@
       for (const del of listEl.querySelectorAll("[data-del-custom]")) {
         del.addEventListener("click", async () => {
           const id = del.dataset.delCustom;
-          const r = await fetch(`/api/v1/games/custom-sentences/${encodeURIComponent(id)}`, { method: "DELETE" });
-          if (r.ok) {
+          const msg = $("custom-sentence-msg");
+          del.disabled = true;
+          try {
+            const r = await fetch(`/api/v1/games/custom-sentences/${encodeURIComponent(id)}`, { method: "DELETE" });
             const d = await r.json();
+            if (!r.ok) throw new Error(d.error || "Falha ao remover a frase.");
             applyProgressSummary(d.progress);
-            refreshCustomSentences();
+            if (session?.questions) {
+              const key = "custom:" + id;
+              const current = session.questions[qIndex];
+              qIndex -= session.questions.slice(0, qIndex).filter((q) => q.sentence_key === key).length;
+              session.questions = session.questions.filter((q) => q.sentence_key !== key);
+              if (current?.sentence_key === key) {
+                answered = false;
+                chosenTokenIndices = [];
+                typingHintVisible = false;
+                typingResult = null;
+                activeMiningTokenIdx = -1;
+                renderCurrentQuestion();
+              } else {
+                updateHUD();
+              }
+            }
+            if (msg) msg.textContent = "Frase removida.";
+            await refreshCustomSentences();
+          } catch (err) {
+            if (msg) msg.textContent = err.message;
+            del.disabled = false;
           }
         });
       }
@@ -815,7 +838,7 @@
         if ($("custom-pt")) $("custom-pt").value = "";
         if ($("custom-note")) $("custom-note").value = "";
         applyProgressSummary(data.progress);
-        if (msg) msg.innerHTML = `<div class="flash">✓ Frase salva! Ela já entrou no seu baralho de jogos.</div>`;
+        if (msg) msg.innerHTML = `<div class="flash">✓ Minha frase salva na Jornada.</div>`;
         refreshCustomSentences();
       } catch (err) {
         if (msg) msg.innerHTML = `<div class="flash is-err-flash">${escapeHTML(err.message)}</div>`;
@@ -837,6 +860,9 @@
     document.addEventListener("keydown", (e) => {
       if (e.ctrlKey || e.altKey || e.metaKey) return;
       if (window.MandarimNav && typeof window.MandarimNav.isDrawerOpen === "function" && window.MandarimNav.isDrawerOpen()) {
+        return;
+      }
+      if (window.MandarimPleco && typeof window.MandarimPleco.isOverlayOpen === "function" && window.MandarimPleco.isOverlayOpen()) {
         return;
       }
       const tag = e.target?.tagName;

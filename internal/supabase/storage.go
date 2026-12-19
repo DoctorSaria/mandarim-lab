@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -13,7 +14,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -147,6 +147,9 @@ func QueryAudioKeysForUserCards(ctx context.Context, pool *pgxpool.Pool, userID 
 // UploadAudioDirectory uploads matching .mp3 files from MediaDir/cmn/ to Supabase Storage in parallel.
 func UploadAudioDirectory(ctx context.Context, cfg UploadAudioConfig) (UploadAudioStats, error) {
 	var stats UploadAudioStats
+	if err := ctx.Err(); err != nil {
+		return stats, err
+	}
 	baseURL := strings.TrimRight(strings.TrimSpace(cfg.SupabaseURL), "/")
 	if baseURL == "" || cfg.Bucket == "" || cfg.APIKey == "" || cfg.BearerToken == "" {
 		return stats, fmt.Errorf("configuração incompleta para Supabase Storage")
@@ -203,7 +206,6 @@ func UploadAudioDirectory(ctx context.Context, cfg UploadAudioConfig) (UploadAud
 	}
 
 	var mu sync.Mutex
-	var uploadedCnt, failedCnt atomic.Int64
 	jobCh := make(chan job, len(jobs))
 	for _, j := range jobs {
 		jobCh <- j
@@ -214,43 +216,39 @@ func UploadAudioDirectory(ctx context.Context, cfg UploadAudioConfig) (UploadAud
 	var firstErr error
 	var wg sync.WaitGroup
 
-	for i := 0; i < cfg.Workers; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range min(cfg.Workers, len(jobs)) {
+		wg.Go(func() {
 			for j := range jobCh {
 				if ctx.Err() != nil {
 					return
 				}
 				if err := uploadSingleAudioWithRetry(ctx, client, baseURL, cfg.Bucket, cfg.APIKey, cfg.BearerToken, j.storageKey, j.localPath); err != nil {
-					failedCnt.Add(1)
 					mu.Lock()
+					stats.Failed++
 					if firstErr == nil {
 						firstErr = fmt.Errorf("%s: %w", j.storageKey, err)
 					}
 					mu.Unlock()
 					continue
 				}
-				n := uploadedCnt.Add(1)
 				mu.Lock()
+				stats.Uploaded++
 				uploadedCache[j.storageKey] = true
-				if n%100 == 0 {
+				if stats.Uploaded%100 == 0 {
+					// The final save retries a failed periodic checkpoint.
 					_ = saveUploadedAudioCache(cfg.CacheFile, uploadedCache)
 				}
 				mu.Unlock()
 			}
-		}()
+		})
 	}
 
 	wg.Wait()
-	_ = saveUploadedAudioCache(cfg.CacheFile, uploadedCache)
-
-	stats.Uploaded = int(uploadedCnt.Load())
-	stats.Failed = int(failedCnt.Load())
-	if firstErr != nil && stats.Uploaded == 0 {
-		return stats, firstErr
+	saveErr := saveUploadedAudioCache(cfg.CacheFile, uploadedCache)
+	if saveErr != nil {
+		saveErr = fmt.Errorf("falha ao salvar cache de upload: %w", saveErr)
 	}
-	return stats, nil
+	return stats, errors.Join(ctx.Err(), firstErr, saveErr)
 }
 
 func uploadSingleAudioWithRetry(ctx context.Context, client *http.Client, baseURL, bucket, apiKey, bearer, storageKey, localPath string) error {
@@ -267,6 +265,13 @@ func uploadSingleAudioWithRetry(ctx context.Context, client *http.Client, baseUR
 
 	var lastErr error
 	for attempt := 0; attempt < 3; attempt++ {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(time.Duration(attempt) * 600 * time.Millisecond):
+			}
+		}
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(data))
 		if err != nil {
 			return err
@@ -280,7 +285,6 @@ func uploadSingleAudioWithRetry(ctx context.Context, client *http.Client, baseUR
 		resp, err := client.Do(req)
 		if err != nil {
 			lastErr = err
-			time.Sleep(time.Duration(attempt+1) * 400 * time.Millisecond)
 			continue
 		}
 		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 8*1024))
@@ -291,7 +295,6 @@ func uploadSingleAudioWithRetry(ctx context.Context, client *http.Client, baseUR
 		}
 		lastErr = fmt.Errorf("HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(respBody)))
 		if resp.StatusCode == 429 || resp.StatusCode >= 500 {
-			time.Sleep(time.Duration(attempt+1) * 600 * time.Millisecond)
 			continue
 		}
 		return lastErr
@@ -315,8 +318,9 @@ func loadUploadedAudioCache(path string) map[string]bool {
 }
 
 func saveUploadedAudioCache(path string, cache map[string]bool) error {
-	if dir := filepath.Dir(path); dir != "" && dir != "." {
-		_ = os.MkdirAll(dir, 0o755)
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
 	}
 	keys := make([]string, 0, len(cache))
 	for k, ok := range cache {
@@ -329,7 +333,19 @@ func saveUploadedAudioCache(path string, cache map[string]bool) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, raw, 0o644)
+	file, err := os.CreateTemp(dir, ".uploaded-audio-*.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name()) // O rename consome o nome temporário em caso de sucesso.
+	_, err = file.Write(raw)
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(file.Name(), path)
 }
 
 // SafeAudioStorageKey delegates to domain.SafeAudioStorageKey so local, Postgres, and Storage stay identical.

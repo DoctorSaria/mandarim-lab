@@ -1,0 +1,508 @@
+(function () {
+  "use strict";
+
+  const MODE_KEY = "mlab_pleco_mode";
+  let activeAudio = null;
+  let topbarHits = [];
+  let topbarSelectedIdx = -1;
+  let topbarTimer = null;
+  let topbarAbort = null;
+  let overlayHits = [];
+  let overlayTimer = null;
+  let overlayAbort = null;
+
+  function escapeHTML(str) {
+    return String(str || "")
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;");
+  }
+
+  function getMode() {
+    try {
+      return localStorage.getItem(MODE_KEY) === "page" ? "page" : "overlay";
+    } catch {
+      return "overlay";
+    }
+  }
+
+  function setMode(next, announce) {
+    const mode = next === "page" ? "page" : "overlay";
+    try {
+      localStorage.setItem(MODE_KEY, mode);
+    } catch {
+      // Ignore storage failures
+    }
+    syncModeUI();
+    if (announce) {
+      const fb = document.getElementById("pleco-mode-feedback");
+      if (fb) {
+        fb.textContent =
+          mode === "overlay"
+            ? "✓ Modo Sobreposto ativado — buscas abrem em camada por cima da tela."
+            : "✓ Modo Página Normal ativado — buscas abrem /dictionary.";
+        setTimeout(() => {
+          if (fb.textContent.startsWith("✓")) fb.textContent = "";
+        }, 2600);
+      }
+    }
+  }
+
+  function syncModeUI() {
+    const mode = getMode();
+    for (const r of document.querySelectorAll("[data-pleco-mode-radio]")) {
+      r.checked = r.dataset.plecoModeRadio === mode;
+    }
+    const overlayModeBtn = document.getElementById("pleco-overlay-mode-btn");
+    if (overlayModeBtn) {
+      overlayModeBtn.textContent = mode === "overlay" ? "🪟 Sobreposto" : "📄 Página";
+    }
+    const dropModeBtn = document.getElementById("pleco-drop-mode-btn");
+    if (dropModeBtn) {
+      dropModeBtn.textContent = mode === "overlay" ? "🪟 Sobreposto" : "📄 Página";
+    }
+  }
+
+  function speak(text, audioURL) {
+    const clean = String(text || "").trim();
+    if (activeAudio) {
+      activeAudio.pause();
+      activeAudio = null;
+    }
+
+    const playTTS = () => {
+      if (!clean) return;
+      const a = new Audio(`/api/v1/tts?text=${encodeURIComponent(clean)}`);
+      activeAudio = a;
+      const p = a.play();
+      if (p && typeof p.catch === "function") {
+        p.catch(() => {});
+      }
+    };
+
+    if (audioURL) {
+      const a = new Audio(audioURL);
+      activeAudio = a;
+      let fellBack = false;
+      const fallback = () => {
+        if (fellBack) return;
+        fellBack = true;
+        playTTS();
+      };
+      a.onerror = fallback;
+      const p = a.play();
+      if (p && typeof p.catch === "function") {
+        p.catch(fallback);
+      }
+      return;
+    }
+    playTTS();
+  }
+
+  function isOverlayOpen() {
+    const ov = document.getElementById("pleco-overlay");
+    return Boolean(ov && !ov.classList.contains("hidden"));
+  }
+
+  function closeTopbarDropdown() {
+    const dd = document.getElementById("topbar-pleco-results");
+    const inp = document.getElementById("topbar-pleco-input");
+    if (dd) dd.classList.add("hidden");
+    if (inp) inp.setAttribute("aria-expanded", "false");
+    topbarSelectedIdx = -1;
+  }
+
+  function openOverlayShell() {
+    window.MandarimNav?.closeDrawer?.();
+    closeTopbarDropdown();
+    const ov = document.getElementById("pleco-overlay");
+    const bd = document.getElementById("pleco-overlay-backdrop");
+    if (!ov) return;
+    ov.classList.remove("hidden");
+    ov.setAttribute("aria-hidden", "false");
+    if (bd) {
+      bd.classList.remove("hidden");
+      bd.setAttribute("aria-hidden", "false");
+    }
+    syncModeUI();
+  }
+
+  function closeOverlay() {
+    const ov = document.getElementById("pleco-overlay");
+    const bd = document.getElementById("pleco-overlay-backdrop");
+    if (!ov) return;
+    ov.classList.add("hidden");
+    ov.setAttribute("aria-hidden", "true");
+    if (bd) {
+      bd.classList.add("hidden");
+      bd.setAttribute("aria-hidden", "true");
+    }
+    const qh = document.getElementById("pleco-overlay-quickhits");
+    if (qh) qh.classList.add("hidden");
+  }
+
+  function openEntry(surface, focusChar, forceOverlay) {
+    const q = String(surface || "").trim();
+    if (!q) return;
+
+    const fullHref = `/dictionary?q=${encodeURIComponent(q)}`;
+    if (!forceOverlay && getMode() === "page") {
+      closeTopbarDropdown();
+      window.location.href = fullHref;
+      return;
+    }
+
+    openOverlayShell();
+    const fullLink = document.getElementById("pleco-overlay-full-link");
+    if (fullLink) fullLink.setAttribute("href", fullHref);
+    const ovSearch = document.getElementById("pleco-overlay-search");
+    if (ovSearch) ovSearch.value = q;
+
+    const bodyEl = document.getElementById("pleco-overlay-body");
+    if (!bodyEl) return;
+    bodyEl.innerHTML = `<div class="card" style="text-align:center; padding:24px; color:var(--muted);">Carregando <strong>${escapeHTML(q)}</strong>…</div>`;
+
+    let url = `/dictionary/entry?q=${encodeURIComponent(q)}&target=pleco-overlay-body`;
+    if (focusChar) {
+      url += `&char=${encodeURIComponent(focusChar)}`;
+    }
+    if (window.htmx && typeof window.htmx.ajax === "function") {
+      window.htmx.ajax("GET", url, { target: "#pleco-overlay-body", swap: "innerHTML" });
+    } else {
+      fetch(url)
+        .then((r) => r.text())
+        .then((html) => {
+          bodyEl.innerHTML = html;
+        })
+        .catch(() => {
+          bodyEl.innerHTML = `<div class="card"><div class="flash is-err-flash">Falha ao carregar verbete.</div></div>`;
+        });
+    }
+  }
+
+  function openSearch() {
+    window.MandarimNav?.closeDrawer?.();
+    if (isOverlayOpen()) {
+      const ovInp = document.getElementById("pleco-overlay-search");
+      if (ovInp) {
+        ovInp.focus();
+        ovInp.select();
+      }
+      return;
+    }
+    const inp = document.getElementById("topbar-pleco-input");
+    if (inp) {
+      inp.focus();
+      inp.select();
+      if (inp.value.trim()) {
+        fetchTopbarHits(inp.value.trim());
+      }
+    }
+  }
+
+  function renderTopbarDropdown(query) {
+    const dd = document.getElementById("topbar-pleco-results");
+    const inp = document.getElementById("topbar-pleco-input");
+    if (!dd) return;
+    const mode = getMode();
+    const modeLabel = mode === "overlay" ? "🪟 Sobreposto" : "📄 Página";
+
+    let listHTML = "";
+    if (!topbarHits.length) {
+      listHTML = `<div class="pleco-drop-empty">Nenhum resultado para "${escapeHTML(query)}".</div>`;
+    } else {
+      listHTML = topbarHits
+        .map((h, idx) => {
+          const sel = idx === topbarSelectedIdx ? "is-selected" : "";
+          const mean = Array.isArray(h.meanings_pt) && h.meanings_pt.length
+            ? h.meanings_pt.slice(0, 2).join("; ")
+            : Array.isArray(h.meanings_en)
+              ? h.meanings_en.slice(0, 2).join("; ")
+              : "";
+          const hsk = h.hsk_level_min ? `<span class="badge hsk">HSK ${h.hsk_level_min === 7 ? "7-9" : h.hsk_level_min}</span>` : "";
+          const trad = h.traditional && h.traditional !== h.simplified
+            ? `<span class="pleco-drop-trad">[${escapeHTML(h.traditional)}]</span>`
+            : "";
+          return `
+            <button type="button" class="pleco-drop-item ${sel}" role="option" data-pleco-hit-idx="${idx}">
+              <div class="pleco-drop-row">
+                <div>
+                  <strong class="pleco-drop-word">${escapeHTML(h.simplified)}</strong>
+                  ${trad}
+                  <span class="pleco-drop-py">${escapeHTML(h.pinyin || "")}</span>
+                </div>
+                ${hsk}
+              </div>
+              ${mean ? `<div class="pleco-drop-mean">${escapeHTML(mean)}</div>` : ""}
+            </button>
+          `;
+        })
+        .join("");
+    }
+
+    dd.innerHTML = `
+      <div class="pleco-drop-head">
+        <span>Pleco Rápido · Enter abre</span>
+        <button id="pleco-drop-mode-btn" type="button" class="pleco-drop-mode-btn" title="Alternar modo de abertura">${modeLabel}</button>
+      </div>
+      <div class="pleco-drop-list">${listHTML}</div>
+      <a class="pleco-drop-footer" href="/dictionary?q=${encodeURIComponent(query)}">↗ Ver todos os resultados em /dictionary</a>
+    `;
+    dd.classList.remove("hidden");
+    if (inp) inp.setAttribute("aria-expanded", "true");
+  }
+
+  async function fetchTopbarHits(query) {
+    const q = String(query || "").trim();
+    if (!q) {
+      topbarHits = [];
+      closeTopbarDropdown();
+      return;
+    }
+    if (topbarAbort) {
+      try {
+        topbarAbort.abort();
+      } catch {
+        // Ignore abort errors
+      }
+    }
+    topbarAbort = new AbortController();
+    try {
+      const resp = await fetch(`/api/v1/dictionary/search?q=${encodeURIComponent(q)}&limit=10`, {
+        signal: topbarAbort.signal,
+      });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      topbarHits = Array.isArray(data.hits) ? data.hits : [];
+      topbarSelectedIdx = topbarHits.length > 0 ? 0 : -1;
+      renderTopbarDropdown(q);
+    } catch {
+      // Ignore abort / network noise
+    }
+  }
+
+  async function fetchOverlayHits(query) {
+    const q = String(query || "").trim();
+    const host = document.getElementById("pleco-overlay-quickhits");
+    if (!host) return;
+    if (!q) {
+      overlayHits = [];
+      host.classList.add("hidden");
+      return;
+    }
+    if (overlayAbort) {
+      try {
+        overlayAbort.abort();
+      } catch {
+        // Ignore abort errors
+      }
+    }
+    overlayAbort = new AbortController();
+    try {
+      const resp = await fetch(`/api/v1/dictionary/search?q=${encodeURIComponent(q)}&limit=8`, {
+        signal: overlayAbort.signal,
+      });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      overlayHits = Array.isArray(data.hits) ? data.hits : [];
+      if (!overlayHits.length) {
+        host.innerHTML = `<span style="font-size:12px; color:var(--muted);">Nenhum resultado para "${escapeHTML(q)}".</span>`;
+      } else {
+        host.innerHTML = overlayHits
+          .map(
+            (h, i) => `
+            <button type="button" class="pleco-quick-chip" data-pleco-ov-idx="${i}">
+              <strong>${escapeHTML(h.simplified)}</strong>
+              <span>${escapeHTML(h.pinyin || "")}</span>
+            </button>
+          `
+          )
+          .join("");
+      }
+      host.classList.remove("hidden");
+    } catch {
+      // Ignore abort errors
+    }
+  }
+
+  function bindControls() {
+    const inp = document.getElementById("topbar-pleco-input");
+    const dd = document.getElementById("topbar-pleco-results");
+    const ovInp = document.getElementById("pleco-overlay-search");
+    const ovQuick = document.getElementById("pleco-overlay-quickhits");
+
+    if (inp && !inp.dataset.plecoBound) {
+      inp.dataset.plecoBound = "1";
+      inp.addEventListener("input", () => {
+        clearTimeout(topbarTimer);
+        const q = inp.value.trim();
+        if (!q) {
+          closeTopbarDropdown();
+          return;
+        }
+        topbarTimer = setTimeout(() => fetchTopbarHits(q), 180);
+      });
+      inp.addEventListener("focus", () => {
+        if (inp.value.trim() && topbarHits.length > 0) {
+          dd?.classList.remove("hidden");
+          inp.setAttribute("aria-expanded", "true");
+        }
+      });
+      inp.addEventListener("keydown", (e) => {
+        if (window.MandarimIME?.isComposing?.()) return;
+        if (e.key === "ArrowDown") {
+          if (topbarHits.length > 0) {
+            e.preventDefault();
+            topbarSelectedIdx = (topbarSelectedIdx + 1) % topbarHits.length;
+            renderTopbarDropdown(inp.value.trim());
+          }
+          return;
+        }
+        if (e.key === "ArrowUp") {
+          if (topbarHits.length > 0) {
+            e.preventDefault();
+            topbarSelectedIdx = (topbarSelectedIdx - 1 + topbarHits.length) % topbarHits.length;
+            renderTopbarDropdown(inp.value.trim());
+          }
+          return;
+        }
+        if (e.key === "Enter") {
+          e.preventDefault();
+          const chosen =
+            topbarSelectedIdx >= 0 && topbarHits[topbarSelectedIdx]
+              ? topbarHits[topbarSelectedIdx].simplified
+              : inp.value.trim();
+          if (chosen) {
+            openEntry(chosen);
+          }
+          return;
+        }
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          closeTopbarDropdown();
+          inp.blur();
+        }
+      });
+    }
+
+    if (ovInp && !ovInp.dataset.plecoBound) {
+      ovInp.dataset.plecoBound = "1";
+      ovInp.addEventListener("input", () => {
+        clearTimeout(overlayTimer);
+        overlayTimer = setTimeout(() => fetchOverlayHits(ovInp.value), 180);
+      });
+      ovInp.addEventListener("keydown", (e) => {
+        if (window.MandarimIME?.isComposing?.()) return;
+        if (e.key === "Enter") {
+          e.preventDefault();
+          const chosen = overlayHits[0]?.simplified || ovInp.value.trim();
+          if (chosen) {
+            ovQuick?.classList.add("hidden");
+            openEntry(chosen, "", true);
+          }
+        }
+      });
+    }
+
+    syncModeUI();
+  }
+
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      const isCtrlSpace = e.ctrlKey && !e.altKey && !e.metaKey && e.code === "Space";
+      const isCtrlK = e.ctrlKey && !e.altKey && !e.metaKey && (e.key || "").toLowerCase() === "k";
+      if (isCtrlSpace || isCtrlK) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        openSearch();
+        return;
+      }
+
+      if (e.key === "Escape" && !window.MandarimIME?.isComposing?.()) {
+        const dd = document.getElementById("topbar-pleco-results");
+        if (dd && !dd.classList.contains("hidden")) {
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+          closeTopbarDropdown();
+          return;
+        }
+        if (isOverlayOpen()) {
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+          closeOverlay();
+        }
+      }
+    },
+    true
+  );
+
+  document.addEventListener("click", (e) => {
+    const target = e.target;
+    if (!target) return;
+
+    const speakBtn = target.closest("[data-pleco-speak]");
+    if (speakBtn) {
+      e.preventDefault();
+      speak(speakBtn.dataset.plecoSpeak || "", speakBtn.dataset.audioUrl || "");
+      return;
+    }
+
+    const hitBtn = target.closest("[data-pleco-hit-idx]");
+    if (hitBtn) {
+      const hit = topbarHits[Number(hitBtn.dataset.plecoHitIdx)];
+      if (hit) openEntry(hit.simplified);
+      return;
+    }
+
+    const ovHitBtn = target.closest("[data-pleco-ov-idx]");
+    if (ovHitBtn) {
+      const hit = overlayHits[Number(ovHitBtn.dataset.plecoOvIdx)];
+      if (hit) {
+        document.getElementById("pleco-overlay-quickhits")?.classList.add("hidden");
+        openEntry(hit.simplified, "", true);
+      }
+      return;
+    }
+
+    if (target.closest("#pleco-drop-mode-btn") || target.closest("#pleco-overlay-mode-btn")) {
+      e.preventDefault();
+      setMode(getMode() === "overlay" ? "page" : "overlay", true);
+      return;
+    }
+
+    if (target.closest("#pleco-overlay-close") || target.closest("#pleco-overlay-backdrop")) {
+      closeOverlay();
+      return;
+    }
+
+    if (!target.closest("#topbar-pleco-wrap")) {
+      closeTopbarDropdown();
+    }
+  });
+
+  document.addEventListener("change", (e) => {
+    const radio = e.target && e.target.closest("[data-pleco-mode-radio]");
+    if (radio && radio.checked) {
+      setMode(radio.dataset.plecoModeRadio, true);
+    }
+  });
+
+  document.addEventListener("DOMContentLoaded", bindControls);
+  document.body?.addEventListener("htmx:afterSwap", syncModeUI);
+
+  window.MandarimPleco = {
+    openEntry,
+    openSearch,
+    closeOverlay,
+    isOverlayOpen,
+    getMode,
+    setMode,
+    speak,
+  };
+})();

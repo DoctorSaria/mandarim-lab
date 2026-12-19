@@ -278,9 +278,6 @@
     if (e.altKey && !e.ctrlKey && !e.metaKey && (key === "z" || e.code === "KeyZ")) {
       return true;
     }
-    if (e.ctrlKey && !e.altKey && !e.metaKey && e.code === "Space") {
-      return true;
-    }
     return false;
   }
 

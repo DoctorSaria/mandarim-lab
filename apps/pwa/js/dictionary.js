@@ -1,10 +1,8 @@
-import { $, POS_LABELS, escapeHTML, makeUUID } from "./config.js";
+import { $, POS_LABELS, escapeHTML } from "./config.js";
 import { renderColoredPinyin } from "./fsrs.js";
-import { idbAddPendingMine, idbGet, idbGetAll } from "./idb.js";
+import { idbGet, idbGetAll } from "./idb.js";
 import {
   fetchOnlineHanziDetail,
-  mineHanziOnline,
-  mineVocabOnline,
   searchOnlineDictionary,
   storageAudioURL,
 } from "./supabase.js";
@@ -23,7 +21,7 @@ function isCJKChar(ch) {
   return /[\u4E00-\u9FFF]/.test(ch);
 }
 
-export function initDictionaryModule({ getCards, playAudio, onMined }) {
+export function initDictionaryModule({ getCards, playAudio, mineHanzi, mineVocab }) {
   let lastHits = [];
   let selectedHit = null;
   let searchTimer = null;
@@ -121,13 +119,8 @@ export function initDictionaryModule({ getCards, playAudio, onMined }) {
     return hits.slice(0, 30);
   }
 
-  async function runSearch() {
-    const q = ($("dict-pwa-q")?.value || "").trim();
-    const hskFilter = Number($("dict-pwa-hsk")?.value || 0);
-    const modeBadge = $("dict-pwa-src");
-    const listEl = $("dict-pwa-results");
-    if (!listEl) return;
-
+  async function searchEntries(query, hskFilter = 0) {
+    const q = String(query || "").trim();
     const localHits = await searchLocal(q, hskFilter);
     let merged = localHits;
     let srcLabel = "Offline · Pacote local";
@@ -145,7 +138,17 @@ export function initDictionaryModule({ getCards, playAudio, onMined }) {
         srcLabel = "Offline · Cache local";
       }
     }
+    return { hits: merged, srcLabel };
+  }
 
+  async function runSearch() {
+    const q = ($("dict-pwa-q")?.value || "").trim();
+    const hskFilter = Number($("dict-pwa-hsk")?.value || 0);
+    const modeBadge = $("dict-pwa-src");
+    const listEl = $("dict-pwa-results");
+    if (!listEl) return;
+
+    const { hits: merged, srcLabel } = await searchEntries(q, hskFilter);
     if (modeBadge) modeBadge.textContent = srcLabel;
     lastHits = merged;
     renderResults();
@@ -180,9 +183,10 @@ export function initDictionaryModule({ getCards, playAudio, onMined }) {
       .join("");
   }
 
-  async function openEntry(hit, focusChar = "") {
+  async function openEntry(hit, focusChar = "", targetEl = null, onClose = null) {
     selectedHit = hit;
-    const sheet = $("dict-pwa-detail");
+    const isOverlay = Boolean(targetEl);
+    const sheet = targetEl || $("dict-pwa-detail");
     if (!sheet) return;
     sheet.classList.remove("hidden");
 
@@ -247,8 +251,8 @@ export function initDictionaryModule({ getCards, playAudio, onMined }) {
             <div style="font-size:16px;">${renderColoredPinyin(hit.pinyin)}</div>
           </div>
           <div style="display:flex; gap:6px;">
-            <button type="button" class="btn btn-ghost btn-sm" id="dict-play-word">🔊</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="dict-close-detail">✕</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-dict-play="1">🔊</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-dict-close="1">✕</button>
           </div>
         </div>
         ${posHTML ? `<div style="margin-top:6px; display:flex; gap:4px; flex-wrap:wrap;">${posHTML}</div>` : ""}
@@ -258,17 +262,17 @@ export function initDictionaryModule({ getCards, playAudio, onMined }) {
           ${
             hit.card_status && hit.card_status !== "none"
               ? `<span class="badge" style="border-color:rgba(34,197,94,0.55); color:#86efac;">✓ Já nos seus cards</span>`
-              : `<button type="button" class="btn btn-primary btn-sm" id="dict-mine-vocab">＋ Puxar p/ Estudar${hit.hsk_level_min ? ` (HSK ${hit.hsk_level_min === 7 ? "7-9" : hit.hsk_level_min})` : ""}</button>`
+              : `<button type="button" class="btn btn-primary btn-sm" data-dict-mine-vocab="1">＋ Puxar p/ Estudar${hit.hsk_level_min ? ` (HSK ${hit.hsk_level_min === 7 ? "7-9" : hit.hsk_level_min})` : ""}</button>`
           }
           ${
             activeChar
               ? (getCards?.() || []).some((sc) => sc?.Card?.SubjectType === "hanzi" && sc?.Hanzi?.literal === activeChar)
                 ? `<span class="badge" style="border-color:rgba(34,197,94,0.55); color:#86efac;">✓ Hanzi ${escapeHTML(activeChar)} já nos cards</span>`
-                : `<button type="button" class="btn btn-blue btn-sm" id="dict-mine-hanzi">＋ Incluir Hanzi (${escapeHTML(activeChar)})</button>`
+                : `<button type="button" class="btn btn-blue btn-sm" data-dict-mine-hanzi="1">＋ Incluir Hanzi (${escapeHTML(activeChar)})</button>`
               : ""
           }
         </div>
-        <div id="dict-mine-status"></div>
+        <div data-dict-status="1"></div>
 
         ${chars.length > 0 ? `<div style="margin-top:12px; display:flex; gap:6px; align-items:center; flex-wrap:wrap;"><span style="font-size:11.5px; color:var(--muted);">Hanzi:</span>${tilesHTML}</div>` : ""}
 
@@ -281,7 +285,7 @@ export function initDictionaryModule({ getCards, playAudio, onMined }) {
                    ${hz?.stroke_count ? `<span class="badge">${hz.stroke_count} traços</span>` : ""}
                    ${hz?.decomposition ? `<span class="badge">IDS ${escapeHTML(hz.decomposition)}</span>` : ""}
                  </div>
-                 <div id="pwa-writing-pad-host"></div>
+                 <div data-dict-pad-host="1"></div>
                  ${confHTML}
                  ${relHTML}
                </div>`
@@ -292,21 +296,27 @@ export function initDictionaryModule({ getCards, playAudio, onMined }) {
 
     if (activeChar) {
       const strokes = hz?.strokes_svg?.strokes || hz?.strokes || [];
-      mountWritingPad($("pwa-writing-pad-host"), strokes, activeChar);
+      mountWritingPad(sheet.querySelector("[data-dict-pad-host]"), strokes, activeChar);
     }
 
-    $("dict-close-detail")?.addEventListener("click", () => sheet.classList.add("hidden"));
-    $("dict-play-word")?.addEventListener("click", () => playAudio(wordAudioURL, hit.simplified));
+    sheet.querySelector("[data-dict-close]")?.addEventListener("click", () => {
+      if (typeof onClose === "function") onClose();
+      else sheet.classList.add("hidden");
+    });
+    sheet.querySelector("[data-dict-play]")?.addEventListener("click", () => playAudio(wordAudioURL, hit.simplified));
 
     for (const cBtn of sheet.querySelectorAll("[data-dict-char]")) {
-      cBtn.addEventListener("click", () => openEntry(hit, cBtn.dataset.dictChar));
+      cBtn.addEventListener("click", () => openEntry(hit, cBtn.dataset.dictChar, targetEl, onClose));
     }
     for (const wBtn of sheet.querySelectorAll("[data-open-word]")) {
       wBtn.addEventListener("click", async () => {
         const w = wBtn.dataset.openWord;
         const found = (await idbGetAll("dict_vocab")).find((v) => v.simplified === w);
         if (found) {
-          openEntry(found);
+          openEntry(found, "", targetEl, onClose);
+        } else if (isOverlay) {
+          const { hits } = await searchEntries(w, 0);
+          if (hits[0]) openEntry(hits[0], "", targetEl, onClose);
         } else {
           $("dict-pwa-q").value = w;
           await runSearch();
@@ -314,53 +324,31 @@ export function initDictionaryModule({ getCards, playAudio, onMined }) {
       });
     }
 
-    $("dict-mine-hanzi")?.addEventListener("click", async (e) => {
-      const btn = e.currentTarget;
+    async function mineEntry(btn, mine) {
       btn.disabled = true;
-      const statusEl = $("dict-mine-status");
+      const statusEl = sheet.querySelector("[data-dict-status]");
       try {
-        if (navigator.onLine) {
-          await mineHanziOnline(activeChar, hit.simplified);
-          statusEl.innerHTML = `<div class="msg-ok">✓ Hanzi ${escapeHTML(activeChar)} salvo no Supabase!</div>`;
-          await onMined?.();
-        } else {
-          await idbAddPendingMine({ id: makeUUID(), kind: "hanzi", literal: activeChar, sentence: hit.simplified });
-          statusEl.innerHTML = `<div class="msg-ok">✈️ Hanzi ${escapeHTML(activeChar)} na fila offline (sobe no próximo sync)!</div>`;
-        }
+        const message = await mine();
+        if (statusEl) statusEl.innerHTML = `<div class="msg-ok">${escapeHTML(message)}</div>`;
       } catch (err) {
-        statusEl.innerHTML = `<div class="msg-err">${escapeHTML(err.message)}</div>`;
+        if (statusEl) statusEl.innerHTML = `<div class="msg-err">${escapeHTML(err.message)}</div>`;
       } finally {
         btn.disabled = false;
       }
-    });
+    }
 
-    $("dict-mine-vocab")?.addEventListener("click", async (e) => {
-      const btn = e.currentTarget;
-      btn.disabled = true;
-      const statusEl = $("dict-mine-status");
-      const payload = {
+    sheet.querySelector("[data-dict-mine-hanzi]")?.addEventListener("click", (e) => {
+      mineEntry(e.currentTarget, () => mineHanzi(activeChar, hit.simplified));
+    });
+    sheet.querySelector("[data-dict-mine-vocab]")?.addEventListener("click", (e) => {
+      mineEntry(e.currentTarget, () => mineVocab({
         simplified: hit.simplified,
         traditional: hit.traditional || hit.simplified,
         pinyin: hit.pinyin || "",
         pos_tags: hit.pos_tags || [],
         meanings_en: hit.meanings_en || [],
         sentence: hit.simplified,
-      };
-      try {
-        if (navigator.onLine) {
-          const res = await mineVocabOnline(payload);
-          const extra = res?.enqueued_hanzi?.length ? ` (+ Hanzi: ${res.enqueued_hanzi.join(" ")})` : "";
-          statusEl.innerHTML = `<div class="msg-ok">✓ Palavra ${escapeHTML(hit.simplified)} salva!${escapeHTML(extra)}</div>`;
-          await onMined?.();
-        } else {
-          await idbAddPendingMine({ id: makeUUID(), kind: "vocab", payload });
-          statusEl.innerHTML = `<div class="msg-ok">✈️ Palavra ${escapeHTML(hit.simplified)} na fila offline!</div>`;
-        }
-      } catch (err) {
-        statusEl.innerHTML = `<div class="msg-err">${escapeHTML(err.message)}</div>`;
-      } finally {
-        btn.disabled = false;
-      }
+      }));
     });
   }
 
@@ -377,5 +365,9 @@ export function initDictionaryModule({ getCards, playAudio, onMined }) {
     if (hit) openEntry(hit);
   });
 
-  return { refresh: runSearch };
+  return {
+    refresh: runSearch,
+    search: searchEntries,
+    openEntryInto: (el, hit, focusChar = "", onClose = null) => openEntry(hit, focusChar, el, onClose),
+  };
 }

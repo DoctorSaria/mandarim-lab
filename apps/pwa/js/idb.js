@@ -1,5 +1,5 @@
 const DB_NAME = "mandarim-lab-pwa-v1";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 let idb = null;
 
@@ -20,6 +20,11 @@ export function openIDB() {
       if (!db.objectStoreNames.contains("confusables")) db.createObjectStore("confusables", { keyPath: "key" });
       if (!db.objectStoreNames.contains("game_sentences")) db.createObjectStore("game_sentences", { keyPath: "tatoeba_id" });
       if (!db.objectStoreNames.contains("pending_mines")) db.createObjectStore("pending_mines", { keyPath: "id" });
+      if (!db.objectStoreNames.contains("learning_items")) {
+        const items = db.createObjectStore("learning_items", { keyPath: ["user_id", "kind", "item_id"] });
+        items.createIndex("by_user", "user_id");
+      }
+      if (!db.objectStoreNames.contains("daily_reviews")) db.createObjectStore("daily_reviews", { keyPath: "log_id" });
     };
     req.onsuccess = () => {
       idb = req.result;
@@ -59,92 +64,144 @@ export async function idbGetMeta(key) {
   });
 }
 
-export async function idbSetMeta(key, value) {
+export async function writeTransaction(storeNames, write) {
   const db = await openIDB();
   return new Promise((resolve, reject) => {
-    const tx = db.transaction("meta", "readwrite");
-    tx.objectStore("meta").put({ key, value });
+    const tx = db.transaction(storeNames, "readwrite");
+    let writeError;
     tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(writeError || tx.error || new Error("Gravação offline cancelada."));
+    // Runs writes in the initial task or in an IndexedDB success handler.
+    const run = (operation) => {
+      try {
+        operation();
+      } catch (err) {
+        writeError = err;
+        tx.abort();
+      }
+    };
+    run(() => write(tx, run));
   });
 }
 
-export async function idbReplaceStore(storeName, items) {
-  const db = await openIDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(storeName, "readwrite");
-    const st = tx.objectStore(storeName);
-    st.clear();
-    for (const item of items || []) {
-      if (item) st.put(item);
+export function idbSetMeta(key, value) {
+  return writeTransaction("meta", (tx) => tx.objectStore("meta").put({ key, value }));
+}
+
+function replaceRecords(store, items) {
+  store.clear();
+  for (const item of items || []) {
+    if (item) store.put(item);
+  }
+}
+
+export function idbReplaceStore(storeName, items) {
+  return writeTransaction(storeName, (tx) => replaceRecords(tx.objectStore(storeName), items));
+}
+
+export async function idbSaveStudyBundle({ cards, settings, hskProgress, studyState, userID }) {
+  let savedCards;
+  await writeTransaction(["cards", "pending_reviews", "meta"], (tx, run) => {
+    const cardStore = tx.objectStore("cards");
+    const pending = tx.objectStore("pending_reviews").getAll();
+    pending.onsuccess = () => run(() => {
+      const pendingIDs = new Set(pending.result.map((review) => review.card_id));
+      const existing = cardStore.getAll();
+      existing.onsuccess = () => run(() => {
+        const byID = new Map(cards.filter((sc) => sc?.Card?.ID).map((sc) => [sc.Card.ID, sc]));
+        const otherAccounts = [];
+        // The cloud bundle has a size limit and can omit cards reviewed offline.
+        for (const { id, data } of existing.result) {
+          if (userID && data.Card.UserID && data.Card.UserID !== userID) {
+            otherAccounts.push({ id, data });
+          } else if (pendingIDs.has(id)) {
+            byID.set(id, data);
+          }
+        }
+        savedCards = Array.from(byID.values());
+        replaceRecords(cardStore, [...otherAccounts, ...savedCards.map((sc) => ({ id: sc.Card.ID, data: sc }))]);
+        const meta = tx.objectStore("meta");
+        meta.put({ key: "settings", value: settings });
+        meta.put({ key: "hsk_progress", value: hskProgress });
+        if (studyState && userID) meta.put({ key: `study_state_${userID}`, value: studyState });
+        meta.put({ key: "last_sync_at", value: new Date().toISOString() });
+      });
+    });
+  });
+  return savedCards;
+}
+
+export function idbAddCardConfusable(cardID, confusable) {
+  return writeTransaction("cards", (tx, run) => {
+    const store = tx.objectStore("cards");
+    const req = store.get(cardID);
+    req.onsuccess = () => run(() => {
+      const row = req.result;
+      if (row) {
+        row.data.Confusables = [confusable, ...(row.data.Confusables || [])];
+        store.put(row);
+      }
+    });
+  });
+}
+
+export function idbSaveReview(previousCard, card, item) {
+  return writeTransaction(["cards", "pending_reviews", "daily_reviews"], (tx, run) => {
+    const store = tx.objectStore("cards");
+    const req = store.get(card.ID);
+    req.onsuccess = () => run(() => {
+      const row = req.result;
+      if (!row || row.data.Card.UpdatedAt !== previousCard.UpdatedAt || row.data.Card.LastReviewAt !== previousCard.LastReviewAt) {
+        throw new Error("O card foi atualizado em outra janela. Recarregue o app antes de revisar.");
+      }
+      row.data.Card = card;
+      store.put(row);
+      tx.objectStore("pending_reviews").add(item);
+      tx.objectStore("daily_reviews").add({
+        log_id: item.log_id, user_id: item.user_id, reviewed_at: item.reviewed_at,
+        subject_type: card.SubjectType, state_before: item.state_before,
+      });
+    });
+  });
+}
+
+export async function idbRecentReviews(userID, cards) {
+  const [local, pending] = await Promise.all([idbGetAll("daily_reviews"), idbGetAll("pending_reviews")]);
+  const since = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  const recent = new Map();
+  const oldIDs = [];
+  for (const review of local) {
+    if (!review.reviewed_at || review.reviewed_at.slice(0, 10) < since) oldIDs.push(review.log_id);
+    else if (review.user_id === userID) recent.set(review.log_id, review);
+  }
+  if (oldIDs.length > 0) {
+    await writeTransaction("daily_reviews", (tx) => {
+      const store = tx.objectStore("daily_reviews");
+      for (const id of oldIDs) store.delete(id);
+    });
+  }
+  const owned = new Map(cards
+    .filter(({ Card }) => !Card.UserID || Card.UserID === userID)
+    .map(({ Card }) => [Card.ID, Card.SubjectType]));
+  for (const review of pending) {
+    if (!recent.has(review.log_id) && (review.user_id === userID || (!review.user_id && owned.has(review.card_id)))) {
+      recent.set(review.log_id, { ...review, subject_type: review.subject_type || owned.get(review.card_id) });
     }
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
+  }
+  return Array.from(recent.values());
 }
 
-export async function idbReplaceCards(studyCards) {
-  const db = await openIDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction("cards", "readwrite");
-    const st = tx.objectStore("cards");
-    st.clear();
-    for (const sc of studyCards) {
-      if (sc?.Card?.ID) st.put({ id: sc.Card.ID, data: sc });
-    }
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
-}
-
-export async function idbPutCard(sc) {
-  const db = await openIDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction("cards", "readwrite");
-    tx.objectStore("cards").put({ id: sc.Card.ID, data: sc });
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
-}
-
-export async function idbAddPendingReview(item) {
-  const db = await openIDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction("pending_reviews", "readwrite");
-    tx.objectStore("pending_reviews").put(item);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
-}
-
-export async function idbClearPendingReviews(logIDs) {
-  const db = await openIDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction("pending_reviews", "readwrite");
+export function idbClearPendingReviews(logIDs) {
+  return writeTransaction("pending_reviews", (tx) => {
     const st = tx.objectStore("pending_reviews");
     for (const id of logIDs) st.delete(id);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
   });
 }
 
-export async function idbAddPendingMine(item) {
-  const db = await openIDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction("pending_mines", "readwrite");
-    tx.objectStore("pending_mines").put(item);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
+export function idbAddPendingMine(item) {
+  return writeTransaction("pending_mines", (tx) => tx.objectStore("pending_mines").put(item));
 }
 
-export async function idbClearPendingMines(ids) {
-  const db = await openIDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction("pending_mines", "readwrite");
-    const st = tx.objectStore("pending_mines");
-    for (const id of ids) st.delete(id);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
+export function idbClearPendingMine(id) {
+  return writeTransaction("pending_mines", (tx) => tx.objectStore("pending_mines").delete(id));
 }

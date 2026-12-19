@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"image"
+	"image/png"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -27,7 +29,7 @@ type mockCapturer struct {
 
 func (m mockCapturer) CaptureRegion(context.Context, Region) ([]byte, error) { return m.png, nil }
 func (m mockCapturer) CaptureFullScreen(context.Context) ([]byte, error)     { return m.png, nil }
-func (m mockCapturer) SelectRegion(context.Context) (Region, error)         { return m.reg, nil }
+func (m mockCapturer) SelectRegion(context.Context) (Region, error)          { return m.reg, nil }
 
 type mockOCR struct {
 	res OCRResult
@@ -433,5 +435,141 @@ func TestPresetsAndClearAction(t *testing.T) {
 	}
 	if hub.latest != nil {
 		t.Fatalf("expected hub.latest == nil after clear, got %+v", hub.latest)
+	}
+}
+
+func TestHUDReusesUnchangedOCRBlocks(t *testing.T) {
+	ctx := t.Context()
+	store, err := localdb.Open(ctx, filepath.Join(t.TempDir(), "ocr.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := store.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	var translated atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct{ Text string }
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+			w.WriteHeader(400)
+			return
+		}
+		translated.Add(1)
+		if err := json.NewEncoder(w).Encode(map[string]string{"target_text": "translated " + req.Text}); err != nil {
+			t.Error(err)
+		}
+	}))
+	defer server.Close()
+	hub, err := NewHub(HubConfig{
+		Store: store, Engine: dictionary.NewEngine(nil, nil, nil),
+		Translator: translator.NewRouter(translator.Config{LocalURL: server.URL, CacheSize: 10}),
+		Initial:    DefaultGameProfile("ocr-test"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := OCRResult{ImageWidth: 600, ImageHeight: 300, Blocks: []OCRBlock{
+		{Text: "现在出发", W: 90, H: 24}, {Text: "去书店", Y: 40, W: 90, H: 24},
+	}}
+	frame := capturedFrame{full: true}
+	event, err := hub.processOCRResult(ctx, original, "full_ocr", frame)
+	if err != nil || event == nil || event.Translation == nil || translated.Load() != 2 {
+		t.Fatalf("primeiro quadro: %+v, err=%v, traduções=%d", event, err, translated.Load())
+	}
+	moved := original
+	moved.Blocks = append([]OCRBlock(nil), original.Blocks...)
+	moved.Blocks[0].X = 25
+	if equivalentOCR(original, moved) {
+		t.Fatal("o movimento de uma caixa deve atualizar a posição do overlay")
+	}
+	moved.Blocks[1].Text = "去学校"
+	event, err = hub.processOCRResult(ctx, moved, "full_ocr", frame)
+	if err != nil || event == nil || event.Translation == nil || translated.Load() != 3 {
+		t.Fatalf("segundo quadro: %+v, err=%v, traduções=%d", event, err, translated.Load())
+	}
+	if got := event.Translation.TargetText; got != "translated 现在出发\ntranslated 去学校" || event.Blocks[0].X != 25 {
+		t.Fatalf("tradução/posição das caixas = %q %+v", got, event.Blocks)
+	}
+}
+
+type reportingCapturer struct {
+	mockCapturer
+	sampled chan struct{}
+}
+
+func (c reportingCapturer) CaptureRegion(ctx context.Context, region Region) ([]byte, error) {
+	select {
+	case c.sampled <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	return c.mockCapturer.CaptureRegion(ctx, region)
+}
+
+type waitingOCR struct {
+	started chan struct{}
+}
+
+func (o waitingOCR) Recognize(ctx context.Context, _ []byte) (OCRResult, error) {
+	close(o.started)
+	<-ctx.Done()
+	return OCRResult{}, ctx.Err()
+}
+
+func (waitingOCR) Health(context.Context) (bool, string) { return true, "" }
+
+func TestHUDKeepsSamplingWhileOCRIsBusy(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+	defer cancel()
+	store, err := localdb.Open(ctx, filepath.Join(t.TempDir(), "capture.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	var pngData bytes.Buffer
+	if err := png.Encode(&pngData, image.NewGray(image.Rect(0, 0, 64, 32))); err != nil {
+		t.Fatal(err)
+	}
+	sampled := make(chan struct{})
+	ocr := waitingOCR{started: make(chan struct{})}
+	profile := DefaultGameProfile("capture")
+	profile.PollIntervalMs = 200
+	profile.Region = Region{W: 64, H: 32}
+	hub, err := NewHub(HubConfig{
+		Store: store, Engine: dictionary.NewEngine(nil, nil, nil), Initial: profile,
+		Capturer: reportingCapturer{mockCapturer: mockCapturer{png: pngData.Bytes()}, sampled: sampled},
+		OCR:      ocr,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		hub.Run(ctx)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(time.Second):
+			t.Error("o HUD não aguardou os workers no encerramento")
+		}
+	})
+	for _, signal := range []<-chan struct{}{sampled, ocr.started, sampled} {
+		select {
+		case <-signal:
+		case <-ctx.Done():
+			t.Fatal("a captura deve continuar durante um OCR em andamento")
+		}
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("o HUD não encerrou após o cancelamento")
 	}
 }

@@ -27,34 +27,44 @@ type SyncWorker struct {
 	ownsPool  bool
 	triggerCh chan struct{}
 
-	runMu sync.Mutex
-	mu    sync.RWMutex
-	st    SyncStatus
+	ctx       context.Context
+	cancel    context.CancelFunc
+	pass      chan struct{}
+	muLife    sync.Mutex
+	started   bool
+	loop      sync.WaitGroup
+	closeOnce sync.Once
+	mu        sync.RWMutex
+	st        SyncStatus
 }
 
 // NewSyncWorker constructs a background sync worker. pool may be nil at offline boot (opened lazily later).
-func NewSyncWorker(store *Store, dbURL, userID string, pool *pgxpool.Pool) *SyncWorker {
+func NewSyncWorker(ctx context.Context, store *Store, dbURL, userID string, pool *pgxpool.Pool) *SyncWorker {
 	initialState := "offline"
 	if pool != nil {
 		initialState = "syncing"
 	}
-	pend, err := store.PendingSyncCount(context.Background())
+	pend, err := store.PendingSyncCount(ctx)
 	if err != nil {
 		log.Printf("[sync] falha ao contar pendencias iniciais: %v", err)
 	}
 	var lastSync *time.Time
-	if raw, err := store.GetMeta(context.Background(), "user_last_pull_at"); err == nil && raw != "" {
+	if raw, err := store.GetMeta(ctx, "user_last_pull_at"); err == nil && raw != "" {
 		t := parseTimeUTC(raw)
 		if !t.IsZero() {
 			lastSync = &t
 		}
 	}
+	workerCtx, cancel := context.WithCancel(ctx)
 	return &SyncWorker{
 		store:     store,
 		dbURL:     dbURL,
 		userID:    userID,
 		pool:      pool,
 		triggerCh: make(chan struct{}, 1),
+		ctx:       workerCtx,
+		cancel:    cancel,
+		pass:      make(chan struct{}, 1),
 		st: SyncStatus{
 			Mode:       "local_first",
 			Online:     pool != nil,
@@ -65,23 +75,28 @@ func NewSyncWorker(store *Store, dbURL, userID string, pool *pgxpool.Pool) *Sync
 	}
 }
 
-// Close closes any lazily-opened PostgreSQL pool owned by the worker.
+// Close cancels the worker and waits for its loop and any active sync before closing its pool.
 func (w *SyncWorker) Close() {
-	w.runMu.Lock()
-	defer w.runMu.Unlock()
-	if w.ownsPool && w.pool != nil {
-		w.pool.Close()
+	w.closeOnce.Do(func() {
+		w.muLife.Lock()
+		w.cancel()
+		w.muLife.Unlock()
+		w.loop.Wait()
+		w.pass <- struct{}{}
+		defer func() { <-w.pass }()
+		if w.ownsPool && w.pool != nil {
+			w.pool.Close()
+		}
 		w.pool = nil
-		w.ownsPool = false
-	}
+	})
 }
 
 // Status returns a current snapshot of sync connectivity and pending queue count.
-func (w *SyncWorker) Status() SyncStatus {
+func (w *SyncWorker) Status(ctx context.Context) SyncStatus {
 	w.mu.RLock()
 	st := w.st
 	w.mu.RUnlock()
-	if pend, err := w.store.PendingSyncCount(context.Background()); err == nil {
+	if pend, err := w.store.PendingSyncCount(ctx); err == nil {
 		st.Pending = pend
 	}
 	return st
@@ -95,48 +110,71 @@ func (w *SyncWorker) Trigger() {
 	}
 }
 
-// Start runs the periodic background sync loop until ctx is cancelled.
-func (w *SyncWorker) Start(ctx context.Context) {
-	go func() {
-		// Initial non-blocking sync attempt right after boot
-		if err := w.SyncNow(ctx); err != nil {
-			log.Printf("[sync] tentativa inicial falhou: %v", err)
-		}
-
+// Start starts one periodic loop for the lifetime of the worker.
+func (w *SyncWorker) Start() {
+	w.muLife.Lock()
+	defer w.muLife.Unlock()
+	if w.started || w.ctx.Err() != nil {
+		return
+	}
+	w.started = true
+	w.loop.Go(func() {
+		w.runBackgroundPass()
 		ticker := time.NewTicker(45 * time.Second)
 		defer ticker.Stop()
 
 		for {
 			select {
-			case <-ctx.Done():
+			case <-w.ctx.Done():
 				return
 			case <-w.triggerCh:
 				// Coalesce burst mutations briefly before pushing
 				timer := time.NewTimer(1500 * time.Millisecond)
 				select {
-				case <-ctx.Done():
+				case <-w.ctx.Done():
 					timer.Stop()
 					return
 				case <-timer.C:
 				}
-				if err := w.SyncNow(ctx); err != nil {
-					log.Printf("[sync] tentativa inicial falhou: %v", err)
-				}
+				w.runBackgroundPass()
 			case <-ticker.C:
-				if err := w.SyncNow(ctx); err != nil {
-					log.Printf("[sync] tentativa inicial falhou: %v", err)
-				}
+				w.runBackgroundPass()
 			}
 		}
-	}()
+	})
+}
+
+func (w *SyncWorker) runBackgroundPass() {
+	if err := w.SyncNow(w.ctx); err != nil && w.ctx.Err() == nil {
+		log.Printf("[sync] sincronização em segundo plano falhou: %v", err)
+	}
 }
 
 // SyncNow executes an immediate push-outbox + pull-delta pass against Supabase Cloud.
 func (w *SyncWorker) SyncNow(ctx context.Context) error {
-	w.runMu.Lock()
-	defer w.runMu.Unlock()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stop := context.AfterFunc(w.ctx, cancel)
+	defer stop()
+	select {
+	case <-w.ctx.Done():
+		return w.ctx.Err()
+	case <-ctx.Done():
+		return ctx.Err()
+	case w.pass <- struct{}{}:
+	}
+	defer func() { <-w.pass }()
+	if err := w.ctx.Err(); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 
-	pend, _ := w.store.PendingSyncCount(ctx)
+	pend, err := w.store.PendingSyncCount(ctx)
+	if err != nil {
+		return fmt.Errorf("falha ao contar fila de sincronização: %w", err)
+	}
 	if w.dbURL == "" {
 		w.setStatus(false, "offline", pend, "DATABASE_URL não configurada (modo somente offline)")
 		return nil
@@ -147,13 +185,21 @@ func (w *SyncWorker) SyncNow(ctx context.Context) error {
 	pool, err := w.ensurePool(ctx)
 	if err != nil {
 		w.setStatus(false, "offline", pend, "")
-		return nil
+		return ctx.Err()
 	}
 
 	syncCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
 
-	if err := w.pushOutbox(syncCtx, pool); err != nil {
+	var libraryReady bool
+	var pullStarted time.Time
+	if err := pool.QueryRow(syncCtx, `
+		SELECT to_regclass('public.learning_items') IS NOT NULL, clock_timestamp()
+	`).Scan(&libraryReady, &pullStarted); err != nil {
+		w.setStatus(false, "offline", pend, err.Error())
+		return fmt.Errorf("falha ao verificar o destino de sincronização: %w", err)
+	}
+	if err := w.pushOutbox(syncCtx, pool, libraryReady); err != nil {
 		pendAfter, _ := w.store.PendingSyncCount(ctx)
 		log.Printf("[sync] push pendente (%d na fila): %v", pendAfter, err)
 		w.setStatus(false, "offline", pendAfter, err.Error())
@@ -173,7 +219,17 @@ func (w *SyncWorker) SyncNow(ctx context.Context) error {
 			w.setStatus(false, "offline", pendAfter, err.Error())
 			return err
 		}
-		if err := w.store.SetMeta(syncCtx, "user_last_pull_at", formatTimeUTC(time.Now().UTC())); err != nil {
+		if libraryReady {
+			items, err := supabase.ListLearningItems(syncCtx, pool, w.userID)
+			if err == nil {
+				err = w.store.pullLearningItems(syncCtx, items)
+			}
+			if err != nil {
+				w.setStatus(false, "offline", pend, err.Error())
+				return fmt.Errorf("falha ao sincronizar biblioteca de estudo: %w", err)
+			}
+		}
+		if err := w.store.SetMeta(syncCtx, "user_last_pull_at", formatTimeUTC(pullStarted)); err != nil {
 			log.Printf("[sync] falha ao atualizar user_last_pull_at: %v", err)
 		}
 	}
@@ -233,14 +289,19 @@ type outboxRow struct {
 	payload    string
 }
 
-func (w *SyncWorker) pushOutbox(ctx context.Context, pool *pgxpool.Pool) error {
+func (w *SyncWorker) pushOutbox(ctx context.Context, pool *pgxpool.Pool, libraryReady bool) error {
+	var highWater int64
+	if err := w.store.db.QueryRowContext(ctx, "SELECT COALESCE(MAX(seq), 0) FROM sync_outbox").Scan(&highWater); err != nil {
+		return fmt.Errorf("falha ao delimitar o lote de sincronização: %w", err)
+	}
 	for {
 		rows, err := w.store.db.QueryContext(ctx, `
 			SELECT seq, entity_type, entity_id, op, payload_json
 			FROM sync_outbox
+			WHERE seq <= ? AND (? OR entity_type <> 'learning_item')
 			ORDER BY seq ASC
 			LIMIT 100
-		`)
+		`, highWater, libraryReady)
 		if err != nil {
 			return err
 		}
@@ -252,6 +313,10 @@ func (w *SyncWorker) pushOutbox(ctx context.Context, pool *pgxpool.Pool) error {
 				return err
 			}
 			batch = append(batch, r)
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return fmt.Errorf("falha ao percorrer o lote de sincronização: %w", err)
 		}
 		rows.Close()
 		if len(batch) == 0 {
@@ -279,6 +344,13 @@ func (w *SyncWorker) pushOutbox(ctx context.Context, pool *pgxpool.Pool) error {
 
 func applyOutboxToPostgres(ctx context.Context, pool *pgxpool.Pool, item outboxRow) error {
 	switch item.entityType + ":" + item.op {
+	case "learning_item:upsert":
+		var record supabase.LearningItem
+		if err := json.Unmarshal([]byte(item.payload), &record); err != nil {
+			return fmt.Errorf("falha ao ler item da biblioteca %s: %w", item.entityID, err)
+		}
+		return supabase.ApplyLearningItem(ctx, pool, record)
+
 	case "hanzi:ensure":
 		var p struct {
 			Literal        string   `json:"literal"`

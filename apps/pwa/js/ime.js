@@ -487,8 +487,7 @@ export function initOfflineIME({ getCards }) {
     "keydown",
     (e) => {
       const k = (e.key || "").toLowerCase();
-      if ((e.altKey && !e.ctrlKey && !e.metaKey && (k === "z" || e.code === "KeyZ")) ||
-          (e.ctrlKey && !e.altKey && !e.metaKey && e.code === "Space")) {
+      if (e.altKey && !e.ctrlKey && !e.metaKey && (k === "z" || e.code === "KeyZ")) {
         e.preventDefault();
         e.stopPropagation();
         e.stopImmediatePropagation();

@@ -75,11 +75,11 @@ func (s *Server) triggerSync() {
 	}
 }
 
-func (s *Server) currentSyncStatus() localdb.SyncStatus {
+func (s *Server) currentSyncStatus(ctx context.Context) localdb.SyncStatus {
 	if s.syncCtrl == nil {
 		return localdb.SyncStatus{Mode: "local_first", Online: true, State: "synced"}
 	}
-	return s.syncCtrl.Status()
+	return s.syncCtrl.Status(ctx)
 }
 
 func (s *Server) currentSidecarBadge(ctx context.Context) templates.SidecarBadgeStatus {
@@ -604,7 +604,7 @@ func resolvePWADir() string {
 }
 
 func (s *Server) handleSyncStatus(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, s.currentSyncStatus())
+	writeJSON(w, http.StatusOK, s.currentSyncStatus(r.Context()))
 }
 
 func (s *Server) handleSyncNowAPI(w http.ResponseWriter, r *http.Request) {
@@ -614,7 +614,7 @@ func (s *Server) handleSyncNowAPI(w http.ResponseWriter, r *http.Request) {
 			syncErr = err.Error()
 		}
 	}
-	st := s.currentSyncStatus()
+	st := s.currentSyncStatus(r.Context())
 	if syncErr != "" && st.LastError == "" {
 		st.LastError = syncErr
 	}

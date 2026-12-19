@@ -3,6 +3,7 @@ package translator
 
 import (
 	"bytes"
+	"container/list"
 	"context"
 	"encoding/json"
 	"errors"
@@ -339,10 +340,28 @@ type Router struct {
 
 	mu        sync.Mutex
 	cacheSize int
-	cache     map[string]domain.TranslationResult
-	order     []string
+	cache     map[translationKey]*list.Element
+	order     list.List
+	inflight  map[translationKey]*translationCall
+	localSlot chan struct{}
 }
 
+type translationKey struct {
+	provider, model, from, to, text string
+}
+
+type cacheEntry struct {
+	key    translationKey
+	result domain.TranslationResult
+}
+
+type translationCall struct {
+	done   chan struct{}
+	result domain.TranslationResult
+	err    error
+}
+
+// Both cache hits and callers waiting on this channel see a complete result.
 var _ domain.Translator = (*Router)(nil)
 
 // NewRouter constructs a configured Translator Router.
@@ -360,7 +379,9 @@ func NewRouter(cfg Config) *Router {
 		local:           NewLocalSidecarClient(cfg.LocalURL, cfg.Timeout),
 		cloud:           NewCloudTranslator(cfg.CloudEndpoint, cfg.CloudAPIKey, cfg.CloudModel, cfg.Timeout),
 		cacheSize:       cacheSize,
-		cache:           make(map[string]domain.TranslationResult, cacheSize),
+		cache:           make(map[translationKey]*list.Element, cacheSize),
+		inflight:        make(map[translationKey]*translationCall),
+		localSlot:       make(chan struct{}, 1),
 	}
 }
 
@@ -414,27 +435,65 @@ func (r *Router) TranslateWithOptions(ctx context.Context, req TranslateRequest)
 		}, nil
 	}
 
-	model := strings.TrimSpace(req.Model)
-	cacheKey := prov + "|" + model + "|" + fromLang + "|" + toLang + "|" + text
-	if cached, ok := r.getCached(cacheKey); ok {
-		return cached, nil
-	}
+	key := translationKey{provider: prov, model: strings.TrimSpace(req.Model), from: fromLang, to: toLang, text: text}
+	for {
+		if err := ctx.Err(); err != nil {
+			return domain.TranslationResult{}, err
+		}
+		r.mu.Lock()
+		if entry := r.cache[key]; entry != nil {
+			r.order.MoveToFront(entry)
+			result := entry.Value.(cacheEntry).result
+			r.mu.Unlock()
+			return result, nil
+		}
+		if call := r.inflight[key]; call != nil {
+			r.mu.Unlock()
+			select {
+			case <-ctx.Done():
+				return domain.TranslationResult{}, ctx.Err()
+			case <-call.done:
+				// The request that started the work may have been canceled
+				// while this caller is still waiting for the translation.
+				if errors.Is(call.err, context.Canceled) || errors.Is(call.err, context.DeadlineExceeded) {
+					continue
+				}
+				return call.result, call.err
+			}
+		}
+		call := &translationCall{done: make(chan struct{})}
+		r.inflight[key] = call
+		r.mu.Unlock()
 
-	var (
-		res domain.TranslationResult
-		err error
-	)
-	switch prov {
-	case ProviderCloudAPI:
-		res, err = r.cloud.Translate(ctx, text, fromLang, toLang)
-	default:
-		res, err = r.local.Translate(ctx, text, fromLang, toLang, model)
+		call.result, call.err = r.translateUncached(ctx, key)
+
+		r.mu.Lock()
+		if call.err == nil && call.result.TargetText != "" && r.cacheSize > 0 {
+			if r.order.Len() >= r.cacheSize {
+				oldest := r.order.Back()
+				delete(r.cache, oldest.Value.(cacheEntry).key)
+				r.order.Remove(oldest)
+			}
+			r.cache[key] = r.order.PushFront(cacheEntry{key: key, result: call.result})
+		}
+		delete(r.inflight, key)
+		close(call.done)
+		r.mu.Unlock()
+		return call.result, call.err
 	}
-	if err != nil {
-		return domain.TranslationResult{}, err
+}
+
+func (r *Router) translateUncached(ctx context.Context, key translationKey) (domain.TranslationResult, error) {
+	if key.provider == ProviderCloudAPI {
+		return r.cloud.Translate(ctx, key.text, key.from, key.to)
 	}
-	r.putCached(cacheKey, res)
-	return res, nil
+	select {
+	case <-ctx.Done():
+		return domain.TranslationResult{}, ctx.Err()
+	case r.localSlot <- struct{}{}:
+		defer func() { <-r.localSlot }()
+	}
+	return r.local.Translate(ctx, key.text, key.from, key.to, key.model)
 }
 
 // Status reports status for both local CTranslate2 and optional Cloud API providers.
@@ -450,33 +509,4 @@ func (r *Router) Status(ctx context.Context) []ProviderStatus {
 		cloudStatus.Message = "Opcional (espaço reservado para uso online/celular futuro)"
 	}
 	return []ProviderStatus{localStatus, cloudStatus}
-}
-
-func (r *Router) getCached(key string) (domain.TranslationResult, bool) {
-	if r.cacheSize == 0 {
-		return domain.TranslationResult{}, false
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	v, ok := r.cache[key]
-	return v, ok
-}
-
-func (r *Router) putCached(key string, val domain.TranslationResult) {
-	if r.cacheSize == 0 {
-		return
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if _, exists := r.cache[key]; exists {
-		r.cache[key] = val
-		return
-	}
-	if len(r.order) >= r.cacheSize {
-		oldest := r.order[0]
-		r.order = r.order[1:]
-		delete(r.cache, oldest)
-	}
-	r.order = append(r.order, key)
-	r.cache[key] = val
 }
