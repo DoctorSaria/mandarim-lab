@@ -43,6 +43,7 @@ import {
 import { initDictionaryModule } from "./dictionary.js";
 import { initGamesModule } from "./games.js";
 import { initReaderModule } from "./reader.js";
+import { initCharAIModule } from "./charai.js";
 import { initOfflineIME } from "./ime.js";
 import { hydrateTradConverter, toSimplified } from "./trad2simp.js";
 import { initLearningLibrary, pendingLearningCount, syncLearningLibrary } from "./learning.js";
@@ -50,6 +51,7 @@ import { initLearningLibrary, pendingLearningCount, syncLearningLibrary } from "
 let dictModule = null;
 let gamesModule = null;
 let readerModule = null;
+let charAIModule = null;
 let imeModule = null;
 
 let settings = null;
@@ -165,6 +167,20 @@ function triggerPlecoQuickSearch() {
     return;
   }
   openPlecoOverlay();
+}
+
+function openPlecoWithQuery(query) {
+  const q = String(query || "").trim();
+  if (!q) {
+    triggerPlecoQuickSearch();
+    return;
+  }
+  openPlecoOverlay();
+  const inp = $("pwa-pleco-quick-q");
+  if (inp) {
+    inp.value = q;
+    runPlecoOverlaySearch();
+  }
 }
 
 async function runPlecoOverlaySearch() {
@@ -444,11 +460,13 @@ function switchTab(tabName) {
   }
   const isMenuSub = ["reader", "dict", "hsk", "sync"].includes(activeTab);
   $("btn-pwa-menu")?.classList.toggle("active", isMenuSub);
+  $("pwa-chat-popover")?.classList.add("hidden");
 
   $("pane-home")?.classList.toggle("hidden", activeTab !== "home");
   $("pane-study")?.classList.toggle("hidden", activeTab !== "study");
   $("pane-games")?.classList.toggle("hidden", activeTab !== "games");
   $("pane-reader")?.classList.toggle("hidden", activeTab !== "reader");
+  $("pane-charai")?.classList.toggle("hidden", activeTab !== "charai");
   $("pane-dict")?.classList.toggle("hidden", activeTab !== "dict");
   $("pane-hsk")?.classList.toggle("hidden", activeTab !== "hsk");
   $("pane-sync")?.classList.toggle("hidden", activeTab !== "sync");
@@ -458,6 +476,7 @@ function switchTab(tabName) {
   if (activeTab === "dict") dictModule?.refresh();
   if (activeTab === "games") gamesModule?.start();
   if (activeTab === "reader") readerModule?.refresh();
+  if (activeTab === "charai") charAIModule?.refresh();
 }
 
 function showView(isLoggedIn) {
@@ -1057,8 +1076,29 @@ async function init() {
   window.addEventListener("offline", updateNetPill);
 
   for (const btn of document.querySelectorAll(".bnav-btn[data-tab]")) {
-    btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    btn.addEventListener("click", () => {
+      if (btn.dataset.tab === "charai" && activeTab === "charai") {
+        $("pwa-chat-popover")?.classList.toggle("hidden");
+        return;
+      }
+      switchTab(btn.dataset.tab);
+    });
   }
+  $("pwa-chat-popover")?.addEventListener("click", async (e) => {
+    const item = e.target.closest("[data-pwa-chat-pop]");
+    if (!item) return;
+    $("pwa-chat-popover")?.classList.add("hidden");
+    const act = item.dataset.pwaChatPop;
+    if (act === "charai") switchTab("charai");
+    else if (act === "new-thread") await charAIModule?.openNewThreadModal?.();
+    else if (act === "personas") await charAIModule?.openPersonasModal?.();
+    else if (act === "options") await charAIModule?.openOptionsModal?.();
+  });
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("#pwa-chat-popover") && !e.target.closest('.bnav-btn[data-tab="charai"]')) {
+      $("pwa-chat-popover")?.classList.add("hidden");
+    }
+  });
   for (const dBtn of document.querySelectorAll(".pwa-drawer-item[data-tab]")) {
     dBtn.addEventListener("click", () => switchTab(dBtn.dataset.tab));
   }
@@ -1272,6 +1312,19 @@ async function init() {
     mineHanzi: mineHanziOfflineAware,
     mineVocab: mineVocabOfflineAware,
     onLibraryChange,
+  });
+  charAIModule = initCharAIModule({
+    openPlecoQuery: openPlecoWithQuery,
+    playAudio: playAudioWithFallback,
+    openInReader: async (text) => {
+      switchTab("reader");
+      await readerModule?.openText?.(text, "Trecho do Char AI");
+    },
+    getDefaultUserName: () => {
+      const email = String(getSession()?.email || "").trim();
+      const at = email.indexOf("@");
+      return at > 0 ? email.slice(0, at) : (email || "Usuário");
+    },
   });
 
   await loadGoFSRS();

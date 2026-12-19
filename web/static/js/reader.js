@@ -160,6 +160,24 @@
     }
   });
 
-  document.addEventListener("DOMContentLoaded", applyReaderPrefs);
+  document.addEventListener("DOMContentLoaded", () => {
+    applyReaderPrefs();
+    try {
+      const prefill = sessionStorage.getItem("mlab_reader_prefill");
+      if (prefill) {
+        sessionStorage.removeItem("mlab_reader_prefill");
+        const ta = document.querySelector("#reader-input, textarea[name='text'], textarea[name='content'], main textarea");
+        if (ta) {
+          ta.value = prefill;
+          ta.focus();
+          const form = ta.closest("form");
+          const btn = form?.querySelector("button[type='submit']");
+          if (btn) btn.click();
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  });
   document.body?.addEventListener("htmx:afterSwap", applyReaderPrefs);
 })();

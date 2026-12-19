@@ -19,6 +19,7 @@ import (
 
 	"github.com/rubuska/mandarim-lab/internal/dictionary"
 	"github.com/rubuska/mandarim-lab/internal/gametranslator"
+	"github.com/rubuska/mandarim-lab/internal/llm"
 	"github.com/rubuska/mandarim-lab/internal/localdb"
 	"github.com/rubuska/mandarim-lab/internal/supabase"
 	"github.com/rubuska/mandarim-lab/internal/translator"
@@ -47,6 +48,7 @@ func run() error {
 	var (
 		store    APIStore
 		syncCtrl SyncController
+		charAI   CharAIStore
 		engine   *dictionary.Engine
 		uid      string
 		cleanups []func()
@@ -143,6 +145,7 @@ func run() error {
 
 		store = lStore
 		syncCtrl = worker
+		charAI = lStore
 		log.Printf("[api] Modo Offline-First ativo · Usuário: %s", uid)
 	}
 
@@ -161,6 +164,13 @@ func run() error {
 	srv.SetTranslator(translator.NewRouter(trCfg))
 	sidecarURL := envOrDefault("TRANSLATOR_LOCAL_URL", "http://127.0.0.1:"+envOrDefault("MLAB_SIDECAR_PORT", "18766"))
 	srv.SetOCR(gametranslator.NewHTTPOCRClient(sidecarURL, 20*time.Second))
+	llmSecretsPath := envOrDefault("MLAB_LLM_SECRETS_PATH", filepath.Join("data/local", "llm_secrets.json"))
+	llmSecrets, err := llm.OpenSecretStore(llmSecretsPath)
+	if err != nil {
+		log.Printf("[api] aviso: falha ao abrir credenciais LLM locais (%s): %v", llmSecretsPath, err)
+	} else {
+		srv.SetCharAI(charAI, llmSecrets, llm.NewClient(nil))
+	}
 	if _, err := srv.getUserKnown(bootCtx, uid); err != nil {
 		return fmt.Errorf("falha ao pré-aquecer knownCache: %w", err)
 	}

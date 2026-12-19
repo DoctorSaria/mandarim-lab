@@ -308,6 +308,7 @@ func (s *Store) initSchema(ctx context.Context) error {
 		);`,
 		`CREATE INDEX IF NOT EXISTS idx_local_custom_game_user ON custom_game_sentences (user_id, created_at DESC);`,
 		learningSchema,
+		charAISchema,
 	}
 
 	for _, stmt := range stmts {
@@ -316,6 +317,9 @@ func (s *Store) initSchema(ctx context.Context) error {
 		}
 	}
 	if err := s.deduplicateFacetCards(ctx); err != nil {
+		return err
+	}
+	if err := s.ensureCharAIColumns(ctx); err != nil {
 		return err
 	}
 	return s.importLegacyLearning(ctx)

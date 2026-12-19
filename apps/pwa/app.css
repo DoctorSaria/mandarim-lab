@@ -157,7 +157,7 @@ body {
   max-width: 580px;
   margin: 0 auto;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
 }
 .bnav-btn {
@@ -1031,4 +1031,337 @@ body {
   font-size: 12px;
   color: var(--muted);
   margin-top: 2px;
+}
+
+/* Char AI (Mobile PWA Local-Only) */
+.pwa-charai-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pwa-charai-subpanel {
+  border: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.65);
+  border-radius: 10px;
+  padding: 10px;
+  margin-top: 4px;
+}
+.pwa-charai-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pwa-charai-mode-group {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface-2);
+  flex-shrink: 0;
+}
+.pwa-charai-mode {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 6px 9px;
+  cursor: pointer;
+}
+.pwa-charai-mode.active {
+  background: #1e3a8a;
+  color: #fff;
+}
+.pwa-charai-messages {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 240px;
+  max-height: 52vh;
+  overflow-y: auto;
+  padding: 6px 2px;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+.pwa-charai-msg {
+  max-width: 90%;
+  padding: 9px 11px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.pwa-charai-msg.is-user {
+  align-self: flex-end;
+  background: rgba(30, 58, 138, 0.45);
+  border-color: rgba(96, 165, 250, 0.45);
+}
+.pwa-charai-msg.is-assistant {
+  align-self: flex-start;
+  background: rgba(15, 23, 42, 0.85);
+}
+.pwa-charai-msg-body {
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.pwa-charai-msg-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+}
+.pwa-charai-model {
+  font-size: 10px;
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.pwa-charai-act {
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 6px;
+  padding: 2px 7px;
+  cursor: pointer;
+}
+.pwa-charai-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pwa-charai-composer textarea {
+  width: 100%;
+  resize: none;
+  min-height: 50px;
+  font-family: inherit;
+}
+
+/* Char AI Modal Overlays (Mobile PWA) */
+.pwa-charai-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(2, 6, 23, 0.74);
+  backdrop-filter: blur(3px);
+  z-index: 120;
+}
+.pwa-charai-modal {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(640px, 95vw);
+  max-height: 90dvh;
+  display: flex;
+  flex-direction: column;
+  z-index: 121;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+}
+.pwa-charai-modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  flex-shrink: 0;
+}
+.pwa-charai-modal-form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+.pwa-charai-modal-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pwa-charai-modal-foot {
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+.pwa-charai-modal-row2 {
+  display: grid;
+  grid-template-columns: 1fr 120px;
+  gap: 10px;
+}
+.pwa-charai-autogrow {
+  overflow-y: hidden;
+  resize: none;
+  line-height: 1.5;
+  min-height: 64px;
+  width: 100%;
+  font-family: inherit;
+  font-size: 14px;
+}
+
+/* PWA Chat switcher popover & v2 helpers */
+.pwa-chat-popover {
+  position: fixed;
+  right: 12px;
+  bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+  width: min(270px, calc(100vw - 24px));
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 8px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pwa-chat-pop-title {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  padding: 4px 8px 2px;
+}
+.pwa-chat-pop-sep {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 0;
+}
+.pwa-chat-pop-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  border-radius: 9px;
+  padding: 8px;
+  text-align: left;
+  font: inherit;
+}
+.pwa-chat-pop-item.active {
+  background: rgba(30, 58, 138, 0.45);
+  border-color: rgba(96, 165, 250, 0.45);
+}
+.pwa-chat-pop-item.is-disabled {
+  opacity: 0.5;
+}
+.pwa-chat-pop-item strong {
+  display: block;
+  font-size: 13px;
+}
+.pwa-chat-pop-item small {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+}
+.pwa-charai-pop-wrap {
+  position: relative;
+}
+.pwa-charai-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  width: min(255px, 85vw);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65);
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pwa-charai-pop-opt {
+  width: 100%;
+  text-align: left;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  border-radius: 8px;
+  padding: 7px 9px;
+  font: inherit;
+}
+.pwa-charai-pop-opt.active {
+  background: rgba(30, 58, 138, 0.5);
+  border-color: rgba(96, 165, 250, 0.5);
+}
+.pwa-charai-pop-opt strong {
+  display: block;
+  font-size: 12.5px;
+}
+.pwa-charai-pop-opt small {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+}
+.pwa-charai-picker-card {
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 11px 12px;
+  font: inherit;
+}
+.pwa-charai-picker-card small {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.pwa-charai-preset-row {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+.pwa-charai-preset-chip {
+  font: inherit;
+  font-size: 10.5px;
+  color: #93c5fd;
+  background: rgba(30, 58, 138, 0.28);
+  border: 1px solid rgba(96, 165, 250, 0.35);
+  border-radius: 999px;
+  padding: 2px 7px;
+}
+.pwa-charai-msg.is-pinned {
+  border-color: rgba(251, 191, 36, 0.55);
+}
+.pwa-charai-pin-badge {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--gold);
+  margin-bottom: 3px;
+}
+.pwa-charai-cjk {
+  border-bottom: 1px dotted rgba(251, 191, 36, 0.55);
+  cursor: pointer;
+}
+.pwa-charai-act.is-active {
+  color: var(--gold);
+  border-color: rgba(251, 191, 36, 0.55);
+  background: rgba(251, 191, 36, 0.12);
 }

@@ -71,6 +71,27 @@ type GameStore interface {
 	ListProgressiveGameCandidates(ctx context.Context, userID string, known *dictionary.UserKnownSnapshot, track string, limit int) ([]supabase.GameCandidateSentence, error)
 }
 
+// CharAIStore abstracts local-only persistence for Char AI personas, threads, and messages.
+// It is intentionally separate from APIStore so PostgreSQL sync is unaffected.
+type CharAIStore interface {
+	ListCharAIPersonas(ctx context.Context, userID, defaultUserName string) ([]localdb.CharAIPersona, error)
+	GetCharAIPersona(ctx context.Context, userID, id string) (localdb.CharAIPersona, error)
+	SaveCharAIPersona(ctx context.Context, userID string, p localdb.CharAIPersona) (localdb.CharAIPersona, error)
+	DeleteCharAIPersona(ctx context.Context, userID, id string) error
+	ListCharAIThreads(ctx context.Context, userID string, limit int) ([]localdb.CharAIThread, error)
+	GetCharAIThread(ctx context.Context, userID, id string) (localdb.CharAIThread, error)
+	CreateCharAIThread(ctx context.Context, userID string, init localdb.CharAIThread) (localdb.CharAIThread, error)
+	UpdateCharAIThread(ctx context.Context, userID, id string, upd localdb.CharAIThreadUpdate) (localdb.CharAIThread, error)
+	DeleteCharAIThread(ctx context.Context, userID, id string) error
+	ListCharAIMessages(ctx context.Context, userID, threadID string, limit int) ([]localdb.CharAIMessage, error)
+	GetCharAIMessage(ctx context.Context, userID, threadID, messageID string) (localdb.CharAIMessage, error)
+	UpdateCharAIMessageContent(ctx context.Context, userID, threadID, messageID, content string) (localdb.CharAIMessage, error)
+	ToggleCharAIMessagePin(ctx context.Context, userID, threadID, messageID string, pinned bool) (localdb.CharAIMessage, error)
+	RewindAndEditCharAIMessage(ctx context.Context, userID, threadID, messageID, newContent string) (localdb.CharAIMessage, int, error)
+	DeleteLastAssistantMessage(ctx context.Context, userID, threadID string) (bool, error)
+	AppendCharAIMessage(ctx context.Context, userID, threadID, role, content, model, metaJSON string) (localdb.CharAIMessage, error)
+}
+
 // APIStore abstracts SQLite/PostgreSQL queries for HTTP handlers and testability.
 type APIStore interface {
 	CatalogStore

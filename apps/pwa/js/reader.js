@@ -352,5 +352,14 @@ export function initReaderModule({ getKnowledge, playAudio, mineHanzi, mineVocab
     }
   }
 
-  return { refresh: analyzeAndRender };
+  return {
+    refresh: analyzeAndRender,
+    async openText(text, title = "Trecho do Char AI") {
+      currentID = "";
+      currentTitle = title;
+      currentBody = String(text || "").trim() || currentBody;
+      activeTokIdx = -1;
+      await analyzeAndRender();
+    },
+  };
 }

@@ -1,0 +1,303 @@
+package templates
+
+import (
+	"fmt"
+
+	"github.com/rubuska/mandarim-lab/internal/llm"
+)
+
+templ CharAIPage(status llm.MaskedProfileStatus, storeAvailable bool, defaultUserName string) {
+	@Layout("Char AI", "charai", CharAIView(status, storeAvailable, defaultUserName))
+}
+
+templ CharAIView(status llm.MaskedProfileStatus, storeAvailable bool, defaultUserName string) {
+	<div
+		id="charai-app"
+		class="charai-shell"
+		data-store-available={ boolStr(storeAvailable) }
+		data-configured={ boolStr(status.Configured) }
+		data-default-level={ fmt.Sprintf("%d", status.DefaultMandarinLevel) }
+		data-default-memory={ fmt.Sprintf("%d", status.DefaultMemoryLimit) }
+		data-default-model={ status.Model }
+		data-base-url={ status.BaseURL }
+		data-key-hint={ status.KeyHint }
+		data-default-user-name={ defaultUserName }
+	>
+		<aside class="charai-sidebar card">
+			<div class="charai-side-head">
+				<div>
+					<h1 class="card-title" style="margin:0;">💬 Char AI</h1>
+					<small style="color:var(--muted);">Roleplay livre · Local</small>
+				</div>
+				<button id="charai-new-thread" type="button" class="btn btn-primary btn-sm">＋ Nova</button>
+			</div>
+
+			if !storeAvailable {
+				<div class="msg-err" style="margin-top:10px; font-size:12px;">
+					Requer modo <code>local_first</code> (SQLite local).
+				</div>
+			}
+
+			<div class="charai-section-label">Conversas</div>
+			<div id="charai-thread-list" class="charai-thread-list">
+				<div class="charai-empty-mini">Carregando...</div>
+			</div>
+
+			<div class="charai-persona-box">
+				<button id="charai-personas-btn" type="button" class="btn btn-ghost btn-sm" style="width:100%;">🎭 Characters (Personas)</button>
+				<button id="charai-options-btn" type="button" class="btn btn-ghost btn-sm" style="width:100%; margin-top:6px;">⚙️ Opções &amp; Chave API</button>
+			</div>
+		</aside>
+
+		<section class="charai-main card">
+			<header class="charai-main-head">
+				<div style="min-width:0; flex:1;">
+					<div id="charai-active-title" class="charai-active-title">Selecione ou crie uma conversa</div>
+					<div id="charai-active-meta" class="charai-active-meta"></div>
+				</div>
+				<div class="charai-main-controls">
+					<!-- Nível de Mandarim (0..4) -->
+					<div class="charai-pop-wrap">
+						<button id="charai-level-btn" type="button" class="btn btn-ghost btn-sm" title="Frequência de Mandarim nas respostas">汉字 Nv. 2 ▾</button>
+						<div id="charai-level-pop" class="charai-popover hidden" role="menu">
+							<div class="chat-pop-title">Dose de Mandarim (esta conversa)</div>
+							<button type="button" class="charai-pop-opt" data-set-level="0"><strong>Nv. 0 · Só PT</strong><small>100% português (compreende chinês se você usar)</small></button>
+							<button type="button" class="charai-pop-opt" data-set-level="1"><strong>Nv. 1 · Expressões</strong><small>Ao menos 1 expressão curta em 简体字</small></button>
+							<button type="button" class="charai-pop-opt" data-set-level="2"><strong>Nv. 2 · Frases soltas</strong><small>Ao menos 1–2 frases naturais em 简体字</small></button>
+							<button type="button" class="charai-pop-opt" data-set-level="3"><strong>Nv. 3 · Meio a Meio</strong><small>~50% Mandarim / 50% PT (2–4 frases)</small></button>
+							<button type="button" class="charai-pop-opt" data-set-level="4"><strong>Nv. 4 · Só Mandarim</strong><small>Imersão total em 简体字</small></button>
+						</div>
+					</div>
+
+					<!-- Memória / Janela + Fixadas -->
+					<div class="charai-pop-wrap">
+						<button id="charai-mem-btn" type="button" class="btn btn-ghost btn-sm" title="Quantas mensagens recentes + fixadas vão na memória">🧠 0/18 ▾</button>
+						<div id="charai-mem-pop" class="charai-popover hidden" role="dialog" aria-label="Configurar memória da conversa">
+							<div class="chat-pop-title">Memória desta conversa</div>
+							<div id="charai-mem-summary" style="font-size:12px; color:var(--muted); margin-bottom:8px;">Últimas 18 mensagens + 0 fixadas.</div>
+							<label for="charai-mem-input" style="font-size:11.5px; color:#cbd5e1; display:block; margin-bottom:4px;">Limite recente (4 a 60)</label>
+							<div style="display:flex; gap:6px; align-items:center;">
+								<input id="charai-mem-input" class="input" type="number" min="4" max="60" value="18" style="width:90px; padding:5px 8px;"/>
+								<button id="charai-mem-save" type="button" class="btn btn-primary btn-sm">Aplicar</button>
+							</div>
+							<small style="display:block; margin-top:8px; color:var(--muted); font-size:11px;">
+								Use 📌 em qualquer balão para sempre enviar aquela mensagem mesmo fora da janela.
+							</small>
+						</div>
+					</div>
+
+					<!-- Modelo rápido -->
+					<select id="charai-model-quick" class="input charai-model-quick" title="Trocar modelo só nesta conversa"></select>
+
+					<button id="charai-context-toggle" type="button" class="btn btn-ghost btn-sm" title="Contexto atual desta conversa (separado da persona)">📝 Contexto</button>
+					<button id="charai-status-pill" type="button" class="badge charai-status-pill" title="Abrir opções e chave API do Char AI">
+						if status.Configured {
+							<span>Venice { status.KeyHint }</span>
+						} else {
+							<span>⚠ Chave API</span>
+						}
+					</button>
+				</div>
+			</header>
+
+			<div id="charai-banner" class="charai-banner hidden" role="status"></div>
+
+			<div id="charai-messages" class="charai-messages" aria-live="polite">
+				<div class="charai-welcome">
+					<strong>Pronto para conversar!</strong>
+					<p>
+						Clique direto em qualquer trecho em <strong>汉字</strong> para abrir no Pleco, ou use <code>📌 Fixar</code>, <code>✎ Editar</code>, <code>🔄</code> e <code>📖 Leitor</code> em cada balão.
+					</p>
+					<p style="font-size:12.5px; color:var(--muted);">
+						Dica: pressione <kbd>Alt+Z</kbd> para alternar o teclado offline Pinyin → 汉字.
+					</p>
+				</div>
+			</div>
+
+			<form id="charai-composer" class="charai-composer">
+				<textarea
+					id="charai-input"
+					class="input charai-input charai-autogrow"
+					rows="2"
+					data-autogrow="composer"
+					placeholder="Escreva em PT, Mandarim ou Pinyin (Alt+Z p/ IME) · Enter envia, Shift+Enter quebra linha"
+				></textarea>
+				<div class="charai-composer-actions">
+					<button id="charai-stop-btn" type="button" class="btn btn-ghost btn-sm hidden">⏹ Parar</button>
+					<button id="charai-send-btn" type="submit" class="btn btn-primary btn-sm">Enviar ➤</button>
+				</div>
+			</form>
+		</section>
+
+		<!-- Modal: Nova Conversa (escolher persona ou criar nova) -->
+		<div id="charai-new-backdrop" class="charai-modal-backdrop hidden" aria-hidden="true"></div>
+		<div id="charai-new-modal" class="charai-modal is-compact hidden" role="dialog" aria-modal="true" aria-label="Nova Conversa" aria-hidden="true">
+			<div class="charai-modal-head">
+				<div>
+					<h2 class="card-title" style="margin:0;">＋ Nova Conversa</h2>
+					<small style="color:var(--muted);">Escolha um character existente ou crie uma nova persona.</small>
+				</div>
+				<button id="charai-new-close" type="button" class="app-drawer-close" aria-label="Fechar">✕</button>
+			</div>
+			<div class="charai-modal-body">
+				<div id="charai-new-persona-grid" class="charai-picker-grid"></div>
+			</div>
+			<div class="charai-modal-foot">
+				<button id="charai-new-create-persona" type="button" class="btn btn-primary btn-sm">＋ Criar nova persona</button>
+				<button id="charai-new-cancel" type="button" class="btn btn-ghost btn-sm">Fechar</button>
+			</div>
+		</div>
+
+		<!-- Modal: Gerenciador & Editor de Persona -->
+		<div id="charai-persona-backdrop" class="charai-modal-backdrop hidden" aria-hidden="true"></div>
+		<div id="charai-persona-modal" class="charai-modal hidden" role="dialog" aria-modal="true" aria-labelledby="charai-persona-modal-title" aria-hidden="true">
+			<div class="charai-modal-head">
+				<div>
+					<h2 id="charai-persona-modal-title" class="card-title" style="margin:0;">🎭 Characters (Personas)</h2>
+					<small style="color:var(--muted);">Os campos crescem automaticamente conforme você escreve.</small>
+				</div>
+				<button id="charai-persona-close" type="button" class="app-drawer-close" aria-label="Fechar editor (Esc)" title="Fechar (Esc)">✕</button>
+			</div>
+			<div class="charai-persona-switcher">
+				<select id="charai-persona-select" class="input" style="flex:1;"></select>
+				<button id="charai-persona-new-btn" type="button" class="btn btn-blue btn-sm">＋ Nova persona</button>
+			</div>
+			<form id="charai-persona-form" class="charai-modal-form">
+				<div class="charai-modal-body">
+					<input id="charai-persona-id" type="hidden"/>
+					<div class="charai-modal-grid-3">
+						<div class="field">
+							<label for="charai-persona-user-name">Seu nome (usuário)</label>
+							<input id="charai-persona-user-name" class="input" type="text" placeholder={ defaultUserName }/>
+						</div>
+						<div class="field">
+							<label for="charai-persona-name">Nome da Char AI</label>
+							<input id="charai-persona-name" class="input" type="text" placeholder="Ex.: Mei ou Leon Kennedy" required/>
+						</div>
+						<div class="field">
+							<label for="charai-persona-temp">Temperatura (0–2)</label>
+							<input id="charai-persona-temp" class="input" type="number" step="0.05" min="0" max="2" value="0.85"/>
+						</div>
+					</div>
+					<div class="field charai-modal-field">
+						<label for="charai-persona-scenario">Cenário</label>
+						<textarea id="charai-persona-scenario" class="input charai-autogrow" rows="2" data-autogrow="1" placeholder="Onde vocês estão e qual é a situação da conversa..."></textarea>
+					</div>
+					<div class="field charai-modal-field">
+						<label for="charai-persona-characteristics">Características da personagem</label>
+						<textarea id="charai-persona-characteristics" class="input charai-autogrow" rows="3" data-autogrow="1" placeholder="Personalidade, idade, relação com você, gostos..."></textarea>
+					</div>
+					<div class="field charai-modal-field">
+						<label for="charai-persona-speech-style">Formas de falar (opcional)</label>
+						<textarea id="charai-persona-speech-style" class="input charai-autogrow" rows="2" data-autogrow="1" placeholder="Jeito de falar, tom, expressões que costuma usar..."></textarea>
+					</div>
+					<div class="field charai-modal-field">
+						<label for="charai-persona-limitations">Limitações (opcional)</label>
+						<textarea id="charai-persona-limitations" class="input charai-autogrow" rows="2" data-autogrow="1" placeholder="O que a personagem NÃO vai agir ou falar..."></textarea>
+					</div>
+					<div class="field charai-modal-field">
+						<label for="charai-persona-first-message">Primeira fala ao iniciar conversa (opcional)</label>
+						<textarea id="charai-persona-first-message" class="input charai-autogrow" rows="2" data-autogrow="1" placeholder="Ex.: (eu olho pela janela) Oi! Que bom te ver por aqui."></textarea>
+					</div>
+				</div>
+				<div class="charai-modal-foot">
+					<button type="submit" class="btn btn-primary btn-sm">Salvar Persona</button>
+					<button id="charai-persona-cancel" type="button" class="btn btn-ghost btn-sm">Cancelar</button>
+					<button id="charai-persona-delete" type="button" class="btn btn-ghost btn-sm" style="margin-left:auto; color:#fda4af;">Excluir Persona</button>
+				</div>
+			</form>
+		</div>
+
+		<!-- Modal: Contexto atual da conversa -->
+		<div id="charai-context-backdrop" class="charai-modal-backdrop hidden" aria-hidden="true"></div>
+		<div id="charai-context-modal" class="charai-modal is-compact hidden" role="dialog" aria-modal="true" aria-labelledby="charai-context-modal-title" aria-hidden="true">
+			<div class="charai-modal-head">
+				<div>
+					<h2 id="charai-context-modal-title" class="card-title" style="margin:0;">📝 Contexto atual da conversa</h2>
+					<small style="color:var(--muted);">Salvo apenas nesta conversa, separado da configuração da personagem.</small>
+				</div>
+				<button id="charai-context-close" type="button" class="app-drawer-close" aria-label="Fechar contexto (Esc)" title="Fechar (Esc)">✕</button>
+			</div>
+			<form id="charai-context-form" class="charai-modal-form">
+				<div class="charai-modal-body">
+					<div class="field charai-modal-field">
+						<label for="charai-scene-context">O que está acontecendo agora?</label>
+						<textarea
+							id="charai-scene-context"
+							class="input charai-autogrow"
+							rows="4"
+							data-autogrow="1"
+							placeholder="Ex.: Estamos saindo da cafeteria agora porque começou a chover forte, ou qualquer detalhe novo que aconteceu na conversa..."
+						></textarea>
+					</div>
+				</div>
+				<div class="charai-modal-foot">
+					<button type="submit" class="btn btn-primary btn-sm">Salvar contexto</button>
+					<button id="charai-context-cancel" type="button" class="btn btn-ghost btn-sm">Fechar</button>
+				</div>
+			</form>
+		</div>
+
+		<!-- Modal: Opções do Char AI (Chave API, Base URL, Modelos, Padrões) -->
+		<div id="charai-options-backdrop" class="charai-modal-backdrop hidden" aria-hidden="true"></div>
+		<div id="charai-options-modal" class="charai-modal is-compact hidden" role="dialog" aria-modal="true" aria-label="Opções do Char AI" aria-hidden="true">
+			<div class="charai-modal-head">
+				<div>
+					<h2 class="card-title" style="margin:0;">⚙️ Opções do Char AI</h2>
+					<small style="color:var(--muted);">Perfil <code>char_ai</code> salvo localmente em <code>data/local/llm_secrets.json</code> (0600).</small>
+				</div>
+				<button id="charai-options-close" type="button" class="app-drawer-close" aria-label="Fechar opções">✕</button>
+			</div>
+			<form id="charai-options-form" class="charai-modal-form">
+				<div class="charai-modal-body">
+					<div id="charai-opt-status-line" style="font-size:12.5px;"></div>
+					<div class="field charai-modal-field">
+						<label for="charai-opt-url">Base URL (OpenAI-compatible)</label>
+						<input id="charai-opt-url" class="input" type="url" data-no-ime="1" placeholder="https://api.venice.ai/api/v1"/>
+					</div>
+					<div class="field charai-modal-field">
+						<label for="charai-opt-key">API Key (deixe em branco para manter a chave salva)</label>
+						<input id="charai-opt-key" class="input" type="password" autocomplete="new-password" data-no-ime="1" placeholder="Cole sua chave Venice / OpenRouter / Groq..."/>
+					</div>
+					<div class="field charai-modal-field">
+						<label for="charai-opt-model">Modelo padrão</label>
+						<div style="display:flex; gap:6px; align-items:center;">
+							<input id="charai-opt-model" class="input" type="text" data-no-ime="1" list="charai-models-datalist" placeholder="zai-org-glm-5" style="flex:1;"/>
+							<button id="charai-fetch-models-btn" type="button" class="btn btn-ghost btn-sm" title="Buscar modelos da API configurada">↻ Buscar</button>
+						</div>
+						<datalist id="charai-models-datalist"></datalist>
+						<div id="charai-model-presets" class="charai-preset-row"></div>
+					</div>
+					<div class="charai-modal-grid-2">
+						<div class="field charai-modal-field">
+							<label for="charai-opt-level">Nível padrão de Mandarim</label>
+							<select id="charai-opt-level" class="input">
+								<option value="0">Nv. 0 · Só PT</option>
+								<option value="1">Nv. 1 · Expressões</option>
+								<option value="2">Nv. 2 · Frases soltas</option>
+								<option value="3">Nv. 3 · Meio a Meio</option>
+								<option value="4">Nv. 4 · Só Mandarim</option>
+							</select>
+						</div>
+						<div class="field charai-modal-field">
+							<label for="charai-opt-memory">Memória padrão (4–60)</label>
+							<input id="charai-opt-memory" class="input" type="number" min="4" max="60" value="18"/>
+						</div>
+					</div>
+				</div>
+				<div class="charai-modal-foot">
+					<button type="submit" class="btn btn-primary btn-sm">Salvar Opções</button>
+					<button id="charai-options-cancel" type="button" class="btn btn-ghost btn-sm">Fechar</button>
+					<button id="charai-opt-clear-key" type="button" class="btn btn-ghost btn-sm" style="margin-left:auto; color:#fda4af;">Remover Chave</button>
+				</div>
+			</form>
+		</div>
+	</div>
+}
+
+func boolStr(v bool) string {
+	if v {
+		return "true"
+	}
+	return "false"
+}

@@ -17,14 +17,27 @@ templ Layout(title, activeNav string, body templ.Component) {
 			<script src="/static/js/writing_pad.js" defer></script>
 			<script src="/static/js/games.js" defer></script>
 			<script src="/static/js/reader.js" defer></script>
+			<script src="/static/js/charai.js" defer></script>
 		</head>
 		<body>
 			<header class="topbar">
 				<div class="topbar-inner">
-					<a class="brand" href="/">
-						<span>汉字</span>
-						<span>Mandarim Lab</span>
-					</a>
+					<div class="topbar-left">
+						<button
+							id="btn-app-menu"
+							type="button"
+							class={ "nav-link app-menu-trigger topbar-menu-corner", templ.KV("active", isMenuSection(activeNav)) }
+							aria-expanded="false"
+							aria-controls="app-drawer"
+							title="Abrir menu lateral (Tab)"
+						>
+							<span>☰</span>
+						</button>
+						<a class="brand" href="/">
+							<span>汉字</span>
+							<span>Mandarim Lab</span>
+						</a>
+					</div>
 					<div id="topbar-pleco-wrap" class="topbar-search" role="search" aria-label="Busca rápida no dicionário Pleco">
 						<span class="topbar-search-ico" aria-hidden="true">🔍</span>
 						<input
@@ -45,6 +58,44 @@ templ Layout(title, activeNav string, body templ.Component) {
 						<a class={ "nav-link", templ.KV("active", activeNav == "dashboard") } href="/">Início</a>
 						<a class={ "nav-link", templ.KV("active", activeNav == "study") } href="/study">Estudar</a>
 						<a class={ "nav-link", templ.KV("active", activeNav == "games") } href="/games">Jogos</a>
+						<div class="nav-chat-wrap">
+							<a
+								id="nav-chat-btn"
+								class={ "nav-link", templ.KV("active", activeNav == "charai") }
+								href="/charai"
+								data-chat-nav="1"
+								data-chat-active={ boolStr(activeNav == "charai") }
+							>
+								Chat
+							</a>
+							if activeNav == "charai" {
+								<div id="chat-nav-popover" class="chat-nav-popover hidden" role="menu" aria-label="Menu do Chat">
+									<div class="chat-pop-title">Modos de Chat</div>
+									<button type="button" class="chat-pop-item active" data-chat-pop="charai">
+										<span>💬</span>
+										<span><strong>Char AI</strong><small>Conversa e roleplay livre</small></span>
+									</button>
+									<button type="button" class="chat-pop-item is-disabled" disabled>
+										<span>🤖</span>
+										<span><strong>Chat Bot / Tutor</strong><small>Em breve (perfil isolado)</small></span>
+									</button>
+									<div class="chat-pop-sep"></div>
+									<div class="chat-pop-title">Opções do Char AI</div>
+									<button type="button" class="chat-pop-item" data-chat-pop="new-thread">
+										<span>＋</span>
+										<span><strong>Nova Conversa</strong><small>Escolher ou criar persona</small></span>
+									</button>
+									<button type="button" class="chat-pop-item" data-chat-pop="personas">
+										<span>🎭</span>
+										<span><strong>Characters (Personas)</strong><small>Criar, editar ou excluir</small></span>
+									</button>
+									<button type="button" class="chat-pop-item" data-chat-pop="options">
+										<span>⚙️</span>
+										<span><strong>Opções &amp; Chave API</strong><small>Base URL, modelos e padrões</small></span>
+									</button>
+								</div>
+							}
+						</div>
 						<button
 							id="btn-ime-toggle"
 							type="button"
@@ -55,18 +106,6 @@ templ Layout(title, activeNav string, body templ.Component) {
 						>
 							<span>⌨️</span>
 							<span data-ime-label>PT</span>
-						</button>
-						<button
-							id="btn-app-menu"
-							type="button"
-							class={ "nav-link app-menu-trigger", templ.KV("active", isMenuSection(activeNav)) }
-							aria-expanded="false"
-							aria-controls="app-drawer"
-							title="Abrir menu lateral (Tab)"
-						>
-							<span>☰</span>
-							<span>Menu</span>
-							<kbd class="nav-kbd">Tab</kbd>
 						</button>
 						<span id="sync-badge-host" hx-get="/web/sync-badge" hx-trigger="load, every 15s" hx-swap="innerHTML">
 							<span class="sync-pill is-syncing">● Local</span>
@@ -148,6 +187,13 @@ templ Layout(title, activeNav string, body templ.Component) {
 							<span>
 								<strong>Game HUD (Overlay)</strong>
 								<small>Perfis, atalhos e captura de jogos</small>
+							</span>
+						</a>
+						<a class={ "app-menu-item", templ.KV("active", activeNav == "charai") } href="/charai">
+							<span class="app-menu-ico">💬</span>
+							<span>
+								<strong>Char AI</strong>
+								<small>Conversa &amp; roleplay em Mandarim</small>
 							</span>
 						</a>
 						<a class="app-menu-item" href="/test-page">

@@ -1,5 +1,5 @@
 const DB_NAME = "mandarim-lab-pwa-v1";
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 
 let idb = null;
 
@@ -25,6 +25,16 @@ export function openIDB() {
         items.createIndex("by_user", "user_id");
       }
       if (!db.objectStoreNames.contains("daily_reviews")) db.createObjectStore("daily_reviews", { keyPath: "log_id" });
+      if (!db.objectStoreNames.contains("charai_personas")) {
+        db.createObjectStore("charai_personas", { keyPath: "id" });
+      }
+      if (!db.objectStoreNames.contains("charai_threads")) {
+        db.createObjectStore("charai_threads", { keyPath: "id" });
+      }
+      if (!db.objectStoreNames.contains("charai_messages")) {
+        const msgs = db.createObjectStore("charai_messages", { keyPath: "id" });
+        msgs.createIndex("by_thread", "thread_id");
+      }
     };
     req.onsuccess = () => {
       idb = req.result;
@@ -204,4 +214,22 @@ export function idbAddPendingMine(item) {
 
 export function idbClearPendingMine(id) {
   return writeTransaction("pending_mines", (tx) => tx.objectStore("pending_mines").delete(id));
+}
+
+export function idbPut(storeName, value) {
+  return writeTransaction(storeName, (tx) => tx.objectStore(storeName).put(value));
+}
+
+export function idbDelete(storeName, key) {
+  return writeTransaction(storeName, (tx) => tx.objectStore(storeName).delete(key));
+}
+
+export async function idbGetAllByIndex(storeName, indexName, query) {
+  const db = await openIDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, "readonly");
+    const req = tx.objectStore(storeName).index(indexName).getAll(query);
+    req.onsuccess = () => resolve(req.result || []);
+    req.onerror = () => reject(req.error);
+  });
 }

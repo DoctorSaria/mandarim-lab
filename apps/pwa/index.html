@@ -93,10 +93,14 @@
         </div>
 
         <div class="pwa-drawer-group">
-          <div class="pwa-drawer-group-title">Jogos</div>
+          <div class="pwa-drawer-group-title">Jogos &amp; Imersão</div>
           <button class="pwa-drawer-item" type="button" data-tab="games">
             <span>🎮</span>
             <span><strong>Jornada de Frases</strong><small>Montagem, lacuna e digitação</small></span>
+          </button>
+          <button class="pwa-drawer-item" type="button" data-tab="charai">
+            <span>💬</span>
+            <span><strong>Char AI</strong><small>Conversa &amp; roleplay em Mandarim</small></span>
           </button>
         </div>
 
@@ -245,6 +249,11 @@
           <div id="pwa-reader-root"></div>
         </div>
 
+        <!-- Aba 3b: Char AI (100% Local) -->
+        <div id="pane-charai" class="hidden">
+          <div id="pwa-charai-root"></div>
+        </div>
+
         <!-- Aba 4: Dicionário Pleco Híbrido & Escrita -->
         <div id="pane-dict" class="hidden">
           <div class="card">
@@ -359,6 +368,32 @@
       </div>
     </section>
 
+    <div id="pwa-chat-popover" class="pwa-chat-popover hidden" role="menu" aria-label="Menu do Chat">
+      <div class="pwa-chat-pop-title">Modos de Chat</div>
+      <button type="button" class="pwa-chat-pop-item active" data-pwa-chat-pop="charai">
+        <span>💬</span>
+        <span><strong>Char AI</strong><small>Conversa e roleplay livre</small></span>
+      </button>
+      <button type="button" class="pwa-chat-pop-item is-disabled" disabled>
+        <span>🤖</span>
+        <span><strong>Chat Bot / Tutor</strong><small>Em breve (perfil isolado)</small></span>
+      </button>
+      <div class="pwa-chat-pop-sep"></div>
+      <div class="pwa-chat-pop-title">Opções do Char AI</div>
+      <button type="button" class="pwa-chat-pop-item" data-pwa-chat-pop="new-thread">
+        <span>＋</span>
+        <span><strong>Nova Conversa</strong><small>Escolher ou criar persona</small></span>
+      </button>
+      <button type="button" class="pwa-chat-pop-item" data-pwa-chat-pop="personas">
+        <span>🎭</span>
+        <span><strong>Characters (Personas)</strong><small>Criar, editar ou excluir</small></span>
+      </button>
+      <button type="button" class="pwa-chat-pop-item" data-pwa-chat-pop="options">
+        <span>⚙️</span>
+        <span><strong>Opções &amp; Chave API</strong><small>Base URL, modelos e padrões</small></span>
+      </button>
+    </div>
+
     <nav id="pwa-bottom-nav" class="pwa-bottom-nav hidden" aria-label="Navegação principal">
       <div class="pwa-bottom-nav-inner">
         <button class="bnav-btn active" type="button" data-tab="home">
@@ -372,6 +407,10 @@
         <button class="bnav-btn" type="button" data-tab="games">
           <span class="bnav-ico">🎮</span>
           <span class="bnav-lbl">Jogos</span>
+        </button>
+        <button class="bnav-btn" type="button" data-tab="charai">
+          <span class="bnav-ico">💬</span>
+          <span class="bnav-lbl">Chat</span>
         </button>
       </div>
     </nav>

@@ -16,6 +16,7 @@ import (
 	"github.com/rubuska/mandarim-lab/internal/dictionary"
 	"github.com/rubuska/mandarim-lab/internal/domain"
 	"github.com/rubuska/mandarim-lab/internal/gametranslator"
+	"github.com/rubuska/mandarim-lab/internal/llm"
 	"github.com/rubuska/mandarim-lab/internal/localdb"
 	"github.com/rubuska/mandarim-lab/internal/supabase"
 	"github.com/rubuska/mandarim-lab/internal/translator"
@@ -35,6 +36,9 @@ type Server struct {
 	syncCtrl    SyncController
 	translator  *translator.Router
 	ocr         gametranslator.OCRClient
+	charAIStore CharAIStore
+	llmSecrets  *llm.SecretStore
+	llmClient   *llm.Client
 	authMode    string
 	mediaDir    string
 	supabaseURL string
@@ -67,6 +71,13 @@ func (s *Server) SetTranslator(tr *translator.Router) {
 // SetOCR attaches an OCR client (typically RapidOCR sidecar on :18766) for on-demand browser OCR.
 func (s *Server) SetOCR(client gametranslator.OCRClient) {
 	s.ocr = client
+}
+
+// SetCharAI attaches the local-only Char AI store, isolated LLM secret store, and OpenAI-compatible client.
+func (s *Server) SetCharAI(store CharAIStore, secrets *llm.SecretStore, client *llm.Client) {
+	s.charAIStore = store
+	s.llmSecrets = secrets
+	s.llmClient = client
 }
 
 func (s *Server) triggerSync() {
@@ -170,6 +181,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("DELETE /collection/cards/{id}", s.handleDeleteCard)
 	mux.HandleFunc("GET /settings", s.handleSettingsGet)
 	mux.HandleFunc("POST /settings", s.handleSettingsPost)
+	mux.HandleFunc("GET /charai", s.handleCharAIPage)
 	mux.HandleFunc("GET /game-hud", s.handleGameHUDGet)
 	mux.HandleFunc("POST /game-hud", s.handleGameHUDPost)
 	mux.HandleFunc("POST /game-hud/profile", s.handleGameHUDProfilePost)
@@ -215,6 +227,23 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/ocr/analyze", s.handleOCRAnalyze)
 	mux.HandleFunc("POST /api/v1/translate", s.handleTranslate)
 	mux.HandleFunc("GET /api/v1/translate/status", s.handleTranslateStatus)
+	mux.HandleFunc("GET /api/v1/charai/status", s.handleCharAIStatusAPI)
+	mux.HandleFunc("PUT /api/v1/charai/config", s.handleCharAIConfigSaveAPI)
+	mux.HandleFunc("POST /api/v1/charai/config/clear-key", s.handleCharAIConfigClearKeyAPI)
+	mux.HandleFunc("GET /api/v1/charai/models", s.handleCharAIModelsAPI)
+	mux.HandleFunc("GET /api/v1/charai/personas", s.handleCharAIPersonasListAPI)
+	mux.HandleFunc("POST /api/v1/charai/personas", s.handleCharAIPersonasCreateAPI)
+	mux.HandleFunc("PUT /api/v1/charai/personas/{id}", s.handleCharAIPersonasUpdateAPI)
+	mux.HandleFunc("DELETE /api/v1/charai/personas/{id}", s.handleCharAIPersonasDeleteAPI)
+	mux.HandleFunc("GET /api/v1/charai/threads", s.handleCharAIThreadsListAPI)
+	mux.HandleFunc("POST /api/v1/charai/threads", s.handleCharAIThreadsCreateAPI)
+	mux.HandleFunc("PATCH /api/v1/charai/threads/{id}", s.handleCharAIThreadsUpdateAPI)
+	mux.HandleFunc("DELETE /api/v1/charai/threads/{id}", s.handleCharAIThreadsDeleteAPI)
+	mux.HandleFunc("GET /api/v1/charai/threads/{id}/messages", s.handleCharAIMessagesListAPI)
+	mux.HandleFunc("PATCH /api/v1/charai/threads/{id}/messages/{msgId}", s.handleCharAIMessagePatchAPI)
+	mux.HandleFunc("POST /api/v1/charai/threads/{id}/messages/{msgId}/rewind-chat", s.handleCharAIRewindChatSSE)
+	mux.HandleFunc("POST /api/v1/charai/threads/{id}/regenerate", s.handleCharAIRegenerateSSE)
+	mux.HandleFunc("POST /api/v1/charai/threads/{id}/chat", s.handleCharAIChatSSE)
 	mux.HandleFunc("GET /api/v1/tts", s.handleTTS)
 	mux.HandleFunc("GET /media/{path...}", s.handleMedia)
 	return withCORS(mux)
