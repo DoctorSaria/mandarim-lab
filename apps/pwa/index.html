@@ -65,6 +65,18 @@
       </div>
       <div class="pwa-drawer-body">
         <div class="pwa-drawer-group">
+          <div class="pwa-drawer-group-title">Áudio</div>
+          <div class="audio-controls">
+            <label for="mlab-audio-volume">Volume da pronúncia</label>
+            <output id="mlab-audio-level" for="mlab-audio-volume">100%</output>
+            <input id="mlab-audio-volume" type="range" min="0" max="100" value="100" />
+            <label class="audio-compress">
+              <input id="mlab-audio-compress" type="checkbox" />
+              <span>Reduzir picos de volume</span>
+            </label>
+          </div>
+        </div>
+        <div class="pwa-drawer-group">
           <div class="pwa-drawer-group-title">Estudo &amp; Leitura</div>
           <button class="pwa-drawer-item active" type="button" data-tab="home">
             <span>🏠</span>
@@ -179,13 +191,25 @@
 
         <!-- Aba 1: Estudo -->
         <div id="pane-study" class="hidden">
-          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:10px;">
+          <div class="pwa-study-toolbar">
+            <div class="pwa-study-modes" id="pwa-card-modes">
             <button class="btn btn-sm btn-primary pwa-mode-btn" type="button" data-mode="all">Hanzi-First</button>
             <button class="btn btn-sm btn-ghost pwa-mode-btn" type="button" data-mode="hanzi">Só Hanzi</button>
             <button class="btn btn-sm btn-ghost pwa-mode-btn" type="button" data-mode="vocab">Só Palavras</button>
+            </div>
+            <div class="pwa-study-modes" id="pwa-audio-mode" hidden>
+              <button class="btn btn-sm btn-ghost pwa-mode-btn" type="button" data-mode="all">Voltar aos cards</button>
+              <span>Áudios disponíveis <strong id="pwa-audio-pending">0</strong></span>
+            </div>
             <button id="btn-quick-sync" class="btn btn-sm btn-ghost" type="button" style="margin-left:auto;">🔄 Sync</button>
           </div>
           <div id="pwa-study-banner"></div>
+          <div class="study-review-draft">
+            <span class="gamepad-hint" aria-live="polite"><kbd>View/Select</kbd> Modo <strong data-gamepad-study-mode>Estudo</strong></span>
+            <button id="pwa-review-undo" class="btn btn-sm btn-ghost" type="button" hidden><kbd class="gamepad-hint gamepad-study-command">LT</kbd> Desfazer nota</button>
+            <button id="pwa-review-confirm" class="btn btn-sm btn-ghost" type="button" hidden>Salvar nota</button>
+            <span id="pwa-review-status" role="status"></span>
+          </div>
           <div id="pwa-stage"></div>
         </div>
 
@@ -363,12 +387,13 @@
         <button id="pwa-pleco-close" type="button" class="btn btn-ghost btn-sm" aria-label="Fechar Pleco">✕</button>
       </div>
       <div class="pwa-pleco-body">
+        <div id="pwa-pleco-context" class="pleco-context" aria-label="Palavras da frase" hidden></div>
         <div id="pwa-pleco-quick-results" class="pwa-pleco-results"></div>
         <div id="pwa-pleco-overlay-detail" class="hidden"></div>
       </div>
     </section>
 
-    <div id="pwa-chat-popover" class="pwa-chat-popover hidden" role="menu" aria-label="Menu do Chat">
+    <div id="pwa-chat-popover" class="pwa-chat-popover hidden" role="menu" aria-label="Menu do Chat" data-gamepad-layer>
       <div class="pwa-chat-pop-title">Modos de Chat</div>
       <button type="button" class="pwa-chat-pop-item active" data-pwa-chat-pop="charai">
         <span>💬</span>
@@ -394,13 +419,33 @@
       </button>
     </div>
 
+    <div id="pwa-study-popover" class="pwa-chat-popover pwa-study-popover hidden" aria-label="Modos de estudo" data-gamepad-layer>
+      <button type="button" class="pwa-chat-pop-item pwa-mode-btn" data-mode="all"><span>▶</span><strong>Cards</strong></button>
+      <button type="button" class="pwa-chat-pop-item pwa-mode-btn" data-mode="audio"><span>🔊</span><strong>Escuta</strong></button>
+    </div>
+
+    <dialog id="gamepad-menu" class="gamepad-menu" aria-labelledby="gamepad-menu-title">
+      <h2 id="gamepad-menu-title" class="card-title">Menu rápido</h2>
+      <nav aria-label="Atalhos do controle">
+        <button class="btn btn-ghost" type="button" data-gamepad-tab="home">Início</button>
+        <button class="btn btn-ghost" type="button" data-gamepad-tab="study" data-gamepad-mode="all" autofocus>Cards</button>
+        <button class="btn btn-ghost" type="button" data-gamepad-tab="study" data-gamepad-mode="audio">Escuta</button>
+        <button class="btn btn-ghost" type="button" data-gamepad-tab="dict">Pleco</button>
+        <button class="btn btn-ghost" type="button" data-gamepad-tab="reader">Leitor</button>
+        <button class="btn btn-ghost" type="button" data-gamepad-tab="games">Jogos</button>
+        <button class="btn btn-ghost" type="button" data-gamepad-tab="charai">Chat</button>
+        <button class="btn btn-ghost" type="button" data-gamepad-close>Fechar</button>
+      </nav>
+    </dialog>
+
     <nav id="pwa-bottom-nav" class="pwa-bottom-nav hidden" aria-label="Navegação principal">
-      <div class="pwa-bottom-nav-inner">
+      <button id="pwa-bottom-nav-handle" class="pwa-bottom-nav-handle" type="button" aria-controls="pwa-bottom-nav-items" aria-expanded="true" aria-label="Recolher barra inferior"></button>
+      <div id="pwa-bottom-nav-items" class="pwa-bottom-nav-inner">
         <button class="bnav-btn active" type="button" data-tab="home">
           <span class="bnav-ico">🏠</span>
           <span class="bnav-lbl">Início</span>
         </button>
-        <button class="bnav-btn" type="button" data-tab="study">
+        <button class="bnav-btn" type="button" data-tab="study" aria-controls="pwa-study-popover" aria-expanded="false">
           <span class="bnav-ico">▶</span>
           <span class="bnav-lbl">Estudar <span id="tab-queue-cnt" class="bnav-badge">0</span></span>
         </button>

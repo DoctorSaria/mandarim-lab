@@ -191,7 +191,7 @@ func (s *Store) initSchema(ctx context.Context) error {
 			hanzi_unlock_min_stability REAL NOT NULL DEFAULT 1.0,
 			desired_retention          REAL NOT NULL DEFAULT 0.90,
 			fsrs_weights               TEXT NOT NULL DEFAULT '[]',
-			enabled_hanzi_facets       TEXT NOT NULL DEFAULT '["meaning","write"]',
+			enabled_hanzi_facets       TEXT NOT NULL DEFAULT '["meaning"]',
 			enabled_vocab_facets       TEXT NOT NULL DEFAULT '["meaning","audio"]',
 			show_traditional           INTEGER NOT NULL DEFAULT 1,
 			show_zhuyin                INTEGER NOT NULL DEFAULT 0,

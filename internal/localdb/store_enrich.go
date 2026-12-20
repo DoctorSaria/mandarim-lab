@@ -523,6 +523,7 @@ func (s *Store) UnlockRadicalHanzi(ctx context.Context, userID, radicalChar stri
 		  AND NOT EXISTS (
 			SELECT 1 FROM cards c
 			WHERE c.user_id = ? AND c.subject_type = 'hanzi' AND c.hanzi_literal = h.literal
+			  AND c.facet <> 'write'
 		  )
 		ORDER BY CASE WHEN h.hsk_level_min = 0 THEN 99 ELSE h.hsk_level_min END ASC,
 		         h.is_standalone_word DESC,

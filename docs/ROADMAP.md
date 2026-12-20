@@ -119,6 +119,9 @@ O projeto está organizado para entregar primeiro um **MVP v0.1 Completo e Usáv
 
 ### Manutenção do Bloco I — Paridade e ciclo de vida
 
+- [x] Estudar abre os cards de Hanzi e palavras. O menu da aba oferece **Escuta**, com agendamento e limites próprios para os áudios existentes. A prática de traços fica no Pleco.
+- [x] Motor atualizado para **FSRS 6** no desktop e no PWA. A primeira avaliação após a atualização usa o estado de memória já salvo. A migração `0008` atualiza os pesos padrão para novas configurações no Supabase.
+
 - [x] Limites diários do PWA alinhados ao estudo local. Leitor mobile separa itens na fila de termos dominados.
 - [x] Biblioteca do Leitor, frases próprias e progresso dos Jogos sincronizados por conta após aplicar a migração `0006`. Frases próprias têm marcador e remoção replicada.
 - [x] Captura do HUD desacoplada de OCR e tradução. Trabalho em segundo plano cancelável, traduções reaproveitadas por caixa e testes de concorrência.

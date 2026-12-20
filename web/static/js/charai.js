@@ -48,7 +48,7 @@
         out += escapeHTML(raw.slice(lastIdx, m.index));
       }
       const chunk = m[0];
-      out += `<span class="charai-cjk" data-cjk-lookup="${escapeHTML(chunk.slice(0, 12))}" title="Clique para abrir no Pleco">${escapeHTML(chunk)}</span>`;
+      out += `<span class="charai-cjk" data-pleco-text tabindex="0" title="Clique para abrir no Pleco">${escapeHTML(chunk)}</span>`;
       lastIdx = m.index + chunk.length;
     }
     if (lastIdx < raw.length) {
@@ -343,7 +343,7 @@
       return `
         <article class="${cls}${pinnedCls}${streamingCls}" data-msg-idx="${idx}">
           ${m.is_pinned ? `<div class="charai-pin-badge">📌 Memória fixada</div>` : ""}
-          <div class="charai-msg-body">${bodyHTML}</div>
+          <div class="charai-msg-body" data-pleco-source>${bodyHTML}</div>
           <div class="charai-msg-actions">
             ${modelTag}
             ${m.id ? `<button type="button" class="charai-act-btn${m.is_pinned ? " is-active" : ""}" data-act="pin" data-msg-idx="${idx}" title="Fixar mensagem como memória permanente">${m.is_pinned ? "📌 Fixada" : "📌"}</button>` : ""}
@@ -1006,15 +1006,6 @@
 
     // Message bubble interactions (clickable CJK + pin/edit/rewind/regen/copy/pleco/reader/speak)
     messagesEl?.addEventListener("click", async (e) => {
-      const cjkSpan = e.target.closest("[data-cjk-lookup]");
-      if (cjkSpan) {
-        const q = cjkSpan.dataset.cjkLookup;
-        if (q && window.MandarimPleco?.openEntry) {
-          window.MandarimPleco.openEntry(q);
-        }
-        return;
-      }
-
       const actBtn = e.target.closest("[data-act]");
       if (!actBtn) return;
       const idx = Number(actBtn.dataset.msgIdx);
@@ -1034,8 +1025,8 @@
       } else if (act === "pleco") {
         const sel = window.getSelection?.()?.toString().trim() || "";
         const query = sel || firstCJKQuery(msg.content);
-        if (window.MandarimPleco?.openEntry && query) {
-          window.MandarimPleco.openEntry(query);
+        if (query) {
+          window.MandarimPleco?.openText(query, actBtn);
         }
       } else if (act === "reader") {
         try {

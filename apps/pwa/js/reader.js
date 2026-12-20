@@ -136,7 +136,7 @@ export function initReaderModule({ getKnowledge, playAudio, mineHanzi, mineVocab
         }
         const showPy = pinyinMode === "all" || (pinyinMode === "unknown" && !t.isKnown);
         const cls = `reader-tok ${t.isKnown ? "is-known" : "is-new"} ${activeTokIdx === idx ? "is-selected" : ""}`;
-        return `<button type="button" class="${cls}" data-rtok="${idx}">
+        return `<button type="button" class="${cls}" data-rtok="${idx}" data-pleco-word="${escapeHTML(t.text)}">
           ${showPy && t.pinyin ? `<span class="reader-rt">${escapeHTML(t.pinyin)}</span>` : ""}
           <span class="reader-zh">${escapeHTML(t.text)}</span>
         </button>`;
@@ -230,7 +230,7 @@ export function initReaderModule({ getKnowledge, playAudio, mineHanzi, mineVocab
         ${libraryMessage ? `<div class="${libraryError ? "msg-err" : "msg-ok"}" role="status">${escapeHTML(libraryMessage)}</div>` : ""}
       </div>
 
-      <div class="card reader-surface" id="pwa-reader-surface">${textHTML}</div>
+      <div class="card reader-surface" id="pwa-reader-surface" data-pleco-source>${textHTML}</div>
       ${inspectorHTML}
     `;
 

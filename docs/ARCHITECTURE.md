@@ -17,7 +17,7 @@ flowchart TD
     subgraph GoBackend["Monorepo Go (Core & Servidores)"]
         IMP["cmd/importer\n(CLI de Ingestão & Storage)"]
         API["cmd/api\n(HTTP Server: API JSON + Web Templ/HTMX + Preview /pwa/)"]
-        DOM["internal/domain (Entidades, Rules & Ports) + internal/srs (FSRS v5)"]
+        DOM["internal/domain (Entidades, Rules & Ports) + internal/srs (FSRS 6)"]
         LDB["internal/localdb\n(SQLite WAL Local-First + SyncWorker)"]
         DICT["internal/dictionary\n(Trie/DAG Segmenter + Lookup)"]
     end
@@ -67,7 +67,7 @@ flowchart TD
 - **Conexão com Supabase (`internal/supabase`)**:
   - Pool nativo `pgxpool` com SQL explícito, Auth JWT e Storage (`mandarim-audio`) compatível com chaves seguras ASCII (`domain.SafeAudioStorageKey`).
 - **Motor FSRS (`internal/srs`)**:
-  - Implementação Go pura do **FSRS v5** (19 pesos configuráveis em `user_settings.fsrs_weights`), compilada tanto no servidor quanto em WebAssembly (`cmd/wasm` → `apps/pwa/wasm/fsrs.wasm`).
+  - Implementação Go pura do **FSRS 6** com 21 pesos em `user_settings.fsrs_weights`, compilada para o servidor e para WebAssembly (`cmd/wasm` → `apps/pwa/wasm/fsrs.wasm`). O estado salvo alimenta o novo cálculo na próxima nota.
 
 ### Pilar 2: Frontend Web SRS em Go (`web/`)
 - **Templ + HTMX**:

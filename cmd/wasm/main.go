@@ -1,6 +1,6 @@
 //go:build js && wasm
 
-// Package main compiles the pure Go FSRS v5 scheduler to WebAssembly for offline Android/mobile study.
+// Package main compiles the Go FSRS-6 scheduler to WebAssembly for offline mobile study.
 package main
 
 import (
@@ -15,7 +15,7 @@ import (
 
 func main() {
 	api := js.Global().Get("Object").New()
-	api.Set("version", "fsrs-v5-go-wasm")
+	api.Set("version", "fsrs-v6-go-wasm")
 	api.Set("preview", js.FuncOf(jsPreview))
 	api.Set("review", js.FuncOf(jsReview))
 	js.Global().Set("MandarimFSRS", api)

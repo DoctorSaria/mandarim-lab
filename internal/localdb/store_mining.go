@@ -32,16 +32,7 @@ func (s *Store) MineHanzi(ctx context.Context, userID string, req supabase.MineH
 		return res, err
 	}
 
-	hFacets, _, _, err := loadUserPrefsLocalTx(ctx, tx, userID)
-	if err != nil {
-		return res, err
-	}
-	if len(req.Facets) > 0 {
-		hFacets = domain.SanitizeFacets(req.Facets)
-	}
-	if len(hFacets) == 0 {
-		hFacets = []string{"meaning"}
-	}
+	hFacets := []string{"meaning"}
 
 	var sentenceID string
 	if strings.TrimSpace(req.SentenceText) != "" && needsSentenceForSubjectTx(ctx, tx, userID, domain.CardSubjectHanzi, lit, "", hFacets) {
@@ -372,6 +363,7 @@ func (s *Store) UnlockHSKBatch(ctx context.Context, userID string, hskLevel int1
 			  AND NOT EXISTS (
 				SELECT 1 FROM cards c
 				WHERE c.user_id = ? AND c.subject_type = 'hanzi' AND c.hanzi_literal = h.literal
+				  AND c.facet <> 'write'
 			  )
 			ORDER BY h.is_standalone_word DESC,
 			         CASE WHEN h.frequency_rank = 0 THEN 9999999 ELSE h.frequency_rank END ASC,
@@ -818,27 +810,24 @@ func cardToSyncMap(c domain.Card) map[string]any {
 
 func loadUserPrefsLocalTx(ctx context.Context, tx *sql.Tx, userID string) (hanziFacets []string, vocabFacets []string, enforceGate bool, err error) {
 	enforceGate = true
-	hanziFacets = []string{"meaning", "write"}
+	hanziFacets = []string{"meaning"}
 	vocabFacets = []string{"meaning", "audio"}
 	if userID == "" {
 		return hanziFacets, vocabFacets, enforceGate, nil
 	}
-	var hfJSON, vfJSON string
+	var vfJSON string
 	var gateInt int
 	err = tx.QueryRowContext(ctx, `
-		SELECT enabled_hanzi_facets, enabled_vocab_facets, enforce_hanzi_first_gate
+		SELECT enabled_vocab_facets, enforce_hanzi_first_gate
 		FROM user_settings WHERE user_id = ?
-	`, userID).Scan(&hfJSON, &vfJSON, &gateInt)
+	`, userID).Scan(&vfJSON, &gateInt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return hanziFacets, vocabFacets, true, nil
 	}
 	if err != nil {
 		return nil, nil, true, err
 	}
-	if s := unmarshalStringSlice(hfJSON); len(s) > 0 {
-		hanziFacets = s
-	}
-	if s := unmarshalStringSlice(vfJSON); len(s) > 0 {
+	if s := domain.SanitizeFacets(unmarshalStringSlice(vfJSON)); len(s) > 0 {
 		vocabFacets = s
 	}
 	return hanziFacets, vocabFacets, gateInt != 0, nil

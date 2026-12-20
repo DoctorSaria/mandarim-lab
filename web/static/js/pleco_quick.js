@@ -1,8 +1,10 @@
+import { playPronunciation } from "./audio.js";
+import { bindPlecoContext, plecoContext, renderPlecoContext } from "./pleco_context.js";
+
 (function () {
   "use strict";
 
   const MODE_KEY = "mlab_pleco_mode";
-  let activeAudio = null;
   let topbarHits = [];
   let topbarSelectedIdx = -1;
   let topbarTimer = null;
@@ -10,6 +12,11 @@
   let overlayHits = [];
   let overlayTimer = null;
   let overlayAbort = null;
+  let overlayTrigger = null;
+
+  function clearContext() {
+    renderPlecoContext(document.getElementById("pleco-context"), null);
+  }
 
   function escapeHTML(str) {
     return String(str || "")
@@ -65,39 +72,7 @@
   }
 
   function speak(text, audioURL) {
-    const clean = String(text || "").trim();
-    if (activeAudio) {
-      activeAudio.pause();
-      activeAudio = null;
-    }
-
-    const playTTS = () => {
-      if (!clean) return;
-      const a = new Audio(`/api/v1/tts?text=${encodeURIComponent(clean)}`);
-      activeAudio = a;
-      const p = a.play();
-      if (p && typeof p.catch === "function") {
-        p.catch(() => {});
-      }
-    };
-
-    if (audioURL) {
-      const a = new Audio(audioURL);
-      activeAudio = a;
-      let fellBack = false;
-      const fallback = () => {
-        if (fellBack) return;
-        fellBack = true;
-        playTTS();
-      };
-      a.onerror = fallback;
-      const p = a.play();
-      if (p && typeof p.catch === "function") {
-        p.catch(fallback);
-      }
-      return;
-    }
-    playTTS();
+    playPronunciation(audioURL, text, { serverTTS: true });
   }
 
   function isOverlayOpen() {
@@ -140,9 +115,12 @@
     }
     const qh = document.getElementById("pleco-overlay-quickhits");
     if (qh) qh.classList.add("hidden");
+    clearContext();
+    overlayTrigger?.focus({ preventScroll: true });
+    overlayTrigger = null;
   }
 
-  function openEntry(surface, focusChar, forceOverlay) {
+  function openEntry(surface, focusChar, forceOverlay, sentence = "") {
     const q = String(surface || "").trim();
     if (!q) return;
 
@@ -154,6 +132,11 @@
     }
 
     openOverlayShell();
+    clearTimeout(overlayTimer);
+    overlayAbort?.abort();
+    overlayHits = [];
+    document.getElementById("pleco-overlay-quickhits")?.classList.add("hidden");
+    if (!sentence) clearContext();
     const fullLink = document.getElementById("pleco-overlay-full-link");
     if (fullLink) fullLink.setAttribute("href", fullHref);
     const ovSearch = document.getElementById("pleco-overlay-search");
@@ -167,8 +150,10 @@
     if (focusChar) {
       url += `&char=${encodeURIComponent(focusChar)}`;
     }
+    if (sentence) url += `&sentence=${encodeURIComponent(sentence)}`;
     if (window.htmx && typeof window.htmx.ajax === "function") {
-      window.htmx.ajax("GET", url, { target: "#pleco-overlay-body", swap: "innerHTML" });
+      window.htmx.trigger(bodyEl, "htmx:abort");
+      window.htmx.ajax("GET", url, { source: bodyEl, target: bodyEl, swap: "innerHTML" });
     } else {
       fetch(url)
         .then((r) => r.text())
@@ -180,6 +165,16 @@
         });
     }
   }
+
+  function openContext(context, trigger) {
+    if (!context) return;
+    if (!isOverlayOpen()) overlayTrigger = trigger;
+    renderPlecoContext(document.getElementById("pleco-context"), context, (word, sentence) => {
+      openEntry(word, "", true, sentence);
+    });
+  }
+
+  bindPlecoContext(openContext);
 
   function openSearch() {
     window.MandarimNav?.closeDrawer?.();
@@ -390,6 +385,7 @@
     if (ovInp && !ovInp.dataset.plecoBound) {
       ovInp.dataset.plecoBound = "1";
       ovInp.addEventListener("input", () => {
+        clearContext();
         clearTimeout(overlayTimer);
         overlayTimer = setTimeout(() => fetchOverlayHits(ovInp.value), 180);
       });
@@ -498,6 +494,7 @@
 
   window.MandarimPleco = {
     openEntry,
+    openText: (text, trigger) => openContext(plecoContext(text), trigger),
     openSearch,
     closeOverlay,
     isOverlayOpen,

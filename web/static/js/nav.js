@@ -64,9 +64,27 @@
     isDrawerOpen,
   };
 
+  const studyLink = document.getElementById("nav-study-btn");
+  const studyMenu = document.getElementById("study-nav-popover");
+  function showStudyMenu(show) {
+    if (!studyMenu) return;
+    studyMenu.classList.toggle("hidden", !show);
+    studyLink.setAttribute("aria-expanded", String(show));
+  }
+  if (studyMenu) {
+    studyLink.setAttribute("aria-controls", studyMenu.id);
+    showStudyMenu(false);
+  }
+
   document.addEventListener("click", (e) => {
     const target = e.target;
     if (!target) return;
+    if (studyMenu && target.closest("#nav-study-btn") && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+      e.preventDefault();
+      showStudyMenu(studyMenu.classList.contains("hidden"));
+      return;
+    }
+    if (!target.closest("#study-nav-popover")) showStudyMenu(false);
     if (target.closest("#btn-app-menu")) {
       e.preventDefault();
       toggleDrawer();
@@ -79,6 +97,13 @@
 
   document.addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.altKey || e.metaKey) return;
+    if (document.getElementById("gamepad-menu")?.open) return;
+    if (e.key === "Escape" && studyMenu && !studyMenu.classList.contains("hidden")) {
+      showStudyMenu(false);
+      studyLink.focus();
+      return;
+    }
+    if (studyMenu && !studyMenu.classList.contains("hidden") && e.key === "Tab") return;
     if (e.key === "Tab" && !isTypingTarget(e.target)) {
       e.preventDefault();
       toggleDrawer();

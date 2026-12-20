@@ -25,6 +25,7 @@ export function initDictionaryModule({ getCards, playAudio, mineHanzi, mineVocab
   let lastHits = [];
   let selectedHit = null;
   let searchTimer = null;
+  const entryRequests = new WeakMap();
 
   async function searchLocal(query, hskFilter) {
     const q = String(query || "").trim();
@@ -183,11 +184,13 @@ export function initDictionaryModule({ getCards, playAudio, mineHanzi, mineVocab
       .join("");
   }
 
-  async function openEntry(hit, focusChar = "", targetEl = null, onClose = null) {
+  async function openEntry(hit, focusChar = "", targetEl = null, onClose = null, sentence = "") {
     selectedHit = hit;
     const isOverlay = Boolean(targetEl);
     const sheet = targetEl || $("dict-pwa-detail");
     if (!sheet) return;
+    const request = {};
+    entryRequests.set(sheet, request);
     sheet.classList.remove("hidden");
 
     const chars = Array.from(hit.simplified || "").filter(isCJKChar);
@@ -214,12 +217,20 @@ export function initDictionaryModule({ getCards, playAudio, mineHanzi, mineVocab
       }
     }
 
+    if (entryRequests.get(sheet) !== request) return;
     const hz = detail?.hanzi || null;
     const posHTML = (hit.pos_tags || [])
       .map((c) => `<span class="badge">${escapeHTML(c)} · ${escapeHTML(POS_LABELS[c] || c)}</span>`)
       .join(" ");
     const wordAudioURL = hit.audio_storage_key ? storageAudioURL(hit.audio_storage_key) : "";
-    const defsHTML = (hit.meanings_en || []).slice(0, 4).map((d) => `<li>${escapeHTML(d)}</li>`).join("");
+    const meanings = hit.meanings_pt?.length ? hit.meanings_pt : hit.meanings_en || [];
+    const defsHTML = meanings.slice(0, 4).map((d) => `<li>${escapeHTML(d)}</li>`).join("");
+    const examplesHTML = (detail?.examples || []).map((example) => `
+      <div class="example-item">
+        <span class="example-zh" data-pleco-text tabindex="0">${escapeHTML(example.chinese_text || "")}</span>
+        <div class="example-tr">${escapeHTML(example.translation_pt || example.translation_en || "")}</div>
+      </div>
+    `).join("");
 
     const tilesHTML = chars
       .map(
@@ -257,12 +268,13 @@ export function initDictionaryModule({ getCards, playAudio, mineHanzi, mineVocab
         </div>
         ${posHTML ? `<div style="margin-top:6px; display:flex; gap:4px; flex-wrap:wrap;">${posHTML}</div>` : ""}
         ${defsHTML ? `<ul style="margin:8px 0 0 18px; padding:0; font-size:13px;">${defsHTML}</ul>` : ""}
+        ${hit.unlisted ? `<p>Verbete indisponível no dicionário atual.</p>` : ""}
 
         <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; align-items:center;">
           ${
             hit.card_status && hit.card_status !== "none"
               ? `<span class="badge" style="border-color:rgba(34,197,94,0.55); color:#86efac;">✓ Já nos seus cards</span>`
-              : `<button type="button" class="btn btn-primary btn-sm" data-dict-mine-vocab="1">＋ Puxar p/ Estudar${hit.hsk_level_min ? ` (HSK ${hit.hsk_level_min === 7 ? "7-9" : hit.hsk_level_min})` : ""}</button>`
+              : hit.unlisted ? "" : `<button type="button" class="btn btn-primary btn-sm" data-dict-mine-vocab="1">＋ Puxar p/ Estudar${hit.hsk_level_min ? ` (HSK ${hit.hsk_level_min === 7 ? "7-9" : hit.hsk_level_min})` : ""}</button>`
           }
           ${
             activeChar
@@ -291,6 +303,7 @@ export function initDictionaryModule({ getCards, playAudio, mineHanzi, mineVocab
                </div>`
             : ""
         }
+        ${examplesHTML}
       </div>
     `;
 
@@ -306,7 +319,7 @@ export function initDictionaryModule({ getCards, playAudio, mineHanzi, mineVocab
     sheet.querySelector("[data-dict-play]")?.addEventListener("click", () => playAudio(wordAudioURL, hit.simplified));
 
     for (const cBtn of sheet.querySelectorAll("[data-dict-char]")) {
-      cBtn.addEventListener("click", () => openEntry(hit, cBtn.dataset.dictChar, targetEl, onClose));
+      cBtn.addEventListener("click", () => openEntry(hit, cBtn.dataset.dictChar, targetEl, onClose, sentence));
     }
     for (const wBtn of sheet.querySelectorAll("[data-open-word]")) {
       wBtn.addEventListener("click", async () => {
@@ -338,7 +351,7 @@ export function initDictionaryModule({ getCards, playAudio, mineHanzi, mineVocab
     }
 
     sheet.querySelector("[data-dict-mine-hanzi]")?.addEventListener("click", (e) => {
-      mineEntry(e.currentTarget, () => mineHanzi(activeChar, hit.simplified));
+      mineEntry(e.currentTarget, () => mineHanzi(activeChar, sentence || hit.simplified));
     });
     sheet.querySelector("[data-dict-mine-vocab]")?.addEventListener("click", (e) => {
       mineEntry(e.currentTarget, () => mineVocab({
@@ -347,7 +360,7 @@ export function initDictionaryModule({ getCards, playAudio, mineHanzi, mineVocab
         pinyin: hit.pinyin || "",
         pos_tags: hit.pos_tags || [],
         meanings_en: hit.meanings_en || [],
-        sentence: hit.simplified,
+        sentence: sentence || hit.simplified,
       }));
     });
   }
@@ -368,6 +381,7 @@ export function initDictionaryModule({ getCards, playAudio, mineHanzi, mineVocab
   return {
     refresh: runSearch,
     search: searchEntries,
-    openEntryInto: (el, hit, focusChar = "", onClose = null) => openEntry(hit, focusChar, el, onClose),
+    openEntryInto: (el, hit, focusChar = "", onClose = null, sentence = "") => openEntry(hit, focusChar, el, onClose, sentence),
+    cancelEntry: (el) => entryRequests.delete(el),
   };
 }

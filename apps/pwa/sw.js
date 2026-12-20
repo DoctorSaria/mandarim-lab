@@ -1,5 +1,5 @@
 /* Mandarim Lab Standalone PWA Service Worker (GitHub Pages + Direct Supabase Audio Cache) */
-const SHELL_CACHE = "mlab-pwa-shell-v13";
+const SHELL_CACHE = "mlab-pwa-shell-v19";
 const AUDIO_CACHE = "mlab-audio-v1";
 
 const PRECACHE_URLS = [
@@ -7,6 +7,9 @@ const PRECACHE_URLS = [
   "./index.html",
   "./manifest.webmanifest",
   "./app.css",
+  "./js/audio.js",
+  "./js/gamepad.js",
+  "./js/pleco_context.js",
   "./js/config.js",
   "./js/idb.js",
   "./js/fsrs.js",
@@ -31,7 +34,7 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(SHELL_CACHE)
-      .then((cache) => cache.addAll(PRECACHE_URLS))
+      .then((cache) => cache.addAll(PRECACHE_URLS.map((url) => new Request(url, { cache: "reload" }))))
       .then(() => self.skipWaiting())
   );
 });
@@ -68,10 +71,12 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       caches.open(AUDIO_CACHE).then(async (cache) => {
         const hit = await cache.match(req);
-        if (hit) return hit;
+        if (hit && (req.mode !== "cors" || hit.type !== "opaque")) return hit;
         const net = await fetch(req);
-        if (net && (net.ok || net.type === "opaque")) {
-          cache.put(req, net.clone());
+        if (net.status === 200 || net.type === "opaque") {
+          event.waitUntil(cache.put(req, net.clone()).catch(() => {
+            // A cache write failure must not interrupt audio playback.
+          }));
         }
         return net;
       })

@@ -88,6 +88,9 @@ O Mandarim Lab pensa em **Hanzi antes de Palavra**:
 2. **Gating Hanzi-First no SRS (`cards`)**:
    - `cards` são polimórficos (`subject_type = 'hanzi' | 'vocab'`).
    - Quando `enforce_hanzi_first_gate = true` nas configurações do usuário, uma palavra composta (ex.: `发展`) só entra automaticamente na fila de novos cards de vocabulário depois que seus caracteres constituintes (`发` e `展`) já foram aprendidos pelo usuário (ou se o usuário destravar/minerar manualmente).
+3. **Filas de estudo**:
+   - **Estudar** abre a fila de Hanzi e palavras. Clicar em **Estudar** novamente oferece a fila **Escuta**, com os cards de áudio de palavras, seus próprios limites diários e o agendamento FSRS de cada card.
+   - A prática de escrita fica no Pleco. A faceta legada `write` fica restrita à compatibilidade com o histórico e as revisões offline em trânsito.
 
 ---
 

@@ -8,9 +8,10 @@ import (
 
 // Domain sentinel errors translated at transport boundaries.
 var (
-	ErrNotFound     = errors.New("recurso não encontrado")
-	ErrUnauthorized = errors.New("não autorizado")
-	ErrInvalidInput = errors.New("entrada inválida")
+	ErrNotFound       = errors.New("recurso não encontrado")
+	ErrUnauthorized   = errors.New("não autorizado")
+	ErrInvalidInput   = errors.New("entrada inválida")
+	ErrReviewConflict = errors.New("o card mudou desde que foi exibido")
 )
 
 // CardSubjectType identifies whether a study card targets a single Hanzi or a vocabulary word.
@@ -32,7 +33,7 @@ const (
 	FacetSentence CardFacet = "sentence"
 )
 
-// FSRSState represents the scheduling state of a card in FSRS v5.
+// FSRSState represents the scheduling state of a card.
 type FSRSState string
 
 const (
@@ -191,18 +192,24 @@ type ReviewLog struct {
 	ReviewedAt       time.Time
 }
 
+// ReviewAttempt makes confirmation of a provisional review safe to retry.
+type ReviewAttempt struct {
+	ID      string
+	Version time.Time
+}
+
 // UserSettings stores per-user FSRS parameters and Hanzi-First gating configuration.
 type UserSettings struct {
-	UserID                 string
-	DailyNewHanziLimit     int16
-	DailyNewVocabLimit     int16
-	DailyReviewLimit       int16
-	EnforceHanziFirstGate  bool
-	HanziUnlockMinStab     float64
-	DesiredRetention       float64
-	FSRSWeights            []float64
-	EnabledHanziFacets     []CardFacet
-	EnabledVocabFacets     []CardFacet
-	ShowTraditional        bool
-	ShowZhuyin             bool
+	UserID                string
+	DailyNewHanziLimit    int16
+	DailyNewVocabLimit    int16
+	DailyReviewLimit      int16
+	EnforceHanziFirstGate bool
+	HanziUnlockMinStab    float64
+	DesiredRetention      float64
+	FSRSWeights           []float64
+	EnabledHanziFacets    []CardFacet
+	EnabledVocabFacets    []CardFacet
+	ShowTraditional       bool
+	ShowZhuyin            bool
 }

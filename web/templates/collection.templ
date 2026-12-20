@@ -36,9 +36,10 @@ templ collectionBody(items []supabase.CollectionItem, search, filter string) {
 					hx-swap="outerHTML"
 					hx-include="[name='q']"
 				>
-					<option value="all" selected?={ filter == "all" || filter == "" }>Todos os cards</option>
+					<option value="all" selected?={ filter == "all" || filter == "" }>Hanzi e palavras</option>
 					<option value="hanzi" selected?={ filter == "hanzi" }>Apenas Hanzi</option>
 					<option value="vocab" selected?={ filter == "vocab" }>Apenas Palavras</option>
+					<option value="audio" selected?={ filter == "audio" }>Escuta</option>
 					<option value="gated" selected?={ filter == "gated" }>Aguardando Gate Hanzi</option>
 				</select>
 			</form>
@@ -68,7 +69,7 @@ templ CollectionTable(items []supabase.CollectionItem) {
 					for _, it := range items {
 						<tr id={ fmt.Sprintf("card-row-%s", it.CardID) }>
 							<td>
-								<strong style="font-size: 20px;">{ it.DisplayText }</strong>
+								<strong style="font-size: 20px;" data-pleco-text tabindex="0">{ it.DisplayText }</strong>
 								if it.Traditional != "" && it.Traditional != it.DisplayText {
 									<span style="color: var(--muted); font-size: 13px;"> [{ it.Traditional }]</span>
 								}
@@ -79,7 +80,9 @@ templ CollectionTable(items []supabase.CollectionItem) {
 								} else {
 									<span class="badge vocab">Palavra</span>
 								}
-								<span class="badge" style="margin-left: 4px;">{ formatFacetPT(it.Facet) }</span>
+								if it.Facet != domain.FacetMeaning {
+									<span class="badge" style="margin-left: 4px;">{ formatFacetPT(it.Facet) }</span>
+								}
 								if it.GateBlocked {
 									<span class="badge gated" style="margin-left: 4px;">Gate: { joinStrings(it.MissingHanzi, " ") }</span>
 								}

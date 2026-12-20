@@ -1,7 +1,7 @@
 {
   "name": "Mandarim Lab",
   "short_name": "Mandarim",
-  "description": "Estudo offline de Mandarim (Hanzi-First, FSRS v5 em Go WASM, Radicais e Sósias) sincronizado direto com Supabase.",
+  "description": "Estudo offline de Mandarim (Hanzi-First, FSRS 6 em Go WASM, Radicais e Sósias) sincronizado direto com Supabase.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -133,6 +133,80 @@ func TestRetrievabilityAndInvalidRating(t *testing.T) {
 	}
 }
 
+func TestFSRS6ReferenceReviews(t *testing.T) {
+	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	sched := NewScheduler(make([]float64, 19), 0.90)
+	// Expected memory states from the upstream FSRS-6 equations with default weights.
+	cases := []struct {
+		name           string
+		state          domain.FSRSState
+		stability      float64
+		difficulty     float64
+		elapsed        time.Duration
+		rating         Rating
+		wantStability  float64
+		wantDifficulty float64
+		wantInterval   time.Duration
+		wantLapses     int32
+	}{
+		{"new easy", domain.FSRSStateNew, 0, 0, 0, RatingEasy, 8.2956, 1, 8 * 24 * time.Hour, 0},
+		{"early hard", domain.FSRSStateReview, 30, 5, 23 * time.Hour, RatingHard, 30, 6.66599537, 30 * 24 * time.Hour, 0},
+		{"early easy", domain.FSRSStateReview, 30, 5, 23 * time.Hour, RatingEasy, 43.35294316, 3.31446137, 43 * 24 * time.Hour, 0},
+		{"early lapse", domain.FSRSStateReview, 30, 5, 23 * time.Hour, RatingAgain, 8.51538557, 8.34176237, 5 * time.Minute, 1},
+		{"delayed learning", domain.FSRSStateLearning, 30, 5, 30 * 24 * time.Hour, RatingGood, 85.02789144, 4.99022837, 85 * 24 * time.Hour, 0},
+		{"long-term lapse", domain.FSRSStateReview, 30, 5, 30 * 24 * time.Hour, RatingAgain, 2.32398883, 8.34176237, 5 * time.Minute, 1},
+		{"post-lapse ceiling", domain.FSRSStateReview, 0.002, 2, 24 * time.Hour, RatingAgain, 0.001903456, 7.35568277, 5 * time.Minute, 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			card := domain.Card{State: tc.state, Stability: tc.stability, Difficulty: tc.difficulty, LastReviewAt: &t0, DueAt: t0.Add(30 * 24 * time.Hour)}
+			now := t0.Add(tc.elapsed)
+			res, err := sched.Review(card, tc.rating, now, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if math.Abs(res.Card.Stability-tc.wantStability) > 1e-8 || math.Abs(res.Card.Difficulty-tc.wantDifficulty) > 1e-8 {
+				t.Fatalf("got S=%g D=%g, want S=%g D=%g", res.Card.Stability, res.Card.Difficulty, tc.wantStability, tc.wantDifficulty)
+			}
+			if got := res.Card.DueAt.Sub(now); got != tc.wantInterval || res.Card.Lapses != tc.wantLapses {
+				t.Fatalf("got interval=%s lapses=%d, want interval=%s lapses=%d", got, res.Card.Lapses, tc.wantInterval, tc.wantLapses)
+			}
+			if res.ReviewLog.StabilityBefore != card.Stability || res.ReviewLog.DifficultyBefore != card.Difficulty {
+				t.Fatalf("previous memory state missing from review log: %+v", res.ReviewLog)
+			}
+		})
+	}
+}
+
+func TestFSRS6ForgettingCurveAndRetention(t *testing.T) {
+	weights := domain.DefaultUserSettings("u").FSRSWeights
+	weights[20] = 0.5
+	invalid := domain.DefaultUserSettings("u").FSRSWeights
+	invalid[20] = 0
+	cases := []struct {
+		name       string
+		weights    []float64
+		wantRecall float64
+		wantDays   int32
+	}{
+		{"default", nil, 0.84588464515, 12},
+		{"legacy v5", make([]float64, 19), 0.84588464515, 12},
+		{"invalid decay", invalid, 0.84588464515, 12},
+		{"custom decay", weights, 0.82502864733, 14},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			sched := NewScheduler(tc.weights, 0.95)
+			if got := sched.Retrievability(60, 30); math.Abs(got-tc.wantRecall) > 1e-8 {
+				t.Fatalf("R(60, 30) = %g, want %g", got, tc.wantRecall)
+			}
+			if got := sched.NextInterval(30); got != tc.wantDays {
+				t.Fatalf("NextInterval(30) = %d, want %d", got, tc.wantDays)
+			}
+		})
+	}
+}
+
 func TestFormatInterval(t *testing.T) {
 	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
 	tests := []struct {

@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>FSRS 5, 6 e 7 · Como a próxima revisão é calculada</title>
+<style>
+:root{--ink:#182927;--soft:#465957;--paper:#fcfbf6;--line:#d5ded7;--green:#095d50;--mint:#e9f3eb;--navy:#113632;--blue:#235eb3;--rust:#a84525;--gold:#ffcc81}
+*{box-sizing:border-box} body{margin:0;color:var(--ink);background:var(--paper);font:1.075rem/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}
+a{color:var(--green);text-underline-offset:.2em} a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,.table-wrap:focus-visible{outline:3px solid #2374bb;outline-offset:3px}
+.wrap{width:min(100% - 2.5rem,70rem);margin-inline:auto}.hero{color:#fcfbf6;background:var(--navy);padding:4.2rem 0 3.4rem;border-bottom:5px solid #eab971}.hero p{max-width:43rem;color:#e3eee7}.hero .meta{color:var(--gold);font-size:.84rem;font-weight:670;letter-spacing:.08em;text-transform:uppercase}
+h1,h2,h3{line-height:1.14;letter-spacing:-.035em;margin:0 0 .65em} h1{max-width:14ch;font:700 clamp(2.5rem,7.5vw,5.35rem)/.99 Georgia,serif;letter-spacing:-.05em;margin:.5rem 0 1.4rem} h2{font:700 clamp(1.85rem,4vw,2.75rem)/1.13 Georgia,serif}h3{font-size:1.25rem;margin-top:1.65em} p{margin:.48em 0 1em}
+.toc{display:flex;gap:.6rem 1.35rem;flex-wrap:wrap;padding:1.1rem 0;border-bottom:1px solid var(--line);font-size:.9rem}.toc a{font-weight:650}
+section{margin:3.1rem 0;scroll-margin-top:1rem}.text{max-width:72ch}.intro{font-size:1.25rem;line-height:1.55}.small{font-size:.88rem;color:var(--soft)}.note{background:var(--mint);border-left:4px solid var(--green);padding:.85rem 1.15rem;margin:1.3rem 0}.note p:last-child{margin-bottom:0}
+.grid,.controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.75rem}.grid article{border-top:3px solid var(--green);background:#f0f4ed;padding:1rem}.grid h3{margin:0 0 .5rem}
+.table-wrap{overflow:auto;margin:1.2rem 0}table{width:100%;border-collapse:collapse;font-size:.94rem;text-align:left}caption{text-align:left;font-weight:650;margin-bottom:.5rem}th,td{border-bottom:1px solid var(--line);padding:.65rem .75rem;vertical-align:top}thead{background:var(--navy);color:white}tbody th{white-space:nowrap;background:#eef4ec}td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.lab{background:#fff;border:1px solid var(--line);border-radius:14px;padding:clamp(.85rem,3vw,1.65rem);margin:1.1rem 0 2rem}.lab h3{margin:0 0 .5rem}.controls label{display:grid;gap:.24rem;font-size:.9rem;font-weight:650}.controls label.explainer{grid-column:1/-1;display:block;font-weight:500}
+input,select,button{font:inherit}input[type=range]{accent-color:var(--green);width:100%;margin:0}input[type=number],select{width:100%;border:1px solid #a8b9af;border-radius:6px;background:#fff;color:var(--ink);padding:.42rem .48rem}input:disabled{background:#edf1ed;color:#425652}output{font-variant-numeric:tabular-nums}
+.figure{margin:1.25rem 0 .5rem}.figure canvas{display:block;width:100%;height:295px}.legend,.actions{display:flex;gap:.55rem 1.15rem;flex-wrap:wrap;align-items:center;font-size:.9rem;margin:.7rem 0}.legend span::before{content:"";display:inline-block;width:22px;margin-right:7px;border-top:3px solid var(--swatch);vertical-align:middle}.legend .v6::before,.legend .target::before{border-top-style:dashed}.legend .v7::before{border-top-style:dotted}
+button{cursor:pointer;padding:.46rem .7rem;border:1px solid var(--green);border-radius:7px;background:#fff;color:var(--green);font-weight:650}button[aria-pressed=true]{background:var(--green);color:white}button:hover:not([aria-pressed=true]){background:var(--mint)}
+details{border:1px solid var(--line);border-radius:8px;padding:.6rem .95rem;margin:1em 0}summary{cursor:pointer;font-weight:650;color:var(--green)}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#eef3ee;padding:1rem;border-radius:8px;line-height:1.55;font-size:.89rem}code{font-size:.94em}
+figure,table{break-inside:avoid}footer{border-top:1px solid var(--line);margin-top:3rem;padding:1.25rem 0 2.5rem}.source{font-size:.85rem;color:var(--soft)}.steps{padding-left:1.4rem}.steps li{margin:.45rem 0}
+@media(max-width:660px){.hero{padding:2.6rem 0 2rem}.grid{grid-template-columns:1fr}.controls{grid-template-columns:repeat(2,minmax(0,1fr))}.figure canvas{height:245px}.wrap{width:min(100% - 1.5rem,70rem)}th,td{padding:.45rem}}
+@media print{.hero{background:white;color:#111;border-bottom:2px solid #333;padding:0}.hero p,.hero .meta{color:#222}.toc,.controls,.actions{display:none}body{background:white;font-size:10pt}.wrap{width:100%}section{margin:1.6rem 0}.lab{padding:.75rem}thead{color:#111;background:#ddd}}
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <div class="meta">Mandarim Lab · Relatório de 20 de dezembro de 2026</div>
+    <h1>FSRS 5, 6 e 7</h1>
+    <p>Da resposta «Bom» à data da próxima revisão. Como os três modelos representam a memória, por que seus intervalos divergem e o que uma migração mudaria no seu estudo.</p>
+  </div>
+</header>
+<main class="wrap">
+  <nav class="toc" aria-label="Índice">
+    <a href="#conceitos">Como funciona</a><a href="#versoes">Tabela de diferenças</a><a href="#curvas">Laboratório de curvas</a><a href="#nota">Uma revisão por dentro</a><a href="#implementacao">Como construir</a><a href="#benchmark">Evidência</a><a href="#mandarim">Mandarim Lab</a>
+  </nav>
+
+  <section id="conceitos">
+    <h2>A pergunta que o FSRS responde</h2>
+    <p class="intro text">Você acabou de reconhecer <span lang="zh-Hans">发展</span> com algum esforço. Quando vale a pena perguntar de novo? O FSRS estima a chance de você lembrar em cada momento e escolhe um intervalo que atinge a retenção desejada.</p>
+    <div class="grid">
+      <article><h3>Dificuldade · D</h3><p>Regula quanto a memória tende a se fortalecer depois de uma revisão. Dois cards podem ter a mesma chance de acerto agora e ganhar intervalos diferentes com a mesma nota.</p></article>
+      <article><h3>Estabilidade · S</h3><p>Representa quanto a memória resiste ao tempo. No 5 e no 6, é o número de dias para a curva chegar a 90%. No 7, esse número é calculado a partir de dois componentes.</p></article>
+      <article><h3>Recuperabilidade · R</h3><p>É a probabilidade estimada de lembrar naquele instante. Muda conforme o tempo passa. Um <strong>R de 80%</strong> significa que o modelo esperaria cerca de oito acertos em dez situações semelhantes.</p></article>
+    </div>
+    <p class="text"><strong>Um evento, duas decisões.</strong> Ao receber a nota, o <em>modelo de memória</em> atualiza seu estado. O <em>agendador</em> converte o novo estado em uma data e aplica as regras do app, como etapas de aprendizado, arredondamento e limites. Retenção desejada é a meta usada para escolher a data. Recuperabilidade é a previsão para o instante consultado. <a href="https://github.com/open-spaced-repetition/awesome-fsrs/wiki/ABC-of-FSRS">Conceitos do FSRS</a></p>
+    <p class="text">O ponto de partida foi o trabalho de Ye, Su e Cao sobre estimar memória com dados de revisão e usar um modelo de decisão para reduzir o custo de manter o aprendizado. As versões atuais compartilham essa linha de trabalho. Cada integração escolhe sua política de geração de datas. <a href="https://doi.org/10.1145/3534678.3539081">Artigo do KDD 2022</a></p>
+  </section>
+
+  <section id="versoes">
+    <h2>O que muda de uma versão para outra</h2>
+    <div class="table-wrap" tabindex="0" aria-label="Tabela de diferenças entre FSRS 5, 6 e 7">
+      <table>
+        <thead><tr><th scope="col">Aspecto</th><th scope="col">FSRS 5</th><th scope="col">FSRS 6</th><th scope="col">FSRS 7</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Parâmetros</th><td>19</td><td>21</td><td>34</td></tr>
+          <tr><th scope="row">Estado por card</th><td>D e uma S</td><td>D e uma S</td><td>D, estabilidade curta e estabilidade longa</td></tr>
+          <tr><th scope="row">Curva de esquecimento</th><td>Uma curva de potência com expoente fixo de −0,5</td><td>Uma curva com expoente ajustável. A calibração preserva R(S) = 90%</td><td>Média ponderada de duas curvas. As duas estabilidades e D afetam a previsão</td></tr>
+          <tr><th scope="row">Revisões próximas</th><td>Atualização de estabilidade para prática no mesmo dia</td><td>A atualização curta passa a depender também da estabilidade anterior. O modelo ainda foi projetado para tempos inteiros</td><td>O modelo usa tempos fracionários e distingue minutos, horas e dias pela própria curva</td></tr>
+          <tr><th scope="row">Intervalo da meta</th><td>Inversão direta</td><td>Inversão direta</td><td>Busca numérica na curva combinada</td></tr>
+          <tr><th scope="row">Encaixe no app</th><td>Motor anterior, em Go e WASM</td><td>Motor atual, com a mesma estrutura de estado</td><td>Pede nova representação do estado e compatibilidade no armazenamento e na sincronização</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="source">Referências da tabela. <a href="https://github.com/open-spaced-repetition/awesome-fsrs/wiki/The-Algorithm">Equações e versões</a> · <a href="https://github.com/open-spaced-repetition/go-fsrs">Implementação Go do FSRS 6</a> · <a href="https://github.com/open-spaced-repetition/fsrs-rs/releases/tag/v7.0.0">Lançamento do fsrs-rs 7</a></p>
+
+    <div class="text">
+      <h3>FSRS 5 · Uma estabilidade e uma forma fixa</h3>
+      <p>Intuitivamente, aumentar S estica a curva no tempo. A S que leva seus acertos estimados a 90% em 30 dias produz exatamente o dobro do intervalo de uma S de 15 dias, mantendo a mesma meta e ignorando arredondamento. O 5 também tem uma regra própria para alterar S quando você pratica no mesmo dia. <a href="https://github.com/open-spaced-repetition/awesome-fsrs/wiki/The-Algorithm#fsrs-5">FSRS 5</a></p>
+      <h3>FSRS 6 · A forma da curva também pode aprender</h3>
+      <p>Agora o expoente pode ser ajustado com dados. Duas curvas podem passar por 90% no dia 30 e estimar probabilidades diferentes no dia 2 ou no dia 120. O segundo parâmetro novo ajuda a moderar a mudança de S nas revisões curtas conforme o tamanho da S anterior. Isso interessa a quem usa várias repetições na mesma sessão. <a href="https://github.com/open-spaced-repetition/awesome-fsrs/wiki/The-Algorithm#fsrs-6">FSRS 6</a></p>
+      <h3>FSRS 7 · Duas escalas de esquecimento</h3>
+      <p>O 7 combina um componente que reage mais cedo com outro que sustenta a lembrança ao longo do tempo. A contribuição de cada um varia com o estado do card. Para saber em quantos dias a lembrança cai a 90%, procure o ponto em que a <em>mistura</em> cruza 90%. É por isso que uma única coluna de estabilidade do 5 é insuficiente para inicializar o 7 com precisão. <a href="https://github.com/open-spaced-repetition/awesome-fsrs/wiki/The-Algorithm#fsrs-7">FSRS 7</a></p>
+    </div>
+  </section>
+
+  <section id="curvas">
+    <h2>Laboratório de curvas</h2>
+    <p class="text">Mude a meta de 90% para 95% e veja o ponto de revisão deslocar-se. Depois selecione <strong>24 horas</strong> para olhar o começo da curva. Começamos com as três curvas chegando juntas a 90%, para você comparar a forma de cada uma.</p>
+    <div class="lab">
+      <div class="controls">
+        <label>Retenção alvo <output id="ret-value" for="ret">90%</output><input type="range" id="ret" min="75" max="97" value="90"></label>
+        <label>Horizonte do gráfico<select id="horizon"><option value="120">120 dias</option><option value="30">30 dias</option><option value="1">24 horas</option></select></label>
+        <label>Consultar após <output id="at-value" for="at">15 dias</output><input type="range" id="at" min="0" max="120" step="0.5" value="15"></label>
+        <label>D do FSRS 7<input type="number" id="difficulty" min="1" max="10" step="0.1" value="5"></label>
+        <label>S curta do FSRS 7, em dias<input type="number" id="short" min="0.01" max="10" step="0.01" value="0.50"></label>
+        <label>S longa do FSRS 7, em dias<input type="number" id="long" min="0.1" max="365" step="0.1" value="20"></label>
+        <label>S do FSRS 5 e 6, em dias<input type="number" id="single" min="0.1" max="10000" step="0.1" value="30" disabled></label>
+        <label class="explainer"><input id="equalize" type="checkbox" checked> Igualar o ponto de 90% das três curvas</label>
+      </div>
+      <figure class="figure">
+        <canvas id="curves" role="img" aria-label="Curvas de probabilidade de lembrança do FSRS 5, 6 e 7 ao longo do tempo. Os valores atuais estão na tabela abaixo."></canvas>
+        <figcaption class="legend"><span style="--swatch:#0b765c">FSRS 5</span><span class="v6" style="--swatch:#235eb3">FSRS 6</span><span class="v7" style="--swatch:#a84525">FSRS 7</span><span class="target" style="--swatch:#586450">Meta</span></figcaption>
+      </figure>
+      <div class="table-wrap" tabindex="0" aria-label="Resultados das curvas">
+        <table><thead><tr><th scope="col">Modelo</th><th scope="col">R no tempo consultado</th><th scope="col">Quando atinge a meta</th><th scope="col">Quando atinge 90%</th></tr></thead><tbody id="curve-results"></tbody></table>
+      </div>
+      <p class="small">Estados ilustrativos, pesos padrão. Aqui o tempo é contínuo nas três curvas para facilitar a comparação. O Mandarim Lab usa dias inteiros no FSRS 6 e aplica etapas e arredondamento ao agendar. No modo de igualdade, a S dos modelos 5 e 6 é ajustada pela S₉₀ calculada do 7. Esse ajuste é só para o gráfico. <a href="https://github.com/open-spaced-repetition/srs-benchmark/blob/main/models/fsrs_v7.py">Curva de referência do 7</a></p>
+    </div>
+
+    <details>
+      <summary>A matemática do ponto de revisão</summary>
+      <div class="text">
+        <p>Para o 5 e o 6, escreva <code>R(t) = (1 + F × t / S)^(−a)</code>. Exigir <code>R(S) = 0,90</code> dá <code>F = 0,90^(−1/a) − 1</code>. Substituindo R pela meta <code>r</code> e isolando <code>t</code>, temos a expressão do intervalo.</p>
+        <pre>intervalo = S × (r^(−1/a) − 1) / (0,90^(−1/a) − 1)
+FSRS 5    a = 0,5   →   F = 19/81
+FSRS 6    a = w[20] →   F depende dos pesos   (padrão a = 0,1542)</pre>
+        <p>Com S de 30 dias, a fórmula do 5 dá aproximadamente <strong>49, 30 e 14 dias</strong>, para metas de 85%, 90% e 95%. Isso conserva S para isolar a meta. Numa revisão de verdade, a nota pode mudar S antes de calcular o intervalo.</p>
+        <p>No 7, a função tem a forma <code>(pesoCurto × Rcurta + pesoLongo × Rlonga) / somaDosPesos</code>, seguida de um ajuste numérico perto dos extremos. Para achar o intervalo, o laboratório dobra um limite superior até cruzar a meta e depois o refina por bisseção. Cada passo corta ao meio a região onde a curva cruza a meta. <a href="https://github.com/open-spaced-repetition/awesome-fsrs/wiki/The-Algorithm">Referência das equações</a></p>
+      </div>
+    </details>
+  </section>
+
+  <section id="nota">
+    <h2>Uma revisão por dentro</h2>
+    <p class="text">Imagine que o card de significado de <span lang="zh-Hans">发展</span> já esteja na fase de revisão. Compare as quatro notas abaixo. Todas partem do mesmo estado inicial, como a previsão que aparece no verso do card.</p>
+    <div class="lab">
+      <h3>O que a nota muda no FSRS 5 do Mandarim Lab</h3>
+      <div class="controls">
+        <label>S antes da nota, em dias<input id="grade-s" type="number" min=".1" max="1000" step=".1" value="30"></label>
+        <label>D antes da nota<input id="grade-d" type="number" min="1" max="10" step=".1" value="5"></label>
+        <label>Dias desde a última nota<input id="grade-time" type="number" min="0" max="3650" step="1" value="30"></label>
+      </div>
+      <div class="actions" role="group" aria-label="Escolha uma nota para examinar">
+        <button type="button" data-grade="1" aria-pressed="false">De novo</button><button type="button" data-grade="2" aria-pressed="false">Difícil</button><button type="button" data-grade="3" aria-pressed="true">Bom</button><button type="button" data-grade="4" aria-pressed="false">Fácil</button>
+      </div>
+      <p id="grade-explain" class="note" aria-live="polite"></p>
+      <div class="table-wrap" tabindex="0" aria-label="Simulação das quatro notas">
+        <table><thead><tr><th scope="col">Nota</th><th scope="col">S depois</th><th scope="col">D depois</th><th scope="col">Próxima revisão</th></tr></thead><tbody id="grade-results"></tbody></table>
+      </div>
+      <p class="small">A meta é a do laboratório anterior. Esta simulação reproduz o agendamento do app na época em que usava o FSRS 5.</p>
+    </div>
+    <div class="text">
+      <h3>O caminho desde o primeiro contato com o FSRS 5</h3>
+      <ol class="steps">
+        <li><strong>Você acerta no primeiro contato.</strong> No Mandarim Lab, <em>Bom</em> inicializa S em cerca de 3,17 dias e agenda um retorno em 10 minutos. Os 10 minutos são uma etapa do app. S é a escala de memória estimada.</li>
+        <li><strong>Você acerta de novo.</strong> Outro <em>Bom</em> nessa etapa faz o card passar para revisão. A atualização curta aumenta S. Com os pesos padrão e meta de 90%, o próximo intervalo fica em cerca de 4 dias.</li>
+        <li><strong>Você esquece mais tarde.</strong> <em>De novo</em> reduz a estabilidade e registra um lapso. O retorno imediato em 5 minutos vem da política de reaprendizado do app.</li>
+      </ol>
+      <p>Use <strong>Difícil</strong> para um acerto que exigiu esforço. Se você precisou ver a resposta para saber o que era, use <strong>De novo</strong>. Para o otimizador, <em>Difícil</em> entra como lembrança. Esse sinal afeta as previsões futuras. <a href="https://docs.ankiweb.net/deck-options.html#fsrs">Manual do Anki sobre FSRS</a></p>
+    </div>
+  </section>
+
+  <section id="implementacao">
+    <h2>Como construir um motor do zero</h2>
+    <div class="text">
+      <ol class="steps">
+        <li><strong>Defina o que é uma revisão.</strong> Registre ID do card, data e hora, nota e ID do evento. Uma palavra pode ter um card de significado e outro de escuta, cada qual com suas observações.</li>
+        <li><strong>Modele a transição como função pura.</strong> Receba estado anterior, tempo decorrido, nota e pesos. Devolva um novo estado. Injete o relógio para poder reproduzir o resultado em teste.</li>
+        <li><strong>Calcule a data a partir do novo estado.</strong> Resolva a curva para a meta. Aplique a política de minutos, dias, limites e arredondamento. Gerar as quatro previsões é executar a mesma função com quatro notas sobre uma cópia do estado.</li>
+        <li><strong>Persista uma vez.</strong> Ao confirmar, grave a nota e o estado atualizado na mesma transação. Um ID único evita duplicar a avaliação quando o telefone reenvia um evento que o servidor já recebeu.</li>
+      </ol>
+      <pre>prever(estado, relógio, nota, configuração):
+  tempo = relógio − estado.última_revisão
+  chance = curva(estado, tempo)
+  novo_estado = atualizar(estado, nota, chance, tempo)
+  intervalo = resolver(curva(novo_estado), meta_de_retenção)
+  vencimento = aplicar_regras_do_app(relógio, intervalo)
+  devolver novo_estado e vencimento</pre>
+      <h3>Treinar os pesos é outro trabalho</h3>
+      <p>Passe cada histórico em ordem. Antes de ver a nota daquele evento, calcule R usando o estado que a precede. Compare a previsão com o resultado observado, em geral lembrança para notas 2–4 e falha para nota 1. A perda logarítmica dá uma penalidade maior a previsões muito confiantes que erraram. Por exemplo, prever 90% para um acerto custa cerca de 0,105. Se acontecer um erro com a mesma previsão, o custo é cerca de 2,303. O treinamento ajusta os pesos para baixar a perda; o teste cronológico mede se o ajuste ajuda em revisões posteriores. <a href="https://github.com/open-spaced-repetition/awesome-fsrs/wiki/The-mechanism-of-optimization">Como a otimização funciona</a> · <a href="https://github.com/open-spaced-repetition/srs-benchmark">Protocolo de comparação</a></p>
+      <p><strong>Três números com funções diferentes.</strong> A meta é uma preferência de agenda. Os pesos são parâmetros do modelo e podem vir de um conjunto padrão ou de treinamento. O estado do card é o resultado de aplicar esse modelo à sequência particular de revisões. Editar a meta, treinar pesos e reconstruir o estado são operações distintas.</p>
+      <p>Para validar uma implementação, confira que a curva sempre cai com o tempo, que a inversão volta à retenção pedida, que o mesmo evento tem o mesmo resultado no desktop e no celular e que o reenvio de uma nota produz uma única revisão. Use também casos de lapso, avaliações com minutos de diferença e históricos importados incompletos. <a href="DESIGN.md">Regras do Mandarim Lab</a></p>
+    </div>
+  </section>
+
+  <section id="benchmark">
+    <h2>O que os números medem</h2>
+    <p class="text">O benchmark público usa históricos de revisão do Anki e compara previsões com o que a pessoa efetivamente lembrou. O quadro abaixo mostra a perda logarítmica média. Cada coluna tem sua própria seleção de eventos. Compare as versões <strong>dentro</strong> da coluna.</p>
+    <div class="table-wrap" tabindex="0" aria-label="Comparação de métricas do benchmark FSRS">
+      <table>
+        <caption>Perda logarítmica média · menor é melhor</caption>
+        <thead><tr><th scope="col">Configuração</th><th scope="col">Sem avaliar revisões no mesmo dia</th><th scope="col">Incluindo revisões no mesmo dia</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">FSRS 5</th><td class="num">0,3561</td><td class="num">0,4565</td></tr>
+          <tr><th scope="row">FSRS 6</th><td class="num">0,3460</td><td class="num">0,3842</td></tr>
+          <tr><th scope="row">FSRS 7 ajustado</th><td class="num">0,3401</td><td class="num">0,3206</td></tr>
+          <tr><th scope="row">FSRS 7 com pesos padrão</th><td class="num">0,3620</td><td class="num">0,3399</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="text">O destaque do 7 aparece quando entram as revisões próximas. Olhe também a diferença entre o 7 ajustado e o 7 com parâmetros padrão. Na primeira coluna, o 7 padrão tem perda maior que o 6 ajustado. Para escolher um motor para o Mandarim Lab, o dado mais útil seria comparar <strong>pesos padrão com pesos padrão</strong> e simular a carga diária em Cards e Escuta separadamente. A tabela mede qualidade de previsão. Para saber quantas revisões você faria, entram também a retenção, o agendador e o seu padrão de estudo. <a href="https://github.com/open-spaced-repetition/srs-benchmark#results">Resultados e configuração do benchmark</a></p>
+  </section>
+
+  <section id="mandarim">
+    <h2>O que isso muda no Mandarim Lab</h2>
+    <div class="text">
+      <p>O código do app usa FSRS 6 em Go com 21 pesos. O PWA usa o mesmo motor compilado para WASM. O app mede o tempo decorrido em dias inteiros, usa etapas de aprendizado em minutos e guarda o próximo vencimento no card. Com os pesos padrão, duas notas <em>Bom</em> na primeira sessão dão um retorno em 10 minutos e depois em 2 dias, a 90% de retenção.</p>
+      <h3>Como o app passou para o 6</h3>
+      <p>O 6 continua usando dificuldade e uma estabilidade. O app usa os valores existentes quando você dá a próxima nota. Os vencimentos já marcados e o histórico foram preservados na migração. Configurações antigas de 19 pesos passam a usar os padrões do 6. <a href="../internal/srs/fsrs.go">Motor Go</a> · <a href="../cmd/wasm/main.go">Entrada WASM</a> · <a href="https://github.com/open-spaced-repetition/awesome-fsrs/wiki/The-Algorithm#fsrs-6">Equações do FSRS 6</a></p>
+      <h3>Subir para o 7</h3>
+      <p>O 7 exige que sincronização e pacote offline carreguem também a estabilidade curta. Para obter um estado fiel ao modelo, a melhor evidência disponível é a sequência de notas e horários desde o início do card ou o último reinício. Uma S antiga sozinha é compatível com várias curvas de duas componentes. Com logs incompletos, qualquer conversão precisa assumir como inicializar o estado que falta. <a href="https://github.com/open-spaced-repetition/ts-fsrs/blob/main/packages/fsrs/CHANGELOG.md">Orientação de migração do ts-fsrs</a></p>
+      <p>Há um detalhe de produto particular ao Mandarim Lab. O gate Hanzi-First usa um limite em dias de estabilidade do Hanzi. Com o 7, o equivalente mais próximo é <strong>S₉₀</strong>, calculada da curva total. Comparar diretamente a estabilidade longa com o limite antigo mudaria o sentido da regra. <a href="../AGENTS.md">Regra Hanzi-First</a> · <a href="https://github.com/open-spaced-repetition/awesome-fsrs/wiki/ABC-of-FSRS">Definição de S₉₀</a></p>
+      <div class="note"><strong>Como comparar usando uma cópia do histórico.</strong> Rodar os três modelos sobre as avaliações de Cards e Escuta, mantendo a mesma meta e as mesmas regras de aprendizado. Medir o erro nas notas futuras e simular vencimentos nos próximos 7 e 30 dias. Para estudar a contribuição do 7, observar as previsões nas primeiras horas.</div>
+    </div>
+  </section>
+  <noscript><p>O relatório pode ser lido offline. Ative JavaScript no navegador para mover as curvas e calcular as notas.</p></noscript>
+</main>
+<footer class="wrap small">Relatório independente do aplicativo. As simulações usam dados ilustrativos e rodam inteiramente nesta página.</footer>
+<script>
+"use strict";
+const byId = id => document.getElementById(id);
+const fmt = (value, digits = 2) => value.toLocaleString("pt-BR", {maximumFractionDigits: digits});
+const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+const number = id => {
+  const input = byId(id);
+  return clamp(Number.isFinite(input.valueAsNumber) ? input.valueAsNumber : Number(input.defaultValue), Number(input.min), Number(input.max));
+};
+const timeLabel = days => days > 0 && days < 1 ? fmt(days * 24, 2) + " h" : fmt(days, 2) + " d";
+const pc = value => fmt(100 * value, 2) + "%";
+const w5 = [.40255,1.18385,3.173,15.69105,7.1949,.5345,1.4604,.0046,1.54575,.1192,1.01925,1.9395,.11,.29605,2.2698,.2315,2.9898,.51655,.6621];
+const names = ["De novo", "Difícil", "Bom", "Fácil"];
+const colors = ["#0b765c", "#235eb3", "#a84525"];
+const strokes = [[], [9, 5], [2, 4]];
+let selectedGrade = 3;
+
+function singleCurve(stability, decay) {
+  const factor = Math.expm1(-Math.log(.9) / decay);
+  return time => Math.exp(-decay * Math.log1p(factor * time / stability));
+}
+
+function dualCurve(short, long, difficulty) {
+  // Curve constants from the published 34-parameter FSRS-7 model, indices 23–33.
+  const [decayShort, decayLong, baseShort, baseLong, weightShort, weightLong,
+    powerShort, powerLong, difficultyWeight, difficultyTime, shortPower] =
+    [.1567,.0801,.2421,.9464,.1433,.7145,0,.5667,.3734,.5333,.3048];
+  const a = clamp(decayShort * short ** (shortPower - .3), .01, .95);
+  const b = clamp(decayLong, .01, .95);
+  const shortFactor = Math.expm1(Math.min(60, -Math.log(baseShort) / a)) / short;
+  const longFactor = Math.expm1(-Math.log(baseLong) / b) / long *
+    Math.exp((difficultyTime - .3) * (difficulty - 5));
+  const ws = weightShort * short ** (-powerShort);
+  const wl = weightLong * long ** powerLong * Math.exp((difficultyWeight - .5) * (difficulty - 5));
+  return time => {
+    const rs = Math.exp(-a * Math.log1p(shortFactor * time));
+    const rl = Math.exp(-b * Math.log1p(longFactor * time));
+    return 1e-5 + (1 - 2e-5) * (ws * rs + wl * rl) / (ws + wl);
+  };
+}
+
+function cross(curve, target) {
+  let lo = 0;
+  let hi = 1;
+  while (curve(hi) > target) hi *= 2;
+  for (let step = 0; step < 52; step++) {
+    const mid = (lo + hi) / 2;
+    if (curve(mid) > target) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+
+function plot(curves, horizon, target, at) {
+  const canvas = byId("curves");
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  if (!width || !height) return;
+  const scale = Math.min(2, devicePixelRatio || 1);
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  ctx.scale(scale, scale);
+  const bounds = { left: 45, right: width - 16, top: 14, bottom: height - 34 };
+  const floor = Math.min(.7, Math.floor(10 * Math.min(...curves.map(curve => curve(horizon)), target)) / 10);
+  const x = time => bounds.left + time / horizon * (bounds.right - bounds.left);
+  const y = probability => bounds.bottom - (probability - floor) / (1 - floor) * (bounds.bottom - bounds.top);
+  const line = (x0,y0,x1,y1) => {ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();};
+  ctx.font = "12px system-ui";
+  ctx.textBaseline = "middle";
+  ctx.strokeStyle = "#d9e4dd";
+  ctx.fillStyle = "#465957";
+  for (let tick = Math.round(floor * 10); tick <= 10; tick++) {
+    const pos = y(tick / 10);
+    line(bounds.left,pos,bounds.right,pos);
+    ctx.textAlign = "right";
+    ctx.fillText(tick * 10 + "%", bounds.left - 6, pos);
+  }
+  const ticks = width < 435 ? 4 : 6;
+  for (let i = 0; i <= ticks; i++) {
+    const t = i * horizon / ticks;
+    const px = x(t);
+    line(px,bounds.top,px,bounds.bottom);
+    ctx.textAlign = i === 0 ? "left" : i === ticks ? "right" : "center";
+    ctx.fillText(horizon === 1 ? fmt(t * 24, 0) + " h" : fmt(t, 1) + " d", px, bounds.bottom + 16);
+  }
+  ctx.setLineDash([5,5]);
+  ctx.strokeStyle = "#586450";
+  line(bounds.left,y(target),bounds.right,y(target));
+  ctx.setLineDash([2,4]);
+  ctx.strokeStyle = "#83938b";
+  line(x(at),bounds.top,x(at),bounds.bottom);
+  for (const [i,curve] of curves.entries()) {
+    ctx.strokeStyle = colors[i];
+    ctx.setLineDash(strokes[i]);
+    ctx.lineWidth = 2.7;
+    ctx.beginPath();
+    for (let sample = 0; sample <= 400; sample++) {
+      const t = horizon * sample / 400;
+      ctx[sample === 0 ? "moveTo" : "lineTo"](x(t), y(curve(t)));
+    }
+    ctx.stroke();
+    const due = cross(curve,target);
+    if (due <= horizon) {
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(x(due), y(target), 4, 0, 2 * Math.PI);
+      ctx.fillStyle = colors[i];
+      ctx.fill();
+    }
+  }
+}
+
+function addRows(tbody, rows) {
+  tbody.replaceChildren();
+  for (const [label, ...cells] of rows) {
+    const row = tbody.insertRow();
+    const header = document.createElement("th");
+    header.scope = "row";
+    header.textContent = label;
+    row.append(header);
+    for (const value of cells) row.insertCell().textContent = value;
+  }
+}
+
+function renderCurves() {
+  const target = number("ret") / 100;
+  const horizon = Number(byId("horizon").value);
+  const atInput = byId("at");
+  atInput.max = String(horizon);
+  atInput.step = horizon === 1 ? String(1 / 24) : ".5";
+  const at = number("at");
+  const seven = dualCurve(number("short"), number("long"), number("difficulty"));
+  const s90 = cross(seven,.9);
+  const equalize = byId("equalize").checked;
+  byId("single").disabled = equalize;
+  const s = equalize ? s90 : number("single");
+  if (equalize) byId("single").value = s.toFixed(2);
+  const curves = [singleCurve(s,.5),singleCurve(s,.1542),seven];
+  plot(curves,horizon,target,at);
+  byId("ret-value").value = pc(target);
+  byId("at-value").value = timeLabel(at);
+  addRows(byId("curve-results"), curves.map((curve,i) =>
+    ["FSRS " + (i + 5),pc(curve(at)),timeLabel(cross(curve,target)),timeLabel(cross(curve,.9))]));
+}
+
+function projectedGrades(s,d,elapsed,target) {
+  const r = singleCurve(s,.5)(elapsed);
+  const easyInitialD = clamp(w5[4] - Math.exp(3*w5[5]) + 1, 1, 10);
+  const nextD = grade => clamp(w5[7]*easyInitialD + (1-w5[7])*(d - w5[6]*(grade-3)*(10-d)/9), 1, 10);
+  const rawGrow = Math.exp(w5[8]) * (11-d) * s ** (-w5[9]) * Math.expm1((1-r)*w5[10]);
+  const nextS = [clamp(w5[11] * d ** (-w5[12]) * Math.expm1(w5[13]*Math.log1p(s)) *
+    Math.exp((1-r)*w5[14]),.1,s), s*(1+rawGrow*w5[15]), s*(1+rawGrow), s*(1+rawGrow*w5[16])];
+  const days = stability => clamp(Math.round(stability * (target ** -2 - 1) / (19/81)),1,36500);
+  const hard = days(nextS[1]);
+  const good = Math.max(hard, days(nextS[2]));
+  const due = ["5 min", hard + " d", good + " d", Math.max(good+1,days(nextS[3])) + " d"];
+  return {r, rows:names.map((name,i) => [name,fmt(nextS[i])+" d",fmt(nextD(i+1)),due[i]])};
+}
+
+function renderGrades() {
+  const {r, rows} = projectedGrades(number("grade-s"),number("grade-d"),number("grade-time"),number("ret")/100);
+  addRows(byId("grade-results"),rows);
+  const row = rows[selectedGrade-1];
+  byId("grade-explain").textContent = "Antes da nota, R = " + pc(r) + ". Com " + row[0] +
+    ", o motor estima S de " + row[1] + " e D de " + row[2] + ". Próxima revisão em " + row[3] +
+    (selectedGrade === 1 ? ", na etapa de reaprendizado." : ".");
+}
+for (const id of ["ret","horizon","at","difficulty","short","long","single","equalize"]) {
+  byId(id).addEventListener("input", () => {renderCurves();renderGrades();});
+}
+for (const id of ["grade-s","grade-d","grade-time"]) byId(id).addEventListener("input",renderGrades);
+for (const button of document.querySelectorAll("[data-grade]")) {
+  button.addEventListener("click", () => {
+    selectedGrade = Number(button.dataset.grade);
+    for (const other of document.querySelectorAll("[data-grade]")) other.setAttribute("aria-pressed",String(other === button));
+    renderGrades();
+  });
+}
+window.addEventListener("resize",renderCurves);
+renderCurves();
+renderGrades();
+</script>
+</body>
+</html>

@@ -1,9 +1,11 @@
 import { $, escapeHTML } from "./config.js";
 
+const FSRS_WASM_VERSION = "fsrs-v6-go-wasm";
 let wasmReady = false;
 
 export async function loadGoFSRS() {
   const badge = $("pwa-wasm-badge");
+  wasmReady = false;
   try {
     const go = new globalThis.Go();
     let result;
@@ -21,9 +23,12 @@ export async function loadGoFSRS() {
     go.run(result.instance);
     for (let i = 0; i < 40; i++) {
       if (globalThis.MandarimFSRS) {
+        if (globalThis.MandarimFSRS.version !== FSRS_WASM_VERSION) {
+          throw new Error("Versão incompatível do motor FSRS. Recarregue com conexão para atualizar.");
+        }
         wasmReady = true;
         if (badge) {
-          badge.textContent = "Go FSRS WASM";
+          badge.textContent = "FSRS 6 · Go WASM";
           badge.style.borderColor = "#3b82f6";
           badge.style.color = "#93c5fd";
         }
@@ -51,20 +56,25 @@ export function cardPriorityScore(sc, nowMs) {
   return 99;
 }
 
-export function reviewBudget(settings, snapshot, localReviews, nowMs = Date.now()) {
+export function reviewBudget(settings, snapshot, localReviews, nowMs = Date.now(), mode = "all") {
   const day = new Date(nowMs).toISOString().slice(0, 10);
   const events = new Map((snapshot?.day === day ? snapshot.reviews || [] : []).map((review) => [review.log_id, review]));
   for (const review of localReviews) {
-    if (review.reviewed_at?.slice(0, 10) === day) events.set(review.log_id, review);
+    if (review.reviewed_at?.slice(0, 10) !== day) continue;
+    const remote = events.get(review.log_id);
+    events.set(review.log_id, { ...review, facet: review.facet || remote?.facet });
   }
   let newHanzi = settings?.DailyNewHanziLimit ?? 10;
   let newVocab = settings?.DailyNewVocabLimit ?? 15;
+  let reviewed = 0;
   for (const review of events.values()) {
+    if (review.facet === "write" || (review.facet === "audio") !== (mode === "audio")) continue;
+    reviewed++;
     if (review.state_before !== "new") continue;
     if (review.subject_type === "hanzi") newHanzi--;
     if (review.subject_type === "vocab") newVocab--;
   }
-  return { newHanzi, newVocab, reviews: (settings?.DailyReviewLimit ?? 200) - events.size };
+  return { newHanzi, newVocab, reviews: (settings?.DailyReviewLimit ?? 200) - reviewed };
 }
 
 export function getEligibleCards(cards, activeMode, budget, nowMs = Date.now()) {
@@ -72,6 +82,8 @@ export function getEligibleCards(cards, activeMode, budget, nowMs = Date.now()) 
   for (const sc of cards) {
     const c = sc.Card;
     if (c.IsSuspended || c.IsBuried) continue;
+    if (c.Facet === "write" || (c.Facet === "audio") !== (activeMode === "audio")) continue;
+    if (activeMode === "audio" && c.SubjectType !== "vocab") continue;
     if (activeMode === "hanzi" && c.SubjectType !== "hanzi") continue;
     if (activeMode === "vocab" && c.SubjectType !== "vocab") continue;
     const score = cardPriorityScore(sc, nowMs);

@@ -72,7 +72,7 @@ func TestNormalizeUserSettingsAndValidators(t *testing.T) {
 	if cfg.DailyNewHanziLimit != 0 || cfg.DailyReviewLimit != 1 || cfg.DesiredRetention != 0.90 || cfg.HanziUnlockMinStab != 0 {
 		t.Fatalf("unexpected clamped settings: %+v", cfg)
 	}
-	if len(cfg.FSRSWeights) != 19 || len(cfg.EnabledHanziFacets) == 0 || len(cfg.EnabledVocabFacets) == 0 {
+	if len(cfg.FSRSWeights) != FSRSWeightCount || len(cfg.EnabledHanziFacets) == 0 || len(cfg.EnabledVocabFacets) == 0 {
 		t.Fatalf("expected non-empty default slices: %+v", cfg)
 	}
 
@@ -90,7 +90,7 @@ func TestNormalizeUserSettingsAndValidators(t *testing.T) {
 	}
 
 	facets := SanitizeFacets([]string{"meaning", "invalid", "meaning", "write"})
-	if len(facets) != 2 || facets[0] != "meaning" || facets[1] != "write" {
+	if len(facets) != 1 || facets[0] != "meaning" {
 		t.Fatalf("SanitizeFacets = %v", facets)
 	}
 	if got := NormalizeSourceType("invalid"); got != SourceWebExtension {

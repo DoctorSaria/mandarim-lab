@@ -175,7 +175,7 @@ templ ReaderWorkspace(d ReaderPageData) {
 						</p>
 					} else {
 						for _, para := range d.Analysis.Paragraphs {
-							<p class="reader-para">
+							<p class="reader-para" data-pleco-source>
 								for _, tok := range para {
 									if !tok.IsChinese {
 										<span class="r-punct">{ tok.Text }</span>
@@ -184,6 +184,7 @@ templ ReaderWorkspace(d ReaderPageData) {
 											type="button"
 											class={ "r-tok", "srs-" + tok.SRSClass, "gr-" + tok.GrammarClass, templ.KV("has-smart-py", tok.ShowSmartPinyin) }
 											title={ tokTitle(tok) }
+											data-pleco-word={ tok.Text }
 											hx-get={ "/reader/inspect?q=" + url.QueryEscape(tok.Text) + "&char=" + url.QueryEscape(tok.FocusChar) + "&sentence=" + url.QueryEscape(tok.Sentence) + "&title=" + url.QueryEscape(d.Analysis.Title) }
 											hx-target="#reader-inspector"
 											hx-swap="innerHTML"
@@ -364,7 +365,7 @@ templ ReaderInspector(d DictionaryEntryData, sentence, readerTitle string) {
 						<button type="button" class="btn btn-ghost btn-sm" data-translate-sentence={ sentence }>🌐 Traduzir (IA)</button>
 					</div>
 				</div>
-				<div class="reader-context-zh">{ sentence }</div>
+				<div class="reader-context-zh" data-pleco-text tabindex="0">{ sentence }</div>
 				<div id="reader-sentence-translation" class="reader-context-tr hidden"></div>
 			</div>
 		}

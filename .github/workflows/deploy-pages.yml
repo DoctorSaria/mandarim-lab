@@ -27,12 +27,8 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Build Go FSRS v5 WebAssembly
-        run: |
-          mkdir -p apps/pwa/wasm
-          GOROOT_DIR="$(go env GOROOT)"
-          cp "$GOROOT_DIR/lib/wasm/wasm_exec.js" apps/pwa/wasm/wasm_exec.js
-          GOOS=js GOARCH=wasm go build -ldflags="-s -w" -o apps/pwa/wasm/fsrs.wasm ./cmd/wasm
+      - name: Build the PWA shell and Go FSRS WebAssembly
+        run: make pwa-build
 
       - name: Generate runtime config.js from GitHub Repository Variables
         env:

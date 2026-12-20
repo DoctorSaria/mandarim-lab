@@ -561,6 +561,7 @@ func UnlockRadicalHanzi(ctx context.Context, pool *pgxpool.Pool, userID, radical
 		  AND NOT EXISTS (
 			SELECT 1 FROM public.cards c
 			WHERE c.user_id = $3::uuid AND c.subject_type = 'hanzi' AND c.hanzi_literal = h.literal
+			  AND c.facet <> 'write'
 		  )
 		ORDER BY COALESCE(h.hsk_level_min, 99) ASC,
 		         h.is_standalone_word DESC,

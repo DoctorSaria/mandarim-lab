@@ -144,6 +144,67 @@ a:hover { text-decoration: underline; }
   flex-direction: column;
   overflow: hidden;
 }
+.gamepad-menu {
+  width: min(390px, calc(100vw - 32px));
+  padding: 18px;
+  border: 1px solid var(--gold);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+}
+.gamepad-menu::backdrop { background: rgb(4 8 18 / 75%); }
+.gamepad-menu nav {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.gamepad-active :focus {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+.gamepad-hint { display: none; }
+.gamepad-active .gamepad-hint { display: inline-block; }
+.gamepad-study-selecting .gamepad-study-command { display: none; }
+.study-review-draft {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 13px;
+}
+.study-review-draft:has(button:not([hidden])) { margin-bottom: 10px; }
+.study-review-draft [hidden] { display: none; }
+
+[data-pleco-text], [data-pleco-word] { cursor: pointer; }
+[data-pleco-text]:hover, [data-pleco-text]:focus-visible {
+  text-decoration: underline dotted var(--gold);
+  text-underline-offset: 0.18em;
+}
+.pleco-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 17px;
+}
+.pleco-context[hidden] { display: none; }
+.pleco-context button {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--text);
+  padding: 3px 8px;
+  font: inherit;
+  cursor: pointer;
+}
+.pleco-context button[aria-pressed="true"] {
+  color: var(--gold);
+  border-color: var(--gold);
+}
+
 .app-drawer.is-open {
   transform: translateX(0);
 }
@@ -196,6 +257,33 @@ a:hover { text-decoration: underline; }
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.audio-controls {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 4px 8px;
+  font-size: 13px;
+  accent-color: var(--gold);
+}
+.audio-controls output {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.audio-controls input[type="range"] {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0;
+  min-height: 28px;
+}
+.audio-compress {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
 }
 
 .app-menu-group-title {

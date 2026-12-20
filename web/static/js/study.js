@@ -1,9 +1,16 @@
+import { playPronunciation } from "./audio.js";
+import { bindGamepad } from "./gamepad.js";
+import { bindStudyDraft } from "./study_draft.js";
+
 (function () {
   "use strict";
 
   window.__mlabCardShownAt = Date.now();
   let strokeAnimTimer = null;
-  let ttsAudio = null;
+
+  function playTTS(text) {
+    playPronunciation(null, text, { serverTTS: true });
+  }
 
   function revealAnswer() {
     const back = document.getElementById("card-back");
@@ -12,24 +19,6 @@
     back.classList.remove("hidden");
     if (revealBar) revealBar.classList.add("hidden");
     playCardAudio();
-  }
-
-  function playTTS(text) {
-    const clean = (text || "").trim();
-    if (!clean) return;
-    try {
-      if (ttsAudio) {
-        ttsAudio.pause();
-        ttsAudio = null;
-      }
-      ttsAudio = new Audio(`/api/v1/tts?text=${encodeURIComponent(clean)}`);
-      const p = ttsAudio.play();
-      if (p && typeof p.catch === "function") {
-        p.catch(() => {});
-      }
-    } catch {
-      // Ignore playback errors
-    }
   }
 
   function getCardTTSText() {
@@ -42,36 +31,19 @@
   }
 
   function playCardAudio() {
-    const ttsText = getCardTTSText();
-    const audio = document.getElementById("card-audio");
-    if (audio && audio.getAttribute("src")) {
-      try {
-        audio.currentTime = 0;
-        const p = audio.play();
-        if (p && typeof p.catch === "function") {
-          p.catch(() => {
-            if (ttsText) playTTS(ttsText);
-          });
-        }
-        return;
-      } catch {
-        // Fallback to TTS below
-      }
-    }
-    if (ttsText) {
-      playTTS(ttsText);
-    }
+    playPronunciation(document.getElementById("card-audio"), getCardTTSText(), { serverTTS: true });
   }
 
   function playSentenceAudio() {
+    if (document.querySelector('#study-stage[data-study-mode="audio"] #card-back.hidden')) return;
     const front = document.querySelector("#study-stage [data-sentence-tts]");
     if (front && front.dataset && front.dataset.sentenceTts) {
-      playTTS(front.dataset.sentenceTts);
+      playPronunciation(null, front.dataset.sentenceTts, { serverTTS: true });
       return;
     }
     const firstExample = document.querySelector("#card-back .example-zh");
     if (firstExample && firstExample.textContent) {
-      playTTS(firstExample.textContent.trim());
+      playPronunciation(null, firstExample.textContent, { serverTTS: true });
     }
   }
 
@@ -140,7 +112,7 @@
     }
     const ttsBtn = e.target.closest("[data-play-tts]");
     if (ttsBtn) {
-      playTTS(ttsBtn.dataset.playTts || "");
+      playTTS(ttsBtn.dataset.playTts);
       return;
     }
     const animBtn = e.target.closest("[data-animate-svg]");
@@ -162,6 +134,7 @@
 
   document.addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.altKey || e.metaKey) return;
+    if (document.getElementById("gamepad-menu")?.open) return;
     if (window.MandarimNav && typeof window.MandarimNav.isDrawerOpen === "function" && window.MandarimNav.isDrawerOpen()) {
       return;
     }
@@ -222,10 +195,38 @@
     syncReviewDurations();
   });
 
+  function stageChanged() {
+    window.__mlabCardShownAt = Date.now();
+    clearInterval(strokeAnimTimer);
+  }
+
   document.body.addEventListener("htmx:afterSwap", (e) => {
-    if (e.detail?.target?.id === "study-stage") {
-      window.__mlabCardShownAt = Date.now();
-      clearInterval(strokeAnimTimer);
-    }
+    if (e.detail?.target?.id === "study-stage") stageChanged();
+  });
+  document.addEventListener("submit", syncReviewDurations, true);
+  bindStudyDraft(stageChanged);
+
+  bindGamepad({
+    study() {
+      if (!document.getElementById("study-stage")) return null;
+      return {
+        answer(rating) {
+          const back = document.getElementById("card-back");
+          if (back?.classList.contains("hidden")) revealAnswer();
+          else document.getElementById(`rate-btn-${rating}`)?.click();
+        },
+        audio: playCardAudio,
+        undo: () => document.querySelector("[data-review-undo]:not([hidden])")?.click(),
+      };
+    },
+    close(layer) {
+      if (layer?.id === "pleco-overlay") return window.MandarimPleco?.closeOverlay();
+      if (layer?.id === "app-drawer") return window.MandarimNav?.closeDrawer();
+      if (layer?.id === "study-nav-popover") return document.getElementById("nav-study-btn")?.click();
+      if (layer?.id === "chat-nav-popover") return document.getElementById("nav-chat-btn")?.click();
+      if (layer) return layer.querySelector("[data-gamepad-close], button[aria-label^=Fechar], button[title^=Fechar]")?.click();
+      if (document.referrer && new URL(document.referrer).origin === location.origin) history.back();
+      else if (location.pathname !== "/") location.assign("/");
+    },
   });
 })();

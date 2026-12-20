@@ -12,6 +12,7 @@ import (
 // DictionaryEntryData bundles 3-layer detail, writing pad SVG strokes, confusables, compound words, and Tatoeba i+1 sentences.
 type DictionaryEntryData struct {
 	Surface      string
+	Sentence     string
 	FocusChar    string
 	TargetID     string
 	FeedbackID   string
@@ -22,6 +23,13 @@ type DictionaryEntryData struct {
 	Confusables  []dictionary.ConfusableHint
 	FamilyWords  []dictionary.SearchHit
 	Examples     []supabase.ExampleSentence
+}
+
+func dictionarySentenceQuery(d DictionaryEntryData) string {
+	if d.Sentence == "" {
+		return ""
+	}
+	return "&sentence=" + url.QueryEscape(d.Sentence)
 }
 
 func entryTargetSel(d DictionaryEntryData) string {
@@ -217,6 +225,7 @@ templ DictionaryEntryDetail(d DictionaryEntryData) {
 							<input type="hidden" name="traditional" value={ d.Word.Traditional }/>
 							<input type="hidden" name="pinyin" value={ d.Word.Pinyin }/>
 							<input type="hidden" name="meanings_en" value={ joinStrings(d.Word.MeaningsEN, "||") }/>
+							<input type="hidden" name="sentence" value={ d.Sentence }/>
 							<button class="btn btn-primary btn-sm" type="submit">
 								{ forceStudyVocabLabel(d.Word.HSKLevelMin) }
 							</button>
@@ -257,7 +266,7 @@ templ DictionaryEntryDetail(d DictionaryEntryData) {
 						<button
 							type="button"
 							class={ "hanzi-chip-btn", templ.KV("active-dict-tile", h.Literal == d.FocusChar) }
-							hx-get={ "/dictionary/entry?q=" + url.QueryEscape(d.Surface) + "&char=" + url.QueryEscape(h.Literal) + entryTargetQuery(d) }
+							hx-get={ "/dictionary/entry?q=" + url.QueryEscape(d.Surface) + "&char=" + url.QueryEscape(h.Literal) + entryTargetQuery(d) + dictionarySentenceQuery(d) }
 							hx-target={ entryTargetSel(d) }
 							hx-swap="innerHTML"
 						>
@@ -322,7 +331,11 @@ templ DictionaryEntryDetail(d DictionaryEntryData) {
 					} else {
 						<form hx-post="/dictionary/mine-hanzi" hx-target={ entryFeedbackSel(d) } hx-swap="innerHTML">
 							<input type="hidden" name="literal" value={ d.ActiveDetail.Literal }/>
-							<input type="hidden" name="sentence" value={ d.Surface }/>
+							if d.Sentence != "" {
+								<input type="hidden" name="sentence" value={ d.Sentence }/>
+							} else {
+								<input type="hidden" name="sentence" value={ d.Surface }/>
+							}
 							<button class="btn btn-blue btn-sm" type="submit">
 								＋ Incluir Hanzi ({ d.ActiveDetail.Literal })
 							</button>
@@ -393,7 +406,7 @@ templ DictionaryEntryDetail(d DictionaryEntryData) {
 					for _, ex := range d.Examples {
 						<div class="example-item">
 							<div class="example-zh-row">
-								<span class="example-zh">{ ex.ChineseText }</span>
+								<span class="example-zh" data-pleco-text tabindex="0">{ ex.ChineseText }</span>
 								if ex.IsIPlusOne {
 									<span class="badge hanzi">i+1 · { fmt.Sprintf("%d%%", ex.KnownPercent) }</span>
 								}

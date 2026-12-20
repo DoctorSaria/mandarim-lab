@@ -26,12 +26,13 @@ generate: ## Gera código Go a partir dos templates Templ (web/)
 		echo "Aviso: 'templ' não encontrado no PATH. Pulando templ generate."; \
 	fi
 
-wasm: ## Compila o motor FSRS v5 em Go para WebAssembly (PWA standalone apps/pwa/)
+wasm: ## Compila o motor FSRS 6 em Go para WebAssembly (PWA standalone apps/pwa/)
 	@mkdir -p apps/pwa/wasm
 	@cp "$$(go env GOROOT)/lib/wasm/wasm_exec.js" apps/pwa/wasm/wasm_exec.js
 	GOOS=js GOARCH=wasm go build -ldflags="-s -w" -o apps/pwa/wasm/fsrs.wasm ./cmd/wasm
 
 pwa-build: wasm ## Prepara o diretório estático apps/pwa/ para teste ou deploy no GitHub Pages
+	@cp web/static/js/audio.js web/static/js/gamepad.js web/static/js/pleco_context.js apps/pwa/js/
 	@if [ ! -f apps/pwa/config.js ]; then cp apps/pwa/config.example.js apps/pwa/config.js; fi
 	@echo "[pwa-build] apps/pwa/ pronto para deploy ou preview."
 

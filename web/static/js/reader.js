@@ -1,3 +1,5 @@
+import { playPronunciation } from "./audio.js";
+
 (function () {
   "use strict";
 
@@ -28,58 +30,8 @@
     }
   }
 
-  let activeReaderAudio = null;
-
-  function playServerTTS(text) {
-    if (!text) {
-      speakTTS(text);
-      return;
-    }
-    if (activeReaderAudio) {
-      activeReaderAudio.pause();
-      activeReaderAudio = null;
-    }
-    const a = new Audio(`/api/v1/tts?text=${encodeURIComponent(text)}`);
-    activeReaderAudio = a;
-    let fellBack = false;
-    const fallback = () => {
-      if (fellBack) return;
-      fellBack = true;
-      speakTTS(text);
-    };
-    a.onerror = fallback;
-    const p = a.play();
-    if (p && typeof p.catch === "function") {
-      p.catch(fallback);
-    }
-  }
-
   function speakZh(text, audioId) {
-    if (audioId) {
-      const el = document.getElementById(audioId);
-      if (el && el.getAttribute("src")) {
-        el.currentTime = 0;
-        const p = el.play();
-        if (p && typeof p.catch === "function") {
-          p.catch(() => playServerTTS(text));
-        }
-        return;
-      }
-    }
-    playServerTTS(text);
-  }
-
-  function speakTTS(text) {
-    if (!text || !("speechSynthesis" in window)) return;
-    try {
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = "zh-CN";
-      u.rate = 0.92;
-      window.speechSynthesis.speak(u);
-    } catch {
-      // Ignore speechSynthesis errors in headless environments
-    }
+    playPronunciation(document.getElementById(audioId), text, { serverTTS: true, voiceRate: 0.92 });
   }
 
   async function translateSentence(btn) {

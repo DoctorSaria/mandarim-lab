@@ -2,6 +2,7 @@ package localdb
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -11,6 +12,46 @@ import (
 	"github.com/rubuska/mandarim-lab/internal/srs"
 	"github.com/rubuska/mandarim-lab/internal/supabase"
 )
+
+func TestProvisionalStudyReviewUsesOneSlotAndCommitsOnce(t *testing.T) {
+	ctx := context.Background()
+	st, engine, userID := seedTestLocalStore(t)
+	cfg := domain.DefaultUserSettings(userID)
+	cfg.DailyNewHanziLimit = 1
+	if err := st.UpdateUserSettings(ctx, userID, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if count, _, err := st.UnlockHSKBatch(ctx, userID, 1, "hanzi", 2); err != nil || count != 2 {
+		t.Fatalf("destrave = %d, %v", count, err)
+	}
+	first, err := st.GetNextStudyCard(ctx, userID, "hanzi", engine)
+	if err != nil || first == nil {
+		t.Fatalf("primeiro card = %+v, %v", first, err)
+	}
+	next, err := st.GetNextStudyCard(ctx, userID, "hanzi", engine, first.Card.ID)
+	if err != nil || next != nil {
+		t.Fatalf("a nota provisória deve reservar o último slot: %+v, %v", next, err)
+	}
+	again, err := st.GetNextStudyCard(ctx, userID, "hanzi", engine)
+	if err != nil || again == nil || again.Card.ID != first.Card.ID || again.Card.Reps != 0 {
+		t.Fatalf("prévia alterou o estado do card: %+v, %v", again, err)
+	}
+	attempt := domain.ReviewAttempt{ID: "cb7ed72b-c3d7-4f09-9656-8998b6e4ffc1", Version: first.Card.UpdatedAt}
+	for i := 0; i < 2; i++ {
+		saved, err := st.SubmitCardReview(ctx, userID, first.Card.ID, srs.RatingGood, 1000, attempt)
+		if err != nil || saved.Reps != 1 {
+			t.Fatalf("confirmação %d = %+v, %v", i, saved, err)
+		}
+	}
+	attempt.ID = "98d12763-31bd-4141-8ac3-8f4e572df409"
+	if _, err := st.SubmitCardReview(ctx, userID, first.Card.ID, srs.RatingEasy, 1000, attempt); !errors.Is(err, domain.ErrReviewConflict) {
+		t.Fatalf("uma segunda nota da versão antiga deve falhar, recebeu %v", err)
+	}
+	var logs int
+	if err := st.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM review_logs WHERE card_id = ?`, first.Card.ID).Scan(&logs); err != nil || logs != 1 {
+		t.Fatalf("histórico = %d, %v", logs, err)
+	}
+}
 
 func seedTestLocalStore(t *testing.T) (*Store, *dictionary.Engine, string) {
 	t.Helper()
@@ -207,7 +248,6 @@ func TestLocalStoreEnrichQueries(t *testing.T) {
 	}
 }
 
-
 func TestLocalStoreReaderTextsAndFSRSAnalytics(t *testing.T) {
 	ctx := context.Background()
 	st, _, userID := seedTestLocalStore(t)
@@ -261,7 +301,6 @@ func TestLocalStoreReaderTextsAndFSRSAnalytics(t *testing.T) {
 		t.Fatalf("expected 0 reader texts after delete, got %d err=%v", len(listAfter), err)
 	}
 }
-
 
 func TestLocalStoreProgressiveGamesAndCustomSentences(t *testing.T) {
 	ctx := context.Background()
@@ -365,5 +404,71 @@ func TestMineVocabNoDuplicatesCatalogGuardAndStartupDedup(t *testing.T) {
 	}
 	if meaningCount != 1 || maxReps != 5 {
 		t.Fatalf("expected 1 deduplicated meaning card keeping reps=5, got count=%d maxReps=%d", meaningCount, maxReps)
+	}
+}
+
+func TestStudySeparatesAudioAndRetiresWriting(t *testing.T) {
+	ctx := context.Background()
+	st, engine, userID := seedTestLocalStore(t)
+	cfg := domain.DefaultUserSettings(userID)
+	cfg.EnforceHanziFirstGate = false
+	cfg.DailyReviewLimit = 1
+	if err := st.UpdateUserSettings(ctx, userID, cfg); err != nil {
+		t.Fatal(err)
+	}
+	// Reproduce a database and a session created before writing was retired.
+	now := formatTimeUTC(time.Now().UTC().Add(-time.Minute))
+	_, err := st.DB().ExecContext(ctx, `
+		UPDATE user_settings SET enabled_hanzi_facets = '["meaning","write"]' WHERE user_id = ?;
+	`, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = st.DB().ExecContext(ctx, `
+		INSERT INTO cards (id, user_id, subject_type, hanzi_literal, vocab_id, facet, state, due_at, reps, stability, created_at, updated_at)
+		VALUES
+			('legacy-write', ?, 'hanzi', '水', '', 'write', 'review', ?, 3, 7, ?, ?),
+			('existing-audio', ?, 'vocab', '', '22222222-2222-4222-8222-222222222222', 'audio', 'review', ?, 4, 8, ?, ?),
+			('existing-meaning', ?, 'vocab', '', '22222222-2222-4222-8222-222222222222', 'meaning', 'review', ?, 5, 9, ?, ?)
+	`, userID, now, now, now, userID, now, now, now, userID, now, now, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []struct{ mode, id string }{
+		{mode: "hanzi"},
+		{mode: "all", id: "existing-meaning"},
+		{mode: "audio", id: "existing-audio"},
+	} {
+		card, err := st.GetNextStudyCard(ctx, userID, want.mode, engine)
+		if err != nil || (want.id == "" && card != nil) || (want.id != "" && (card == nil || card.Card.ID != want.id)) {
+			t.Fatalf("modo %s: card=%+v, erro=%v", want.mode, card, err)
+		}
+		if want.mode == "audio" && (card.Card.Reps != 4 || card.Pending != 1) {
+			t.Fatalf("estado da escuta: %+v", card)
+		}
+	}
+	if _, err := st.SubmitCardReview(ctx, userID, "legacy-write", srs.RatingGood, 100); err != nil {
+		t.Fatalf("revisão em trânsito da escrita: %v", err)
+	}
+	if _, err := st.SubmitCardReview(ctx, userID, "existing-meaning", srs.RatingGood, 100); err != nil {
+		t.Fatal(err)
+	}
+	card, err := st.GetNextStudyCard(ctx, userID, "audio", engine)
+	if err != nil || card == nil || card.Card.ID != "existing-audio" {
+		t.Fatalf("a revisão de significado consumiu a fila de áudio: %+v, %v", card, err)
+	}
+	for _, filter := range []string{"all", "audio"} {
+		items, err := st.ListUserCards(ctx, userID, "", filter, 10)
+		if err != nil || len(items) != 1 || (items[0].Facet == domain.FacetAudio) != (filter == "audio") {
+			t.Fatalf("coleção %s: %+v, %v", filter, items, err)
+		}
+	}
+	count, _, err := st.UnlockHSKBatch(ctx, userID, 1, "hanzi", 3)
+	if err != nil || count != 3 {
+		t.Fatalf("destrave após aposentar escrita: %d, %v", count, err)
+	}
+	var writingCount int
+	if err := st.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM cards WHERE user_id = ? AND facet = 'write'`, userID).Scan(&writingCount); err != nil || writingCount != 1 {
+		t.Fatalf("cards de escrita: %d, %v", writingCount, err)
 	}
 }

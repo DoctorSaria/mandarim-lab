@@ -21,19 +21,19 @@ func (s *Store) GetUserSettings(ctx context.Context, userID string) (domain.User
 		return cfg, nil
 	}
 	var enforceGate, showTrad, showZhuyin int
-	var weightsJSON, hFacetsJSON, vFacetsJSON string
+	var weightsJSON, vFacetsJSON string
 	err := s.db.QueryRowContext(ctx, `
 		SELECT
 			daily_new_hanzi_limit, daily_new_vocab_limit, daily_review_limit,
 			enforce_hanzi_first_gate, hanzi_unlock_min_stability, desired_retention,
-			fsrs_weights, enabled_hanzi_facets, enabled_vocab_facets,
+			fsrs_weights, enabled_vocab_facets,
 			show_traditional, show_zhuyin
 		FROM user_settings
 		WHERE user_id = ?
 	`, userID).Scan(
 		&cfg.DailyNewHanziLimit, &cfg.DailyNewVocabLimit, &cfg.DailyReviewLimit,
 		&enforceGate, &cfg.HanziUnlockMinStab, &cfg.DesiredRetention,
-		&weightsJSON, &hFacetsJSON, &vFacetsJSON,
+		&weightsJSON, &vFacetsJSON,
 		&showTrad, &showZhuyin,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -45,15 +45,8 @@ func (s *Store) GetUserSettings(ctx context.Context, userID string) (domain.User
 	cfg.EnforceHanziFirstGate = enforceGate != 0
 	cfg.ShowTraditional = showTrad != 0
 	cfg.ShowZhuyin = showZhuyin != 0
-	if w := unmarshalFloat64Slice(weightsJSON); len(w) == 19 {
-		cfg.FSRSWeights = w
-	}
-	if hf := unmarshalStringSlice(hFacetsJSON); len(hf) > 0 {
-		cfg.EnabledHanziFacets = nil
-		for _, f := range hf {
-			cfg.EnabledHanziFacets = append(cfg.EnabledHanziFacets, domain.CardFacet(f))
-		}
-	}
+	weights := domain.ResolveFSRSWeights(unmarshalFloat64Slice(weightsJSON))
+	cfg.FSRSWeights = weights[:]
 	if vf := unmarshalStringSlice(vFacetsJSON); len(vf) > 0 {
 		cfg.EnabledVocabFacets = nil
 		for _, f := range vf {
@@ -66,7 +59,7 @@ func (s *Store) GetUserSettings(ctx context.Context, userID string) (domain.User
 // UpdateUserSettings persists FSRS preferences locally and queues a sync_outbox event atomically.
 func (s *Store) UpdateUserSettings(ctx context.Context, userID string, cfg domain.UserSettings) error {
 	cfg = domain.NormalizeUserSettings(cfg)
-	hFacets := domain.FacetsToStrings(cfg.EnabledHanziFacets, []string{"meaning", "write"})
+	hFacets := domain.FacetsToStrings(cfg.EnabledHanziFacets, []string{"meaning"})
 	vFacets := domain.FacetsToStrings(cfg.EnabledVocabFacets, []string{"meaning", "audio"})
 	nowStr := formatTimeUTC(time.Now().UTC())
 
@@ -150,6 +143,7 @@ func (s *Store) GetDashboardStats(ctx context.Context, userID string) (supabase.
 		LEFT JOIN vocab_items v ON v.id = c.vocab_id
 		LEFT JOIN hanzi h ON h.literal = c.hanzi_literal
 		WHERE c.user_id = ? AND c.is_suspended = 0 AND c.is_buried = 0
+		  AND c.facet NOT IN ('write', 'audio')
 	`, userID)
 	if err != nil {
 		return stats, err
@@ -239,6 +233,7 @@ func (s *Store) GetDashboardStats(ctx context.Context, userID string) (supabase.
 		FROM cards c
 		WHERE c.user_id = ? AND c.subject_type = 'vocab' AND c.state = 'new'
 		  AND c.is_suspended = 0 AND c.is_buried = 0
+		  AND c.facet NOT IN ('write', 'audio')
 	`, boolToInt(cfg.EnforceHanziFirstGate), userID, cfg.HanziUnlockMinStab,
 		boolToInt(cfg.EnforceHanziFirstGate), userID, cfg.HanziUnlockMinStab,
 		userID).Scan(&stats.VocabNewEligible, &stats.VocabNewGated); err != nil {
@@ -246,7 +241,8 @@ func (s *Store) GetDashboardStats(ctx context.Context, userID string) (supabase.
 	}
 
 	if err := s.db.QueryRowContext(ctx, `
-		SELECT COUNT(*) FROM review_logs WHERE user_id = ? AND reviewed_at >= ?
+		SELECT COUNT(*) FROM review_logs rl LEFT JOIN cards c ON c.id = rl.card_id
+		WHERE rl.user_id = ? AND rl.reviewed_at >= ? AND COALESCE(c.facet, 'meaning') <> 'write'
 	`, userID, dayStart).Scan(&stats.ReviewedToday); err != nil {
 		return stats, err
 	}
@@ -332,7 +328,7 @@ func (s *Store) GetDashboardStats(ctx context.Context, userID string) (supabase.
 		SELECT rl.reviewed_at, rl.rating, rl.state_before, COALESCE(c.subject_type, ''), rl.review_duration_ms
 		FROM review_logs rl
 		LEFT JOIN cards c ON c.id = rl.card_id
-		WHERE rl.user_id = ? AND rl.reviewed_at >= ?
+		WHERE rl.user_id = ? AND rl.reviewed_at >= ? AND COALESCE(c.facet, 'meaning') <> 'write'
 	`, userID, sinceWindow)
 	if err != nil {
 		return stats, err
@@ -394,7 +390,7 @@ func (s *Store) computeStreakDays(ctx context.Context, userID string) (int, erro
 }
 
 // GetNextStudyCard selects and hydrates the next study card following Hanzi-First priorities.
-func (s *Store) GetNextStudyCard(ctx context.Context, userID, mode string, engine *dictionary.Engine) (*supabase.StudyCard, error) {
+func (s *Store) GetNextStudyCard(ctx context.Context, userID, mode string, engine *dictionary.Engine, skip ...string) (*supabase.StudyCard, error) {
 	cfg, err := s.GetUserSettings(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -405,29 +401,40 @@ func (s *Store) GetNextStudyCard(ctx context.Context, userID, mode string, engin
 	aheadStr := formatTimeUTC(now.Add(15 * time.Minute))
 	dayStart := now.Format(time.DateOnly)
 	dayEnd := now.AddDate(0, 0, 1).Format(time.DateOnly)
+	audio := mode == "audio"
+	previous := ""
+	if len(skip) > 0 {
+		previous = skip[0]
+	}
 
 	var newHanziToday, newVocabToday, reviewsToday int
 	if err := s.db.QueryRowContext(ctx, `
 		SELECT
-			COALESCE(SUM(CASE WHEN rl.state_before = 'new' AND c.subject_type = 'hanzi' THEN 1 ELSE 0 END), 0),
-			COALESCE(SUM(CASE WHEN rl.state_before = 'new' AND c.subject_type = 'vocab' THEN 1 ELSE 0 END), 0),
+			COUNT(*) FILTER (WHERE state_before = 'new' AND subject_type = 'hanzi'),
+			COUNT(*) FILTER (WHERE state_before = 'new' AND subject_type = 'vocab'),
 			COUNT(*)
-		FROM review_logs rl
-		JOIN cards c ON c.id = rl.card_id
-		WHERE rl.user_id = ? AND rl.reviewed_at >= ? AND rl.reviewed_at < ?
-	`, userID, dayStart, dayEnd).Scan(&newHanziToday, &newVocabToday, &reviewsToday); err != nil {
+		FROM (
+			SELECT rl.state_before, c.subject_type
+			FROM review_logs rl JOIN cards c ON c.id = rl.card_id
+			WHERE rl.user_id = ? AND rl.reviewed_at >= ? AND rl.reviewed_at < ?
+			  AND c.facet <> 'write' AND (c.facet = 'audio') = ?
+			UNION ALL
+			SELECT state, subject_type FROM cards
+			WHERE id = ? AND user_id = ? AND facet <> 'write' AND (facet = 'audio') = ?
+		)
+	`, userID, dayStart, dayEnd, boolToInt(audio), previous, userID, boolToInt(audio)).Scan(&newHanziToday, &newVocabToday, &reviewsToday); err != nil {
 		return nil, err
 	}
 
 	allowNewHanzi := (mode == "all" || mode == "hanzi") && newHanziToday < int(cfg.DailyNewHanziLimit)
-	allowNewVocab := (mode == "all" || mode == "vocab") && newVocabToday < int(cfg.DailyNewVocabLimit)
+	allowNewVocab := (mode == "all" || mode == "vocab" || audio) && newVocabToday < int(cfg.DailyNewVocabLimit)
 	allowReview := reviewsToday < int(cfg.DailyReviewLimit)
 
 	var subjFilter string
 	switch mode {
 	case "hanzi":
 		subjFilter = "AND c.subject_type = 'hanzi'"
-	case "vocab":
+	case "vocab", "audio":
 		subjFilter = "AND c.subject_type = 'vocab'"
 	}
 
@@ -436,11 +443,16 @@ func (s *Store) GetNextStudyCard(ctx context.Context, userID, mode string, engin
 			c.id, c.user_id, c.subject_type, c.hanzi_literal, c.vocab_id, c.sentence_id,
 			c.facet, c.state, c.due_at, c.stability, c.difficulty,
 			c.elapsed_days, c.scheduled_days, c.reps, c.lapses, c.learning_step,
-			c.last_review_at, c.is_suspended, c.is_buried, c.created_at, c.updated_at
+			c.last_review_at, c.is_suspended, c.is_buried, c.created_at, c.updated_at,
+			COUNT(*) OVER (),
+			COUNT(*) FILTER (WHERE c.state = 'new') OVER (),
+			COUNT(*) FILTER (WHERE c.state = 'review') OVER ()
 		FROM cards c
 		LEFT JOIN hanzi h ON c.subject_type = 'hanzi' AND h.literal = c.hanzi_literal
 		LEFT JOIN vocab_items v ON c.subject_type = 'vocab' AND v.id = c.vocab_id
 		WHERE c.user_id = ? AND c.is_suspended = 0 AND c.is_buried = 0
+		  AND c.id <> ?
+		  AND c.facet <> 'write' AND (c.facet = 'audio') = ?
 		  %s
 		  AND (
 			(c.state IN ('learning', 'relearning') AND c.due_at <= ?)
@@ -468,6 +480,7 @@ func (s *Store) GetNextStudyCard(ctx context.Context, userID, mode string, engin
 				ELSE 5
 			END ASC,
 			CASE WHEN c.subject_type = 'hanzi' THEN 0 ELSE 1 END ASC,
+			CASE WHEN c.facet = 'audio' THEN random() END,
 			CASE WHEN c.state = 'new' AND c.learning_step > 0 THEN 0 ELSE COALESCE(NULLIF(h.hsk_level_min, 0), NULLIF(v.hsk_level_min, 0), 99) END ASC,
 			c.due_at ASC,
 			c.created_at ASC
@@ -475,13 +488,14 @@ func (s *Store) GetNextStudyCard(ctx context.Context, userID, mode string, engin
 	`, subjFilter)
 
 	row := s.db.QueryRowContext(ctx, query,
-		userID, aheadStr,
+		userID, previous, boolToInt(audio), aheadStr,
 		boolToInt(allowReview), nowStr,
 		boolToInt(allowNewHanzi),
 		boolToInt(allowNewVocab), boolToInt(cfg.EnforceHanziFirstGate), userID, cfg.HanziUnlockMinStab,
 		nowStr, nowStr,
 	)
-	card, err := scanLocalCardRow(row)
+	var pending, pendingNew, pendingReview int
+	card, err := scanLocalCardRow(row, &pending, &pendingNew, &pendingReview)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -489,7 +503,14 @@ func (s *Store) GetNextStudyCard(ctx context.Context, userID, mode string, engin
 		return nil, err
 	}
 
-	return s.hydrateStudyCard(ctx, userID, card, cfg, engine)
+	study, err := s.hydrateStudyCard(ctx, userID, card, cfg, engine)
+	if err != nil {
+		return nil, err
+	}
+	if audio {
+		study.Pending = domain.CapAudioPending(cfg, pending, pendingNew, pendingReview, newVocabToday, reviewsToday)
+	}
+	return study, nil
 }
 
 func (s *Store) hydrateStudyCard(ctx context.Context, userID string, card domain.Card, cfg domain.UserSettings, engine *dictionary.Engine) (*supabase.StudyCard, error) {
@@ -587,7 +608,7 @@ func (s *Store) loadSentenceByID(ctx context.Context, sentenceID string) (domain
 }
 
 // SubmitCardReview executes a local FSRS review and queues card + review_log outbox entries atomically.
-func (s *Store) SubmitCardReview(ctx context.Context, userID, cardID string, rating srs.Rating, durationMs int32) (domain.Card, error) {
+func (s *Store) SubmitCardReview(ctx context.Context, userID, cardID string, rating srs.Rating, durationMs int32, attempts ...domain.ReviewAttempt) (domain.Card, error) {
 	cfg, err := s.GetUserSettings(ctx, userID)
 	if err != nil {
 		return domain.Card{}, err
@@ -616,11 +637,28 @@ func (s *Store) SubmitCardReview(ctx context.Context, userID, cardID string, rat
 		return domain.Card{}, err
 	}
 
+	reviewID := newUUID()
+	if len(attempts) > 0 {
+		attempt := attempts[0]
+		var alreadySaved bool
+		if err := tx.QueryRowContext(ctx, `
+			SELECT EXISTS (SELECT 1 FROM review_logs WHERE id = ? AND card_id = ? AND user_id = ?)
+		`, attempt.ID, cardID, userID).Scan(&alreadySaved); err != nil {
+			return domain.Card{}, fmt.Errorf("falha ao verificar revisão confirmada: %w", err)
+		}
+		if alreadySaved {
+			return card, nil
+		}
+		if !card.UpdatedAt.Equal(attempt.Version) || card.IsSuspended || card.IsBuried {
+			return domain.Card{}, domain.ErrReviewConflict
+		}
+		reviewID = attempt.ID
+	}
 	res, err := sched.Review(card, rating, time.Now().UTC(), durationMs)
 	if err != nil {
 		return domain.Card{}, err
 	}
-	res.ReviewLog.ID = newUUID()
+	res.ReviewLog.ID = reviewID
 
 	if err := persistReviewInTx(ctx, tx, res.Card, res.ReviewLog); err != nil {
 		return domain.Card{}, err
@@ -712,15 +750,16 @@ func (s *Store) ListUserCards(ctx context.Context, userID, search, filter string
 		LEFT JOIN hanzi h ON c.subject_type = 'hanzi' AND h.literal = c.hanzi_literal
 		LEFT JOIN vocab_items v ON c.subject_type = 'vocab' AND v.id = c.vocab_id
 		WHERE c.user_id = ?
+		  AND c.facet <> 'write' AND (c.facet = 'audio') = ?
 		  AND (
 			? = 'all' OR ? = ''
 			OR (? = 'hanzi' AND c.subject_type = 'hanzi')
-			OR (? = 'vocab' AND c.subject_type = 'vocab')
+			OR (? IN ('vocab', 'audio') AND c.subject_type = 'vocab')
 			OR (? = 'gated' AND c.subject_type = 'vocab' AND ?)
 		  )
 		ORDER BY c.created_at DESC
 		LIMIT 300
-	`, userID, filter, filter, filter, filter, filter, boolToInt(cfg.EnforceHanziFirstGate))
+	`, userID, boolToInt(filter == "audio"), filter, filter, filter, filter, filter, boolToInt(cfg.EnforceHanziFirstGate))
 	if err != nil {
 		return nil, err
 	}
@@ -826,16 +865,17 @@ type rowScanner interface {
 	Scan(dest ...any) error
 }
 
-func scanLocalCardRow(row rowScanner) (domain.Card, error) {
+func scanLocalCardRow(row rowScanner, extra ...any) (domain.Card, error) {
 	var c domain.Card
 	var subj, facet, state, dueStr, lastRevStr, createdStr, updatedStr string
 	var susp, buried int
-	err := row.Scan(
+	dest := []any{
 		&c.ID, &c.UserID, &subj, &c.HanziLiteral, &c.VocabID, &c.SentenceID,
 		&facet, &state, &dueStr, &c.Stability, &c.Difficulty,
 		&c.ElapsedDays, &c.ScheduledDays, &c.Reps, &c.Lapses, &c.LearningStep,
 		&lastRevStr, &susp, &buried, &createdStr, &updatedStr,
-	)
+	}
+	err := row.Scan(append(dest, extra...)...)
 	if err != nil {
 		return c, err
 	}

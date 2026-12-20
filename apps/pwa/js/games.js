@@ -565,7 +565,7 @@ export function initGamesModule({ getCards, playAudio, mineHanzi, mineVocab, onL
     const chipsHTML = q.chips
       .map(
         (c, i) => `
-        <button type="button" class="mine-tok-btn ${c.isKnown ? "is-known" : "is-new"} ${inspectedChipIdx === i ? "is-active" : ""}" data-mine-chip="${i}">
+        <button type="button" class="mine-tok-btn ${c.isKnown ? "is-known" : "is-new"} ${inspectedChipIdx === i ? "is-active" : ""}" data-mine-chip="${i}" data-pleco-word="${escapeHTML(c.text)}" data-pleco-sentence="${escapeHTML(q.tts || q.answer)}">
           <span>${escapeHTML(c.text)}</span>
           ${c.pinyin ? `<small>${escapeHTML(c.pinyin)}</small>` : ""}
           ${!c.isKnown ? `<em class="mine-dot">+</em>` : ""}

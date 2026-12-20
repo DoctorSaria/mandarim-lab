@@ -1,3 +1,5 @@
+import { playPronunciation } from "./audio.js";
+
 (function () {
   "use strict";
 
@@ -14,7 +16,6 @@
   let chosenTokenIndices = [];
   let typingHintVisible = false;
   let typingResult = null;
-  let activeAudio = null;
   let activeMiningTokenIdx = -1;
 
   function escapeHTML(str) {
@@ -25,60 +26,8 @@
       .replace(/"/g, "&quot;");
   }
 
-  function speakZh(text) {
-    if (!text || !("speechSynthesis" in window)) return;
-    try {
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = "zh-CN";
-      u.rate = 0.88;
-      window.speechSynthesis.speak(u);
-    } catch {
-      // Ignore synthesis restrictions
-    }
-  }
-
   function playAudioChain(audioURL, ttsText) {
-    if (activeAudio) {
-      activeAudio.pause();
-      activeAudio = null;
-    }
-
-    const playServerTTS = () => {
-      if (!ttsText) return;
-      const ttsURL = `/api/v1/tts?text=${encodeURIComponent(ttsText)}`;
-      const t = new Audio(ttsURL);
-      activeAudio = t;
-      let fellBack = false;
-      const fallback = () => {
-        if (fellBack) return;
-        fellBack = true;
-        speakZh(ttsText);
-      };
-      t.onerror = fallback;
-      const p = t.play();
-      if (p && typeof p.catch === "function") {
-        p.catch(fallback);
-      }
-    };
-
-    if (audioURL) {
-      const a = new Audio(audioURL);
-      activeAudio = a;
-      let fellBack = false;
-      const fallback = () => {
-        if (fellBack) return;
-        fellBack = true;
-        playServerTTS();
-      };
-      a.onerror = fallback;
-      const p = a.play();
-      if (p && typeof p.catch === "function") {
-        p.catch(fallback);
-      }
-      return;
-    }
-    playServerTTS();
+    playPronunciation(audioURL, ttsText, { serverTTS: true, voiceRate: 0.88 });
   }
 
   function playQuestionAudio(audioURL, ttsText) {
@@ -543,7 +492,7 @@
         const cls = t.is_new ? "is-new-word" : "is-known-word";
         const active = idx === activeMiningTokenIdx ? "is-selected" : "";
         return `
-          <button type="button" class="mine-tok-pill ${cls} ${active}" data-mine-idx="${idx}">
+          <button type="button" class="mine-tok-pill ${cls} ${active}" data-mine-idx="${idx}" data-pleco-word="${escapeHTML(t.text)}" data-pleco-sentence="${escapeHTML(q.tts_text || q.answer_text)}">
             <span>${escapeHTML(t.text)}</span>
             <small>${escapeHTML(t.pinyin || "")}</small>
             ${t.is_new ? `<em class="mine-new-dot">+</em>` : ""}

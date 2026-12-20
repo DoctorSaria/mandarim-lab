@@ -160,9 +160,7 @@ templ RadicalDetailPanel(detail supabase.RadicalDetail, flash string) {
 					<button
 						type="button"
 						class={ "rad-hanzi-tile", "rad-st-" + h.CardStatus }
-						hx-get={ fmt.Sprintf("/web/hanzi/%s/drawer", h.Literal) }
-						hx-target="#radical-hanzi-drawer"
-						hx-swap="innerHTML"
+						data-pleco-word={ h.Literal }
 					>
 						<div class="rad-tile-top">
 							if h.HSKLevelMin > 0 {

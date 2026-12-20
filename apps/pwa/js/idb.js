@@ -116,6 +116,7 @@ export async function idbSaveStudyBundle({ cards, settings, hskProgress, studySt
     const pending = tx.objectStore("pending_reviews").getAll();
     pending.onsuccess = () => run(() => {
       const pendingIDs = new Set(pending.result.map((review) => review.card_id));
+      const draft = tx.objectStore("meta").get(`study_draft_${userID}`);
       const existing = cardStore.getAll();
       existing.onsuccess = () => run(() => {
         const byID = new Map(cards.filter((sc) => sc?.Card?.ID).map((sc) => [sc.Card.ID, sc]));
@@ -124,7 +125,7 @@ export async function idbSaveStudyBundle({ cards, settings, hskProgress, studySt
         for (const { id, data } of existing.result) {
           if (userID && data.Card.UserID && data.Card.UserID !== userID) {
             otherAccounts.push({ id, data });
-          } else if (pendingIDs.has(id)) {
+          } else if (pendingIDs.has(id) || (draft.result?.value?.card.ID === id && !byID.has(id))) {
             byID.set(id, data);
           }
         }
@@ -155,24 +156,50 @@ export function idbAddCardConfusable(cardID, confusable) {
   });
 }
 
-export function idbSaveReview(previousCard, card, item) {
-  return writeTransaction(["cards", "pending_reviews", "daily_reviews"], (tx, run) => {
+export function idbStageStudyReview(draft) {
+  return writeTransaction("meta", (tx, run) => {
+    const meta = tx.objectStore("meta");
+    const key = `study_draft_${draft.item.user_id}`;
+    const request = meta.get(key);
+    request.onsuccess = () => run(() => {
+      if (request.result?.value) throw new Error("Já há uma nota provisória em outra janela.");
+      meta.put({ key, value: draft });
+    });
+  });
+}
+
+export async function idbFinishStudyReview({ previousCard, card, item }, undo = false) {
+  let result = "missing";
+  await writeTransaction(["cards", "pending_reviews", "daily_reviews", "meta"], (tx, run) => {
+    const meta = tx.objectStore("meta");
+    const key = `study_draft_${item.user_id}`;
+    const draft = meta.get(key);
     const store = tx.objectStore("cards");
     const req = store.get(card.ID);
     req.onsuccess = () => run(() => {
+      if (draft.result?.value?.item.log_id !== item.log_id) return;
+      meta.delete(key);
+      if (undo) {
+        result = "undone";
+        return;
+      }
       const row = req.result;
-      if (!row || row.data.Card.UpdatedAt !== previousCard.UpdatedAt || row.data.Card.LastReviewAt !== previousCard.LastReviewAt) {
-        throw new Error("O card foi atualizado em outra janela. Recarregue o app antes de revisar.");
+      if (!row || row.data.Card.UpdatedAt !== previousCard.UpdatedAt || row.data.Card.LastReviewAt !== previousCard.LastReviewAt ||
+          row.data.Card.IsSuspended || row.data.Card.IsBuried) {
+        result = "changed";
+        return;
       }
       row.data.Card = card;
       store.put(row);
       tx.objectStore("pending_reviews").add(item);
       tx.objectStore("daily_reviews").add({
         log_id: item.log_id, user_id: item.user_id, reviewed_at: item.reviewed_at,
-        subject_type: card.SubjectType, state_before: item.state_before,
+        card_id: card.ID, subject_type: card.SubjectType, state_before: item.state_before, facet: card.Facet,
       });
+      result = "saved";
     });
   });
+  return result;
 }
 
 export async function idbRecentReviews(userID, cards) {
@@ -192,10 +219,14 @@ export async function idbRecentReviews(userID, cards) {
   }
   const owned = new Map(cards
     .filter(({ Card }) => !Card.UserID || Card.UserID === userID)
-    .map(({ Card }) => [Card.ID, Card.SubjectType]));
+    .map(({ Card }) => [Card.ID, Card]));
   for (const review of pending) {
-    if (!recent.has(review.log_id) && (review.user_id === userID || (!review.user_id && owned.has(review.card_id)))) {
-      recent.set(review.log_id, { ...review, subject_type: review.subject_type || owned.get(review.card_id) });
+    const card = owned.get(review.card_id);
+    if (review.user_id === userID || (!review.user_id && card)) {
+      const item = recent.get(review.log_id) || review;
+      recent.set(review.log_id, {
+        ...item, subject_type: item.subject_type || card?.SubjectType, facet: item.facet || review.facet || card?.Facet,
+      });
     }
   }
   return Array.from(recent.values());

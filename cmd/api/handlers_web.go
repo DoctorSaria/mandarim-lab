@@ -3,15 +3,18 @@ package main
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
 	"os"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/a-h/templ"
+	"github.com/google/uuid"
 
 	"github.com/rubuska/mandarim-lab/internal/domain"
 	"github.com/rubuska/mandarim-lab/internal/gametranslator"
@@ -85,18 +88,34 @@ func (s *Server) handleUnlockHSK(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleStudyPage(w http.ResponseWriter, r *http.Request) {
 	mode := normalizeStudyMode(r.URL.Query().Get("mode"))
 	userID := userIDFromContext(r.Context())
+	w.Header().Set("Cache-Control", "no-store")
+	preview := r.Header.Get("HX-Request") == "true"
+	previous := ""
+	if preview {
+		previous = r.URL.Query().Get("previous")
+		if previous != "" {
+			if _, err := uuid.Parse(previous); err != nil {
+				http.Error(w, "card anterior inválido", http.StatusBadRequest)
+				return
+			}
+		}
+	}
 
 	stats, err := s.store.GetDashboardStats(r.Context(), userID)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	card, err := s.store.GetNextStudyCard(r.Context(), userID, mode, s.engine)
+	card, err := s.store.GetNextStudyCard(r.Context(), userID, mode, s.engine, previous)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	s.normalizeStudyCardSentences(card)
+	if preview {
+		renderTempl(w, r, http.StatusOK, templates.StudyStage(card, stats, mode, ""))
+		return
+	}
 
 	renderTempl(w, r, http.StatusOK, templates.StudyPage(card, stats, mode))
 }
@@ -123,8 +142,22 @@ func (s *Server) handleSubmitReview(w http.ResponseWriter, r *http.Request) {
 	mode := normalizeStudyMode(r.FormValue("mode"))
 	userID := userIDFromContext(r.Context())
 
-	updated, err := s.store.SubmitCardReview(r.Context(), userID, cardID, srs.Rating(ratingVal), int32(durVal))
+	var attempts []domain.ReviewAttempt
+	if id := r.FormValue("review_id"); id != "" {
+		reviewID, idErr := uuid.Parse(id)
+		version, versionErr := time.Parse(time.RFC3339Nano, r.FormValue("card_version"))
+		if idErr != nil || versionErr != nil {
+			http.Error(w, "revisão provisória inválida", http.StatusBadRequest)
+			return
+		}
+		attempts = append(attempts, domain.ReviewAttempt{ID: reviewID.String(), Version: version})
+	}
+	updated, err := s.store.SubmitCardReview(r.Context(), userID, cardID, srs.Rating(ratingVal), int32(durVal), attempts...)
 	if err != nil {
+		if errors.Is(err, domain.ErrReviewConflict) || (len(attempts) != 0 && errors.Is(err, domain.ErrNotFound)) {
+			http.Error(w, "Este card foi alterado em outra sessão. Atualize a fila.", http.StatusConflict)
+			return
+		}
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -134,6 +167,10 @@ func (s *Server) handleSubmitReview(w http.ResponseWriter, r *http.Request) {
 		s.invalidateUserCaches(userID)
 	}
 	s.triggerSync()
+	if len(attempts) != 0 {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 
 	stats, err := s.store.GetDashboardStats(r.Context(), userID)
 	if err != nil {
@@ -248,9 +285,6 @@ func (s *Server) handleSettingsPost(w http.ResponseWriter, r *http.Request) {
 	cur.EnforceHanziFirstGate = r.FormValue("enforce_hanzi_first_gate") == "true"
 	cur.ShowTraditional = r.FormValue("show_traditional") == "true"
 	cur.ShowZhuyin = r.FormValue("show_zhuyin") == "true"
-	if len(cur.EnabledHanziFacets) == 0 {
-		cur.EnabledHanziFacets = []domain.CardFacet{domain.FacetMeaning, domain.FacetWrite}
-	}
 	if len(cur.EnabledVocabFacets) == 0 {
 		cur.EnabledVocabFacets = []domain.CardFacet{domain.FacetMeaning, domain.FacetAudio}
 	}
@@ -271,7 +305,7 @@ func (s *Server) handleSettingsPost(w http.ResponseWriter, r *http.Request) {
 
 func normalizeStudyMode(raw string) string {
 	switch strings.TrimSpace(raw) {
-	case "hanzi", "vocab":
+	case "hanzi", "vocab", "audio":
 		return strings.TrimSpace(raw)
 	default:
 		return "all"

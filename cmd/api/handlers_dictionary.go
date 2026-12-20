@@ -93,6 +93,7 @@ func (s *Server) handleDictionaryEntry(w http.ResponseWriter, r *http.Request) {
 	}
 
 	data := s.buildDictionaryEntryData(r, userID, surface, focusChar, known)
+	data.Sentence = strings.TrimSpace(r.URL.Query().Get("sentence"))
 	if strings.TrimSpace(r.URL.Query().Get("target")) == "pleco-overlay-body" {
 		data.TargetID = "pleco-overlay-body"
 		data.FeedbackID = "pleco-overlay-feedback"

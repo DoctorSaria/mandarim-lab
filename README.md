@@ -8,7 +8,7 @@ Ecossistema pessoal, modular e de alta performance para estudo de Mandarim (Simp
 
 1. **Core & Backend em Go (`cmd/api`, `cmd/importer`, `internal/`)**
    - Servidor HTTP em Go conectando ao **Supabase** (PostgreSQL via `pgx`, validação Auth JWT e Storage para áudios `.mp3`).
-   - Motor de repetição espaçada **FSRS v5** nativo em Go.
+   - Motor de repetição espaçada **FSRS 6** nativo em Go, também usado offline pelo PWA.
    - CLI Importador capaz de ler pacotes `.apkg` modernos do Anki (`collection.anki21b` comprimido com `zstd` + manifesto Protobuf), **CC-CEDICT** e **Make Me a Hanzi**.
 2. **Frontend Web SRS (`web/`)**
    - Interface de revisão rápida focada em Mandarim (tons coloridos, Pinyin/Zhuyin, áudio nativo, decomposição de Hanzi e palavras compostas) escrita com **Go + Templ + HTMX** e CSS enxuto — zero frameworks JS pesados.

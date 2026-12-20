@@ -37,6 +37,9 @@ cmd/game-translator/mandarim-hud
 *.dylib
 *.wasm
 apps/pwa/config.js
+apps/pwa/js/audio.js
+apps/pwa/js/gamepad.js
+apps/pwa/js/pleco_context.js
 apps/pwa/wasm/
 
 # Go test & coverage

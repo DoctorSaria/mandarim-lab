@@ -178,16 +178,7 @@ func MineHanzi(ctx context.Context, pool *pgxpool.Pool, userID string, req MineH
 		return res, err
 	}
 
-	facets, _, _, err := loadUserCardPrefsTx(ctx, tx, userID)
-	if err != nil {
-		return res, err
-	}
-	if len(req.Facets) > 0 {
-		facets = domain.SanitizeFacets(req.Facets)
-	}
-	if len(facets) == 0 {
-		facets = []string{"meaning"}
-	}
+	facets := []string{"meaning"}
 
 	var sentenceID *string
 	if strings.TrimSpace(req.SentenceText) != "" {
@@ -592,22 +583,25 @@ func insertSentenceTx(
 
 func loadUserCardPrefsTx(ctx context.Context, tx pgx.Tx, userID string) (hanziFacets []string, vocabFacets []string, enforceGate bool, err error) {
 	enforceGate = true
-	hanziFacets = []string{"meaning", "write"}
+	hanziFacets = []string{"meaning"}
 	vocabFacets = []string{"meaning", "audio"}
 
 	err = tx.QueryRow(ctx, `
 		SELECT
-			enabled_hanzi_facets::text[],
 			enabled_vocab_facets::text[],
 			enforce_hanzi_first_gate
 		FROM public.user_settings
 		WHERE user_id = $1::uuid
-	`, userID).Scan(&hanziFacets, &vocabFacets, &enforceGate)
+	`, userID).Scan(&vocabFacets, &enforceGate)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return []string{"meaning", "write"}, []string{"meaning", "audio"}, true, nil
+		return hanziFacets, vocabFacets, true, nil
 	}
 	if err != nil {
 		return nil, nil, true, fmt.Errorf("falha ao consultar preferências de card do usuário: %w", err)
+	}
+	vocabFacets = domain.SanitizeFacets(vocabFacets)
+	if len(vocabFacets) == 0 {
+		vocabFacets = []string{"meaning", "audio"}
 	}
 	return hanziFacets, vocabFacets, enforceGate, nil
 }

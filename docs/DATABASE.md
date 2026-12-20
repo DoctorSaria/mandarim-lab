@@ -168,7 +168,7 @@ A migração [`supabase/migrations/0003_supabase_direct_pwa.sql`](../supabase/mi
 2. **Bucket `mandarim-audio` no Supabase Storage**: leitura pública de `.mp3` para cache offline no celular e upload autenticado via `./bin/importer upload-audio`.
 3. **4 RPCs `SECURITY INVOKER` (RLS ativa via JWT)**:
    - `public.get_mobile_offline_bundle(p_limit INT)`: entrega settings, estatísticas HSK e até 250 cards Hanzi-First hidratados (com traços SVG, sósias e frases Tatoeba).
-   - `public.sync_mobile_reviews(p_reviews JSONB)`: grava `review_logs` idempotentemente (`log_id`) e atualiza `cards` com os parâmetros FSRS v5 calculados pelo Go WASM no celular.
+   - `public.sync_mobile_reviews(p_reviews JSONB)` grava `review_logs` idempotentemente por `log_id` e atualiza `cards` com o estado FSRS calculado pelo Go WASM no celular.
    - `public.unlock_mobile_hsk_batch(p_level SMALLINT, p_target TEXT, p_batch INT)`: destrava novos Hanzi/Palavras HSK direto do celular respeitando o gate Hanzi-First.
    - `public.add_mobile_confusable(p_hanzi_a TEXT, p_hanzi_b TEXT, p_note_pt TEXT)`: registra sósia bidirecional pessoal no banco.
 
@@ -204,3 +204,15 @@ A [migração 0006](../supabase/migrations/0006_learning_sync.sql) adiciona `lea
 - **Exclusões e conflitos** são versionados por data UTC, marcador de exclusão e ID da revisão. O marcador impede que uma versão anterior recoloque um texto ou frase na biblioteca. O histórico de prática é preservado.
 - **Progresso** mantém uma contagem acumulada por frase e dispositivo. A mesclagem soma contagens de dispositivos diferentes e mantém o maior domínio. SQLite e PWA importam seus registros antigos uma vez.
 - **Estudo** recebe o dia UTC, os IDs das revisões e os termos dominados por `get_mobile_study_state()`. Os limites e a compreensão podem usar dados de cards que ficaram fora do pacote offline.
+
+## 11. Filas Cards e Escuta — Migração `0007_study_audio_queue.sql`
+
+A [migração 0007](../supabase/migrations/0007_study_audio_queue.sql) cria novos cards de Hanzi apenas na faceta `meaning` e deixa os cards `write` fora do pacote offline. Os IDs e logs antigos permanecem disponíveis para sincronizar revisões já registradas. Cada card de áudio conserva o ID e os parâmetros FSRS atuais.
+
+O pacote intercala as duas filas. O estado diário inclui a faceta de cada revisão para que Cards e Escuta apliquem seus limites separadamente no desktop e no PWA. A migração deve ser aplicada antes da distribuição do novo PWA.
+
+## 12. Pesos do FSRS 6
+
+A [migração 0008](../supabase/migrations/0008_fsrs6_defaults.sql) atualiza o valor padrão de `user_settings.fsrs_weights` para os 21 pesos do FSRS 6. O Go usa esses mesmos valores quando recebe um vetor legado de 19 pesos, inclusive de um pacote offline já baixado. Um vetor válido de 21 pesos continua em uso. Salvar as preferências persiste os pesos em uso.
+
+O estado de cada card, o vencimento atual e o histórico de avaliações são preservados na migração. A próxima nota usa a estabilidade e a dificuldade existentes para calcular o novo vencimento. Revisões pendentes continuam sincronizando com o estado calculado na hora da nota.

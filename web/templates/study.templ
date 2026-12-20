@@ -3,6 +3,7 @@ package templates
 import (
 	"fmt"
 	"net/url"
+	"time"
 
 	"github.com/rubuska/mandarim-lab/internal/dictionary"
 	"github.com/rubuska/mandarim-lab/internal/domain"
@@ -10,12 +11,35 @@ import (
 )
 
 templ StudyPage(card *supabase.StudyCard, stats supabase.DashboardStats, mode string) {
-	@Layout("Estudar", "study", StudyStage(card, stats, mode, ""))
+	@Layout("Estudar", "study", studyWorkspace(card, stats, mode))
+}
+
+templ studyWorkspace(card *supabase.StudyCard, stats supabase.DashboardStats, mode string) {
+	<div id="study-review-draft" class="study-review-draft" data-study-user={ stats.Settings.UserID }>
+		<span class="gamepad-hint" aria-live="polite"><kbd>View/Select</kbd> Modo <strong data-gamepad-study-mode>Estudo</strong></span>
+		<button class="btn btn-sm btn-ghost" type="button" data-review-undo hidden><kbd class="gamepad-hint gamepad-study-command">LT</kbd> Desfazer nota</button>
+		<button class="btn btn-sm btn-ghost" type="button" data-review-confirm hidden>Salvar nota</button>
+		<span role="status"></span>
+	</div>
+	@StudyStage(card, stats, mode, "")
 }
 
 templ StudyStage(card *supabase.StudyCard, stats supabase.DashboardStats, mode string, toast string) {
-	<div id="study-stage" class="study-wrap">
+	<div id="study-stage" class="study-wrap" data-study-mode={ mode }>
 		<div class="study-meta">
+			if mode == "audio" {
+				<div class="mode-tabs">
+					<a class="btn btn-sm btn-ghost" href="/study">Voltar aos cards</a>
+					<span class="badge">Escuta</span>
+				</div>
+				<span id="study-audio-pending">Áudios disponíveis:
+					if card == nil {
+						<strong>0</strong>
+					} else {
+						<strong>{ fmt.Sprintf("%d", card.Pending) }</strong>
+					}
+				</span>
+			} else {
 			<div class="mode-tabs">
 				<a class={ "btn btn-sm", templ.KV("btn-primary", mode == "all"), templ.KV("btn-ghost", mode != "all") } href="/study?mode=all">Hanzi-First</a>
 				<a class={ "btn btn-sm", templ.KV("btn-blue", mode == "hanzi"), templ.KV("btn-ghost", mode != "hanzi") } href="/study?mode=hanzi">Só Hanzi</a>
@@ -25,6 +49,7 @@ templ StudyStage(card *supabase.StudyCard, stats supabase.DashboardStats, mode s
 				<span>Hanzi: <strong class="num-new">{ fmt.Sprintf("%d", stats.HanziNew) }</strong>+<strong class="num-learn">{ fmt.Sprintf("%d", stats.HanziLearning) }</strong>+<strong class="num-due">{ fmt.Sprintf("%d", stats.HanziDue) }</strong></span>
 				<span style="margin-left: 10px;">Palavras: <strong class="num-new">{ fmt.Sprintf("%d", stats.VocabNewEligible) }</strong>+<strong class="num-learn">{ fmt.Sprintf("%d", stats.VocabLearning) }</strong>+<strong class="num-due">{ fmt.Sprintf("%d", stats.VocabDue) }</strong></span>
 			</div>
+			}
 		</div>
 
 		if toast != "" {
@@ -36,7 +61,7 @@ templ StudyStage(card *supabase.StudyCard, stats supabase.DashboardStats, mode s
 				<h2 style="margin-top: 0; color: var(--gold);">Fila do dia concluída!</h2>
 				<p style="color: var(--muted);">
 					Não há mais cards vencidos ou novos elegíveis neste modo.
-					if stats.VocabNewGated > 0 {
+					if mode != "audio" && stats.VocabNewGated > 0 {
 						<span> Há { fmt.Sprintf("%d", stats.VocabNewGated) } palavras aguardando você aprender seus Hanzi primeiro.</span>
 					}
 				</p>
@@ -95,7 +120,7 @@ templ studyHanziCard(card *supabase.StudyCard, cfg domain.UserSettings, mode str
 		</div>
 
 		<div id="reveal-bar" class="reveal-bar">
-			<button id="btn-show-answer" class="btn btn-primary" type="button">Mostrar Resposta (Espaço / F)</button>
+			<button id="btn-show-answer" class="btn btn-primary" type="button" data-gamepad-grade>Mostrar Resposta (Espaço / F) <kbd class="gamepad-hint gamepad-study-command">A B X Y</kbd></button>
 		</div>
 
 		<div id="card-back" class="card-back hidden">
@@ -154,7 +179,7 @@ templ studyHanziCard(card *supabase.StudyCard, cfg domain.UserSettings, mode str
 							<strong>Palavras que usam { card.Hanzi.Literal }</strong>
 							<div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px;">
 								for _, rw := range card.Hanzi.RelatedWords {
-									<span class="badge">{ rw.Simplified } ({ rw.Pinyin })</span>
+									<button type="button" class="badge" data-pleco-word={ rw.Simplified }>{ rw.Simplified } ({ rw.Pinyin })</button>
 								}
 							</div>
 						</div>
@@ -194,7 +219,7 @@ templ studyVocabCard(card *supabase.StudyCard, cfg domain.UserSettings, mode str
 					<div class="word-trad-sub">{ card.Vocab.Traditional }</div>
 				}
 			}
-			if card.Sentence != nil {
+			if card.Sentence != nil && card.Card.Facet != domain.FacetAudio {
 				<div class="sentence-front" data-sentence-tts={ card.Sentence.ChineseText }>
 					<span>{ card.Sentence.ChineseText }</span>
 					<button class="btn btn-ghost btn-sm" type="button" data-play-sentence="1" title="Ouvir frase (Atalho: W)" style="margin-left: 8px; vertical-align: middle;">🔊 (W)</button>
@@ -203,14 +228,20 @@ templ studyVocabCard(card *supabase.StudyCard, cfg domain.UserSettings, mode str
 		</div>
 
 		<div id="reveal-bar" class="reveal-bar">
-			<button id="btn-show-answer" class="btn btn-primary" type="button">Mostrar Resposta (Espaço / F)</button>
+			<button id="btn-show-answer" class="btn btn-primary" type="button" data-gamepad-grade>Mostrar Resposta (Espaço / F) <kbd class="gamepad-hint gamepad-study-command">A B X Y</kbd></button>
 		</div>
 
 		<div id="card-back" class="card-back hidden">
 			if card.Card.Facet == "audio" {
 				<div style="text-align: center; margin-bottom: 10px;">
-					<span class="word-huge">{ card.Vocab.Simplified }</span>
+					<span class="word-huge" data-pleco-text tabindex="0">{ card.Vocab.Simplified }</span>
 				</div>
+				if card.Sentence != nil {
+					<div class="example-zh-row">
+						<span class="example-zh" data-pleco-text tabindex="0">{ card.Sentence.ChineseText }</span>
+						<button class="btn btn-ghost btn-sm" type="button" data-play-tts={ card.Sentence.ChineseText }>🔊</button>
+					</div>
+				}
 			}
 			<div class="pinyin-row">
 				if len(card.Vocab.Syllables) > 0 {
@@ -262,16 +293,13 @@ templ studyVocabCard(card *supabase.StudyCard, cfg domain.UserSettings, mode str
 							<button
 								class="hanzi-chip-btn"
 								type="button"
-								hx-get={ fmt.Sprintf("/web/hanzi/%s/drawer", hl.Literal) }
-								hx-target="#hanzi-drawer-slot"
-								hx-swap="innerHTML"
+								data-pleco-word={ hl.Literal }
 							>
 								<span class="hanzi-chip-char">{ hl.Literal }</span>
 								<span>{ joinStrings(hl.PinyinReadings, "/") }</span>
 							</button>
 						}
 					</div>
-					<div id="hanzi-drawer-slot"></div>
 				</div>
 			}
 
@@ -286,20 +314,25 @@ templ ratingButtons(card *supabase.StudyCard, mode string) {
 	<div class="rating-bar">
 		for i, prev := range card.Previews {
 			<form
+				data-study-review
+				data-card-id={ card.Card.ID }
 				hx-post={ fmt.Sprintf("/study/cards/%s/review", card.Card.ID) }
 				hx-target="#study-stage"
 				hx-swap="outerHTML"
 			>
 				<input type="hidden" name="rating" value={ fmt.Sprintf("%d", prev.Rating) }/>
 				<input type="hidden" name="mode" value={ mode }/>
+				<input type="hidden" name="card_version" value={ card.Card.UpdatedAt.Format(time.RFC3339Nano) }/>
 				<input type="hidden" name="duration_ms" value="0" class="js-duration-ms"/>
 				<button
 					id={ fmt.Sprintf("rate-btn-%d", i+1) }
 					class={ "rate-btn", fmt.Sprintf("rate-%d", i+1) }
 					type="submit"
+					data-gamepad-grade
 					style="width: 100%;"
 				>
 					<kbd>{ fmt.Sprintf("%d · %s", i+1, ratingHandKey(i)) }</kbd>
+					<kbd class="gamepad-hint gamepad-study-command">{ [...]string{"B", "X", "A", "Y"}[i] }</kbd>
 					<strong>{ prev.Label }</strong>
 					<span>{ prev.IntervalLabel }</span>
 				</button>
@@ -325,9 +358,7 @@ templ StudyConfusablesBox(cardID, hanziLiteral string, list []dictionary.Confusa
 							type="button"
 							class="confusable-char-btn"
 							title="Clique para inspecionar os traços deste Hanzi"
-							hx-get={ fmt.Sprintf("/web/hanzi/%s/drawer", c.Literal) }
-							hx-target="#study-confusable-drawer"
-							hx-swap="innerHTML"
+							data-pleco-word={ c.Literal }
 						>
 							{ c.Literal }
 						</button>
@@ -382,7 +413,6 @@ templ StudyConfusablesBox(cardID, hanziLiteral string, list []dictionary.Confusa
 			/>
 			<button class="btn btn-ghost btn-sm" type="submit">+ Confundi com este</button>
 		</form>
-		<div id="study-confusable-drawer"></div>
 	</div>
 }
 
@@ -397,7 +427,7 @@ templ studyExamplesBox(examples []supabase.ExampleSentence) {
 				for _, ex := range examples {
 					<div class="example-item">
 						<div class="example-zh-row">
-							<span class="example-zh">{ ex.ChineseText }</span>
+							<span class="example-zh" data-pleco-text tabindex="0">{ ex.ChineseText }</span>
 							<span style="display: inline-flex; align-items: center; gap: 6px;">
 								<button class="btn btn-ghost btn-sm" type="button" data-play-tts={ ex.ChineseText } title="Ouvir exemplo">🔊</button>
 								if ex.IsIPlusOne {

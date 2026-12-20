@@ -34,8 +34,8 @@ type SRSStore interface {
 	GetUserSettings(ctx context.Context, userID string) (domain.UserSettings, error)
 	UpdateUserSettings(ctx context.Context, userID string, s domain.UserSettings) error
 	GetDashboardStats(ctx context.Context, userID string) (supabase.DashboardStats, error)
-	GetNextStudyCard(ctx context.Context, userID, mode string, engine *dictionary.Engine) (*supabase.StudyCard, error)
-	SubmitCardReview(ctx context.Context, userID, cardID string, rating srs.Rating, durationMs int32) (domain.Card, error)
+	GetNextStudyCard(ctx context.Context, userID, mode string, engine *dictionary.Engine, skip ...string) (*supabase.StudyCard, error)
+	SubmitCardReview(ctx context.Context, userID, cardID string, rating srs.Rating, durationMs int32, attempts ...domain.ReviewAttempt) (domain.Card, error)
 	UnlockHSKBatch(ctx context.Context, userID string, hskLevel int16, target string, batchSize int) (int, int, error)
 	ListUserCards(ctx context.Context, userID, search, filter string, limit int) ([]supabase.CollectionItem, error)
 	DeleteCard(ctx context.Context, userID, cardID string) (string, error)
@@ -133,12 +133,12 @@ func (s *pgStore) GetDashboardStats(ctx context.Context, userID string) (supabas
 	return supabase.GetDashboardStats(ctx, s.pool, userID)
 }
 
-func (s *pgStore) GetNextStudyCard(ctx context.Context, userID, mode string, engine *dictionary.Engine) (*supabase.StudyCard, error) {
-	return supabase.GetNextStudyCard(ctx, s.pool, userID, mode, engine)
+func (s *pgStore) GetNextStudyCard(ctx context.Context, userID, mode string, engine *dictionary.Engine, skip ...string) (*supabase.StudyCard, error) {
+	return supabase.GetNextStudyCard(ctx, s.pool, userID, mode, engine, skip...)
 }
 
-func (s *pgStore) SubmitCardReview(ctx context.Context, userID, cardID string, rating srs.Rating, durationMs int32) (domain.Card, error) {
-	return supabase.SubmitCardReview(ctx, s.pool, userID, cardID, rating, durationMs)
+func (s *pgStore) SubmitCardReview(ctx context.Context, userID, cardID string, rating srs.Rating, durationMs int32, attempts ...domain.ReviewAttempt) (domain.Card, error) {
+	return supabase.SubmitCardReview(ctx, s.pool, userID, cardID, rating, durationMs, attempts...)
 }
 
 func (s *pgStore) UnlockHSKBatch(ctx context.Context, userID string, hskLevel int16, target string, batchSize int) (int, int, error) {

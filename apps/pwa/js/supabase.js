@@ -156,7 +156,7 @@ export async function cacheOfflineAudio(audioKeys, onProgress) {
     if (!aUrl) continue;
     try {
       const hit = await cache.match(aUrl);
-      if (!hit) {
+      if (!hit || hit.type === "opaque") {
         const r = await fetch(aUrl);
         if (r.ok) await cache.put(aUrl, r);
       }

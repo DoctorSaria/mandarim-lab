@@ -72,6 +72,7 @@ type StudyCard struct {
 	Confusables []dictionary.ConfusableHint
 	Examples    []ExampleSentence
 	Previews    [4]srs.RatingPreview
+	Pending     int
 }
 
 // CollectionItem represents one card row in the Collection Explorer.
@@ -96,7 +97,7 @@ type CollectionItem struct {
 func GetUserSettings(ctx context.Context, pool *pgxpool.Pool, userID string) (domain.UserSettings, error) {
 	var s domain.UserSettings
 	s.UserID = userID
-	var hFacets, vFacets []string
+	var vFacets []string
 	err := pool.QueryRow(ctx, `
 		SELECT
 			daily_new_hanzi_limit,
@@ -106,7 +107,6 @@ func GetUserSettings(ctx context.Context, pool *pgxpool.Pool, userID string) (do
 			hanzi_unlock_min_stability,
 			desired_retention::float8,
 			fsrs_weights,
-			enabled_hanzi_facets::text[],
 			enabled_vocab_facets::text[],
 			show_traditional,
 			show_zhuyin
@@ -120,7 +120,6 @@ func GetUserSettings(ctx context.Context, pool *pgxpool.Pool, userID string) (do
 		&s.HanziUnlockMinStab,
 		&s.DesiredRetention,
 		&s.FSRSWeights,
-		&hFacets,
 		&vFacets,
 		&s.ShowTraditional,
 		&s.ShowZhuyin,
@@ -131,9 +130,6 @@ func GetUserSettings(ctx context.Context, pool *pgxpool.Pool, userID string) (do
 		}
 		return s, fmt.Errorf("falha ao carregar user_settings: %w", err)
 	}
-	for _, f := range hFacets {
-		s.EnabledHanziFacets = append(s.EnabledHanziFacets, domain.CardFacet(f))
-	}
 	for _, f := range vFacets {
 		s.EnabledVocabFacets = append(s.EnabledVocabFacets, domain.CardFacet(f))
 	}
@@ -143,7 +139,7 @@ func GetUserSettings(ctx context.Context, pool *pgxpool.Pool, userID string) (do
 // UpdateUserSettings persists user FSRS and display preferences.
 func UpdateUserSettings(ctx context.Context, pool *pgxpool.Pool, userID string, s domain.UserSettings) error {
 	s = domain.NormalizeUserSettings(s)
-	hFacets := domain.FacetsToStrings(s.EnabledHanziFacets, []string{"meaning", "write"})
+	hFacets := domain.FacetsToStrings(s.EnabledHanziFacets, []string{"meaning"})
 	vFacets := domain.FacetsToStrings(s.EnabledVocabFacets, []string{"meaning", "audio"})
 
 	_, err := pool.Exec(ctx, `
@@ -199,6 +195,7 @@ func GetDashboardStats(ctx context.Context, pool *pgxpool.Pool, userID string) (
 			COUNT(*) FILTER (WHERE subject_type = 'vocab')
 		FROM public.cards
 		WHERE user_id = $1::uuid AND is_suspended = false AND is_buried = false
+		  AND facet NOT IN ('write', 'audio')
 	`, userID, settings.HanziUnlockMinStab).Scan(
 		&stats.HanziNew,
 		&stats.HanziLearning,
@@ -249,6 +246,7 @@ func GetDashboardStats(ctx context.Context, pool *pgxpool.Pool, userID string) (
 		  AND c.state = 'new'
 		  AND c.is_suspended = false
 		  AND c.is_buried = false
+		  AND c.facet NOT IN ('write', 'audio')
 	`, userID, settings.EnforceHanziFirstGate, settings.HanziUnlockMinStab).Scan(
 		&stats.VocabNewEligible,
 		&stats.VocabNewGated,
@@ -258,9 +256,9 @@ func GetDashboardStats(ctx context.Context, pool *pgxpool.Pool, userID string) (
 
 	if err := pool.QueryRow(ctx, `
 		SELECT COUNT(*)
-		FROM public.review_logs
-		WHERE user_id = $1::uuid AND reviewed_at >= date_trunc('day', now())
-	`, userID).Scan(&stats.ReviewedToday); err != nil {
+		FROM public.review_logs rl JOIN public.cards c ON c.id = rl.card_id
+		WHERE rl.user_id = $1::uuid AND rl.reviewed_at >= $2 AND c.facet <> 'write'
+	`, userID, time.Now().UTC().Truncate(24*time.Hour)).Scan(&stats.ReviewedToday); err != nil {
 		return stats, fmt.Errorf("falha ao contar revisões de hoje: %w", err)
 	}
 
@@ -375,6 +373,7 @@ func loadAnalyticsCardsPG(ctx context.Context, pool *pgxpool.Pool, userID string
 		LEFT JOIN public.vocab_items v ON v.id = c.vocab_id
 		LEFT JOIN public.hanzi h ON h.literal = c.hanzi_literal
 		WHERE c.user_id = $1::uuid AND c.is_suspended = false AND c.is_buried = false
+		  AND c.facet NOT IN ('write', 'audio')
 	`, userID)
 	if err != nil {
 		return nil, fmt.Errorf("falha ao carregar cards para analytics: %w", err)
@@ -402,7 +401,7 @@ func loadAnalyticsLogsPG(ctx context.Context, pool *pgxpool.Pool, userID string,
 			rl.review_duration_ms
 		FROM public.review_logs rl
 		LEFT JOIN public.cards c ON c.id = rl.card_id
-		WHERE rl.user_id = $1::uuid AND rl.reviewed_at >= $2
+		WHERE rl.user_id = $1::uuid AND rl.reviewed_at >= $2 AND c.facet <> 'write'
 	`, userID, since)
 	if err != nil {
 		return nil, fmt.Errorf("falha ao carregar review_logs para analytics: %w", err)
@@ -448,35 +447,46 @@ func computeStreakDays(ctx context.Context, pool *pgxpool.Pool, userID string) (
 }
 
 // GetNextStudyCard selects the next card following Hanzi-First priorities.
-func GetNextStudyCard(ctx context.Context, pool *pgxpool.Pool, userID, mode string, engine *dictionary.Engine) (*StudyCard, error) {
+func GetNextStudyCard(ctx context.Context, pool *pgxpool.Pool, userID, mode string, engine *dictionary.Engine, skip ...string) (*StudyCard, error) {
 	settings, err := GetUserSettings(ctx, pool, userID)
 	if err != nil {
 		return nil, err
 	}
 
 	dayStart := time.Now().UTC().Truncate(24 * time.Hour)
+	audio := mode == "audio"
+	previous := ""
+	if len(skip) > 0 {
+		previous = skip[0]
+	}
 	var newHanziToday, newVocabToday, reviewsToday int
 	if err := pool.QueryRow(ctx, `
 		SELECT
-			COUNT(*) FILTER (WHERE rl.state_before = 'new' AND c.subject_type = 'hanzi'),
-			COUNT(*) FILTER (WHERE rl.state_before = 'new' AND c.subject_type = 'vocab'),
+			COUNT(*) FILTER (WHERE state_before = 'new' AND subject_type = 'hanzi'),
+			COUNT(*) FILTER (WHERE state_before = 'new' AND subject_type = 'vocab'),
 			COUNT(*)
-		FROM public.review_logs rl
-		JOIN public.cards c ON c.id = rl.card_id
-		WHERE rl.user_id = $1::uuid AND rl.reviewed_at >= $2 AND rl.reviewed_at < $3
-	`, userID, dayStart, dayStart.Add(24*time.Hour)).Scan(&newHanziToday, &newVocabToday, &reviewsToday); err != nil {
+		FROM (
+			SELECT rl.state_before, c.subject_type
+			FROM public.review_logs rl JOIN public.cards c ON c.id = rl.card_id
+			WHERE rl.user_id = $1::uuid AND rl.reviewed_at >= $2 AND rl.reviewed_at < $3
+			  AND c.facet <> 'write' AND (c.facet = 'audio') = $4
+			UNION ALL
+			SELECT state, subject_type FROM public.cards
+			WHERE id = NULLIF($5, '')::uuid AND user_id = $1::uuid AND facet <> 'write' AND (facet = 'audio') = $4
+		) AS reviews
+	`, userID, dayStart, dayStart.Add(24*time.Hour), audio, previous).Scan(&newHanziToday, &newVocabToday, &reviewsToday); err != nil {
 		return nil, fmt.Errorf("falha ao contar revisões diárias: %w", err)
 	}
 
 	allowNewHanzi := (mode == "all" || mode == "hanzi") && newHanziToday < int(settings.DailyNewHanziLimit)
-	allowNewVocab := (mode == "all" || mode == "vocab") && newVocabToday < int(settings.DailyNewVocabLimit)
+	allowNewVocab := (mode == "all" || mode == "vocab" || audio) && newVocabToday < int(settings.DailyNewVocabLimit)
 	allowReview := reviewsToday < int(settings.DailyReviewLimit)
 
 	var subjFilter string
 	switch mode {
 	case "hanzi":
 		subjFilter = "AND c.subject_type = 'hanzi'"
-	case "vocab":
+	case "vocab", "audio":
 		subjFilter = "AND c.subject_type = 'vocab'"
 	}
 
@@ -508,13 +518,18 @@ func GetNextStudyCard(ctx context.Context, pool *pgxpool.Pool, userID, mode stri
 			c.is_suspended,
 			c.is_buried,
 			c.created_at,
-			c.updated_at
+			c.updated_at,
+			COUNT(*) OVER (),
+			COUNT(*) FILTER (WHERE c.state = 'new') OVER (),
+			COUNT(*) FILTER (WHERE c.state = 'review') OVER ()
 		FROM public.cards c
 		LEFT JOIN public.hanzi h ON c.subject_type = 'hanzi' AND h.literal = c.hanzi_literal
 		LEFT JOIN public.vocab_items v ON c.subject_type = 'vocab' AND v.id = c.vocab_id
 		WHERE c.user_id = $1::uuid
 		  AND c.is_suspended = false
 		  AND c.is_buried = false
+		  AND c.facet <> 'write' AND (c.facet = 'audio') = $7
+		  AND c.id IS DISTINCT FROM NULLIF($8, '')::uuid
 		  %s
 		  AND (
 			(c.state IN ('learning', 'relearning') AND c.due_at <= now() + interval '15 minutes')
@@ -544,14 +559,17 @@ func GetNextStudyCard(ctx context.Context, pool *pgxpool.Pool, userID, mode stri
 				ELSE 5
 			END ASC,
 			CASE WHEN c.subject_type = 'hanzi' THEN 0 ELSE 1 END ASC,
+			CASE WHEN c.facet = 'audio' THEN random() END,
 			CASE WHEN c.state = 'new' AND c.learning_step > 0 THEN 0 ELSE COALESCE(h.hsk_level_min, v.hsk_level_min, 99) END ASC,
 			c.due_at ASC,
 			c.created_at ASC
 		LIMIT 1
 	`, subjFilter)
 
+	var pending, pendingNew, pendingReview int
 	card, err := scanCardRow(pool.QueryRow(ctx, query,
-		userID, allowReview, allowNewHanzi, allowNewVocab, settings.EnforceHanziFirstGate, settings.HanziUnlockMinStab))
+		userID, allowReview, allowNewHanzi, allowNewVocab, settings.EnforceHanziFirstGate, settings.HanziUnlockMinStab, audio, previous),
+		&pending, &pendingNew, &pendingReview)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
@@ -562,6 +580,9 @@ func GetNextStudyCard(ctx context.Context, pool *pgxpool.Pool, userID, mode stri
 	sc := &StudyCard{
 		Card:     card,
 		Previews: srs.NewScheduler(settings.FSRSWeights, settings.DesiredRetention).PreviewRatings(card, time.Now()),
+	}
+	if audio {
+		sc.Pending = domain.CapAudioPending(settings, pending, pendingNew, pendingReview, newVocabToday, reviewsToday)
 	}
 
 	knownSnap, snapErr := LoadUserKnownSnapshot(ctx, pool, userID)
@@ -689,8 +710,8 @@ func loadSentenceByID(ctx context.Context, pool *pgxpool.Pool, sentenceID string
 	return s, err
 }
 
-// SubmitCardReview executes an atomic FSRS v5 review transaction and writes an immutable review_log.
-func SubmitCardReview(ctx context.Context, pool *pgxpool.Pool, userID, cardID string, rating srs.Rating, durationMs int32) (domain.Card, error) {
+// SubmitCardReview executes an atomic FSRS review transaction and writes an immutable review_log.
+func SubmitCardReview(ctx context.Context, pool *pgxpool.Pool, userID, cardID string, rating srs.Rating, durationMs int32, attempts ...domain.ReviewAttempt) (domain.Card, error) {
 	settings, err := GetUserSettings(ctx, pool, userID)
 	if err != nil {
 		return domain.Card{}, err
@@ -722,6 +743,23 @@ func SubmitCardReview(ctx context.Context, pool *pgxpool.Pool, userID, cardID st
 		return domain.Card{}, fmt.Errorf("falha ao bloquear card para revisão: %w", err)
 	}
 
+	reviewID := ""
+	if len(attempts) > 0 {
+		attempt := attempts[0]
+		var alreadySaved bool
+		if err := tx.QueryRow(ctx, `
+			SELECT EXISTS (SELECT 1 FROM public.review_logs WHERE id = $1::uuid AND card_id = $2::uuid AND user_id = $3::uuid)
+		`, attempt.ID, cardID, userID).Scan(&alreadySaved); err != nil {
+			return domain.Card{}, fmt.Errorf("falha ao verificar revisão confirmada: %w", err)
+		}
+		if alreadySaved {
+			return card, nil
+		}
+		if !card.UpdatedAt.Equal(attempt.Version) || card.IsSuspended || card.IsBuried {
+			return domain.Card{}, domain.ErrReviewConflict
+		}
+		reviewID = attempt.ID
+	}
 	sched := srs.NewScheduler(settings.FSRSWeights, settings.DesiredRetention)
 	res, err := sched.Review(card, rating, time.Now().UTC(), durationMs)
 	if err != nil {
@@ -752,18 +790,18 @@ func SubmitCardReview(ctx context.Context, pool *pgxpool.Pool, userID, cardID st
 
 	_, err = tx.Exec(ctx, `
 		INSERT INTO public.review_logs (
-			card_id, user_id, rating, state_before,
+			id, card_id, user_id, rating, state_before,
 			stability_before, difficulty_before,
 			elapsed_days, scheduled_days, review_duration_ms, reviewed_at
 		)
 		VALUES (
-			$1::uuid, $2::uuid, $3, $4::fsrs_state,
+			COALESCE(NULLIF($11, '')::uuid, gen_random_uuid()), $1::uuid, $2::uuid, $3, $4::fsrs_state,
 			$5, $6,
 			$7, $8, $9, $10
 		)
 	`, res.ReviewLog.CardID, res.ReviewLog.UserID, res.ReviewLog.Rating, string(res.ReviewLog.StateBefore),
 		res.ReviewLog.StabilityBefore, res.ReviewLog.DifficultyBefore,
-		res.ReviewLog.ElapsedDays, res.ReviewLog.ScheduledDays, res.ReviewLog.ReviewDurationMs, res.ReviewLog.ReviewedAt)
+		res.ReviewLog.ElapsedDays, res.ReviewLog.ScheduledDays, res.ReviewLog.ReviewDurationMs, res.ReviewLog.ReviewedAt, reviewID)
 	if err != nil {
 		return domain.Card{}, fmt.Errorf("falha ao gravar review_log: %w", err)
 	}
@@ -810,6 +848,7 @@ func UnlockHSKBatch(ctx context.Context, pool *pgxpool.Pool, userID string, hskL
 			  AND NOT EXISTS (
 				SELECT 1 FROM public.cards c
 				WHERE c.user_id = $2::uuid AND c.subject_type = 'hanzi' AND c.hanzi_literal = h.literal
+				  AND c.facet <> 'write'
 			  )
 			ORDER BY h.is_standalone_word DESC, h.frequency_rank ASC NULLS LAST, h.literal ASC
 			LIMIT $3
@@ -993,11 +1032,12 @@ func ListUserCards(ctx context.Context, pool *pgxpool.Pool, userID, search, filt
 		LEFT JOIN public.hanzi h ON c.subject_type = 'hanzi' AND h.literal = c.hanzi_literal
 		LEFT JOIN public.vocab_items v ON c.subject_type = 'vocab' AND v.id = c.vocab_id
 		WHERE c.user_id = $1::uuid
+		  AND c.facet <> 'write' AND (c.facet = 'audio') = ($6 = 'audio')
 		  AND ($2 = '' OR COALESCE(c.hanzi_literal, v.simplified, '') ILIKE $5 OR COALESCE(h.pinyin_readings[1], v.pinyin, '') ILIKE $5 OR COALESCE(h.meanings_en[1], v.meanings_en[1], '') ILIKE $5)
 		  AND (
 			$6 = 'all' OR $6 = ''
 			OR ($6 = 'hanzi' AND c.subject_type = 'hanzi')
-			OR ($6 = 'vocab' AND c.subject_type = 'vocab')
+			OR ($6 IN ('vocab', 'audio') AND c.subject_type = 'vocab')
 			OR ($6 = 'gated' AND c.subject_type = 'vocab' AND $3 AND EXISTS (
 				SELECT 1 FROM public.vocab_hanzi_map vhm
 				WHERE vhm.vocab_id = c.vocab_id
@@ -1056,15 +1096,16 @@ func DeleteCard(ctx context.Context, pool *pgxpool.Pool, userID, cardID string) 
 	return hanziLit, nil
 }
 
-func scanCardRow(row pgx.Row) (domain.Card, error) {
+func scanCardRow(row pgx.Row, extra ...any) (domain.Card, error) {
 	var c domain.Card
 	var subj, facet, state string
-	err := row.Scan(
+	dest := []any{
 		&c.ID, &c.UserID, &subj, &c.HanziLiteral, &c.VocabID, &c.SentenceID,
 		&facet, &state, &c.DueAt, &c.Stability, &c.Difficulty,
 		&c.ElapsedDays, &c.ScheduledDays, &c.Reps, &c.Lapses, &c.LearningStep,
 		&c.LastReviewAt, &c.IsSuspended, &c.IsBuried, &c.CreatedAt, &c.UpdatedAt,
-	)
+	}
+	err := row.Scan(append(dest, extra...)...)
 	c.SubjectType = domain.CardSubjectType(subj)
 	c.Facet = domain.CardFacet(facet)
 	c.State = domain.FSRSState(state)

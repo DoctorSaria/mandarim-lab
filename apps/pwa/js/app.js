@@ -1,3 +1,6 @@
+import { playPronunciation } from "./audio.js";
+import { bindGamepad, ratingButtons } from "./gamepad.js";
+import { bindPlecoContext, plecoContext, renderPlecoContext } from "./pleco_context.js";
 import {
   $,
   POS_LABELS,
@@ -11,6 +14,7 @@ import {
 } from "./config.js";
 import {
   applyFSRSReview,
+  cardPriorityScore,
   getEligibleCards,
   getPreviewsForCard,
   loadGoFSRS,
@@ -24,7 +28,8 @@ import {
   idbGetAll,
   idbGetMeta,
   idbRecentReviews,
-  idbSaveReview,
+  idbFinishStudyReview,
+  idbStageStudyReview,
   idbSaveStudyBundle,
   idbSetMeta,
 } from "./idb.js";
@@ -64,12 +69,14 @@ let activeMode = "all";
 let currentCard = null;
 let revealed = false;
 let shownAt = Date.now();
-let activeAudio = null;
 let strokeTimer = null;
 let savingReview = false;
+let studyDraft = null;
 let librarySyncTimer = null;
 let plecoOverlayHits = [];
 let plecoOverlayTimer = null;
+let plecoRevision = 0;
+let plecoTrigger = null;
 const PLECO_MODE_KEY = "mlab_pwa_pleco_mode";
 
 function serializeTasks() {
@@ -122,7 +129,7 @@ function isPlecoOverlayOpen() {
   return Boolean(ov && !ov.classList.contains("hidden"));
 }
 
-function openPlecoOverlay() {
+function openPlecoOverlay(focusSearch = true) {
   closeDrawer();
   const ov = $("pwa-pleco-overlay");
   const bd = $("pwa-pleco-overlay-backdrop");
@@ -135,7 +142,7 @@ function openPlecoOverlay() {
   }
   syncPlecoModeUI();
   const inp = $("pwa-pleco-quick-q");
-  if (inp) {
+  if (inp && focusSearch) {
     inp.focus();
     inp.select();
   }
@@ -151,6 +158,11 @@ function closePlecoOverlay() {
     bd.classList.add("hidden");
     bd.setAttribute("aria-hidden", "true");
   }
+  clearTimeout(plecoOverlayTimer);
+  plecoRevision++;
+  dictModule?.cancelEntry($("pwa-pleco-overlay-detail"));
+  plecoTrigger?.focus({ preventScroll: true });
+  plecoTrigger = null;
 }
 
 function triggerPlecoQuickSearch() {
@@ -169,31 +181,48 @@ function triggerPlecoQuickSearch() {
   openPlecoOverlay();
 }
 
-function openPlecoWithQuery(query) {
-  const q = String(query || "").trim();
-  if (!q) {
-    triggerPlecoQuickSearch();
-    return;
-  }
-  openPlecoOverlay();
-  const inp = $("pwa-pleco-quick-q");
-  if (inp) {
-    inp.value = q;
-    runPlecoOverlaySearch();
-  }
+function openPlecoContext(context, trigger) {
+  if (!context || !dictModule) return;
+  if (!isPlecoOverlayOpen()) plecoTrigger = trigger;
+  openPlecoOverlay(false);
+  $("pwa-pleco-quick-q")?.blur();
+  renderPlecoContext($("pwa-pleco-context"), context, async (word, sentence) => {
+    clearTimeout(plecoOverlayTimer);
+    const revision = ++plecoRevision;
+    const detail = $("pwa-pleco-overlay-detail");
+    dictModule.cancelEntry(detail);
+    $("pwa-pleco-quick-q").value = word;
+    $("pwa-pleco-quick-results").replaceChildren();
+    plecoOverlayHits = [];
+    detail.classList.remove("hidden");
+    detail.textContent = "Carregando verbete…";
+    try {
+      const { hits } = await dictModule.search(word, 0);
+      if (revision !== plecoRevision) return;
+      const hit = hits.find((h) => h.simplified === word || h.traditional === word);
+      await dictModule.openEntryInto(detail, hit || { simplified: word, unlisted: true }, "", closePlecoOverlay, sentence);
+    } catch {
+      if (revision === plecoRevision) detail.textContent = "Não foi possível carregar o verbete.";
+    }
+  });
 }
 
 async function runPlecoOverlaySearch() {
+  const revision = ++plecoRevision;
   const q = ($("pwa-pleco-quick-q")?.value || "").trim();
   const resEl = $("pwa-pleco-quick-results");
   const detEl = $("pwa-pleco-overlay-detail");
   if (!resEl) return;
+  dictModule?.cancelEntry(detEl);
+  detEl?.classList.add("hidden");
+  renderPlecoContext($("pwa-pleco-context"), null);
   if (!q) {
     plecoOverlayHits = [];
     resEl.innerHTML = `<div style="font-size:12.5px; color:var(--muted); text-align:center; padding:12px;">Digite um Hanzi, pinyin ou significado para consultar sem sair desta tela.</div>`;
     return;
   }
   const { hits } = (await dictModule?.search(q, 0)) || { hits: [] };
+  if (revision !== plecoRevision) return;
   plecoOverlayHits = hits.slice(0, 15);
   if (detEl) detEl.classList.add("hidden");
   if (!plecoOverlayHits.length) {
@@ -306,14 +335,16 @@ async function refreshOfflineModules() {
 
 async function loadCachedStudy() {
   const userID = getSession()?.user_id;
-  const [rows, cachedSettings, cachedHSK, cachedState] = await Promise.all([
+  const [rows, cachedSettings, cachedHSK, cachedState, cachedDraft] = await Promise.all([
     idbGetAll("cards"), idbGetMeta("settings"), idbGetMeta("hsk_progress"),
     userID ? idbGetMeta(`study_state_${userID}`) : null,
+    userID ? idbGetMeta(`study_draft_${userID}`) : null,
   ]);
   cards = rows.map((row) => row.data).filter((sc) => sc && (!sc.Card.UserID || sc.Card.UserID === userID));
   settings = cachedSettings && (!cachedSettings.UserID || cachedSettings.UserID === userID) ? cachedSettings : null;
   hskProgress = settings ? cachedHSK || [] : [];
   studyState = cachedState;
+  studyDraft = cachedDraft;
   dailyReviews = await idbRecentReviews(userID, cards);
 }
 
@@ -364,11 +395,13 @@ function renderHomeDashboard() {
   let newCount = 0;
   let learningCount = 0;
   let matureCount = 0;
+  let total = 0;
   const leeches = [];
 
   for (const sc of cards) {
     const c = sc.Card;
-    if (!c) continue;
+    if (!c || c.Facet === "write" || c.Facet === "audio" || c.IsSuspended || c.IsBuried) continue;
+    total++;
     const dueMs = Date.parse(c.DueAt || "") || 0;
     if (c.State === "new") newCount++;
     else if (c.State === "learning" || c.State === "relearning") {
@@ -385,13 +418,12 @@ function renderHomeDashboard() {
   }
   leeches.sort((a, b) => b.lapses - a.lapses);
 
-  const total = cards.length;
   const maturePct = total > 0 ? Math.round((matureCount * 100) / total) : 0;
 
   host.innerHTML = `
     <div class="card">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-        <h2 class="card-title" style="margin:0;">Saúde da Memória (FSRS v5)</h2>
+        <h2 class="card-title" style="margin:0;">Saúde da Memória (FSRS 6)</h2>
         <span class="badge">${total} cards offline</span>
       </div>
       <div class="kpi-grid-4">
@@ -449,6 +481,8 @@ async function updateSyncPanel() {
 }
 
 function switchTab(tabName) {
+  const leavingStudy = activeTab === "study" && tabName !== "study";
+  if (tabName === "study" && activeTab !== "study") selectStudyMode("all");
   activeTab = tabName || "home";
   closeDrawer();
 
@@ -461,6 +495,7 @@ function switchTab(tabName) {
   const isMenuSub = ["reader", "dict", "hsk", "sync"].includes(activeTab);
   $("btn-pwa-menu")?.classList.toggle("active", isMenuSub);
   $("pwa-chat-popover")?.classList.add("hidden");
+  showStudyModes(false);
 
   $("pane-home")?.classList.toggle("hidden", activeTab !== "home");
   $("pane-study")?.classList.toggle("hidden", activeTab !== "study");
@@ -477,6 +512,7 @@ function switchTab(tabName) {
   if (activeTab === "games") gamesModule?.start();
   if (activeTab === "reader") readerModule?.refresh();
   if (activeTab === "charai") charAIModule?.refresh();
+  if (leavingStudy && studyDraft) resolveStudyDraft(false);
 }
 
 function showView(isLoggedIn) {
@@ -487,32 +523,94 @@ function showView(isLoggedIn) {
   $("btn-pwa-pleco-search")?.classList.toggle("hidden", !isLoggedIn);
 }
 
-function speakMandarinTTS(text) {
-  if (!text || !("speechSynthesis" in window)) return;
-  try {
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = "zh-CN";
-    u.rate = 0.88;
-    window.speechSynthesis.speak(u);
-  } catch {
-    // Ignore speech synthesis restrictions
+function showStudyModes(show) {
+  $("pwa-study-popover").classList.toggle("hidden", !show);
+  document.querySelector('.bnav-btn[data-tab="study"]').setAttribute("aria-expanded", String(show));
+}
+
+function selectStudyMode(mode) {
+  showStudyModes(false);
+  if (mode === activeMode && currentCard) return;
+  if (savingReview) return;
+  setStudyMode(mode);
+  pickAndRenderNext();
+}
+
+function setStudyMode(mode) {
+  activeMode = mode;
+  $("pwa-card-modes").hidden = mode === "audio";
+  $("pwa-audio-mode").hidden = mode !== "audio";
+  for (const button of document.querySelectorAll("#pwa-card-modes .pwa-mode-btn")) {
+    const selected = button.dataset.mode === mode;
+    button.classList.toggle("btn-primary", selected);
+    button.classList.toggle("btn-ghost", !selected);
   }
 }
 
+function bindBottomNav() {
+  const handle = $("pwa-bottom-nav-handle");
+  const items = $("pwa-bottom-nav-items");
+  const key = "mlab_pwa_bottom_nav_collapsed";
+  let collapsed = false;
+  let drag = null;
+  let dragged = false;
+  try {
+    collapsed = localStorage.getItem(key) === "1";
+  } catch {
+    // The gesture still works when browser storage is unavailable.
+  }
+
+  function showCollapsed(next) {
+    collapsed = next;
+    document.body.classList.toggle("pwa-nav-collapsed", next);
+    items.hidden = next;
+    handle.setAttribute("aria-expanded", String(!next));
+    handle.setAttribute("aria-label", next ? "Mostrar barra inferior" : "Recolher barra inferior");
+    $("pwa-chat-popover")?.classList.add("hidden");
+    showStudyModes(false);
+  }
+
+  function setCollapsed(next) {
+    showCollapsed(next);
+    try {
+      localStorage.setItem(key, next ? "1" : "0");
+    } catch {
+      // Keep the new state for this session.
+    }
+  }
+
+  showCollapsed(collapsed);
+  handle.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary || event.button !== 0) return;
+    dragged = false;
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    handle.setPointerCapture(event.pointerId);
+  });
+  handle.addEventListener("pointerup", (event) => {
+    if (!drag || drag.id !== event.pointerId) return;
+    const dy = event.clientY - drag.y;
+    const dx = event.clientX - drag.x;
+    drag = null;
+    dragged = Math.max(Math.abs(dx), Math.abs(dy)) >= 14;
+    if (Math.abs(dy) >= 24 && Math.abs(dy) > Math.abs(dx)) setCollapsed(dy > 0);
+  });
+  handle.addEventListener("pointercancel", () => { drag = null; });
+  handle.addEventListener("click", (event) => {
+    if (!dragged || event.detail === 0) setCollapsed(!collapsed);
+    dragged = false;
+  });
+}
+
 function playAudioWithFallback(url, ttsText) {
-  if (activeAudio) {
-    activeAudio.pause();
-    activeAudio = null;
-  }
-  if (url) {
-    const a = new Audio(url);
-    activeAudio = a;
-    a.play().catch(() => speakMandarinTTS(ttsText));
-    a.onerror = () => speakMandarinTTS(ttsText);
-    return;
-  }
-  speakMandarinTTS(ttsText);
+  playPronunciation(url, ttsText, { voiceRate: 0.88 });
+}
+
+function playCurrentStudyAudio() {
+  if (!currentCard) return;
+  const isHanzi = currentCard.Card.SubjectType === "hanzi";
+  const key = isHanzi ? currentCard.Hanzi?.audio_storage_key : currentCard.Vocab?.AudioStorageKey;
+  const text = isHanzi ? currentCard.Hanzi?.literal : currentCard.Vocab?.Simplified;
+  playAudioWithFallback(storageAudioURL(key), text);
 }
 
 function animateSVG(svgId) {
@@ -555,7 +653,7 @@ function renderExamplesHTML(examples) {
           return `
         <div class="example-item">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
-            <div class="example-zh">${escapeHTML(zh)}</div>
+            <div class="example-zh" data-pleco-text tabindex="0">${escapeHTML(zh)}</div>
             <button class="btn btn-ghost btn-sm" type="button" data-play-url="" data-tts="${escapeHTML(zh)}">🔊</button>
           </div>
           ${ex.pinyin_text ? `<div class="example-py">${escapeHTML(ex.pinyin_text)}</div>` : ""}
@@ -574,15 +672,64 @@ function renderExamplesHTML(examples) {
   `;
 }
 
-function pickAndRenderNext() {
-  const q = getEligibleCards(cards, activeMode, reviewBudget(settings, studyState, dailyReviews));
+function pickAndRenderNext(restored = null) {
+  const now = Date.now();
+  const reviews = studyDraft ? [...dailyReviews, studyDraft.item] : dailyReviews;
+  const budget = reviewBudget(settings, studyState, reviews, now, activeMode);
+  const candidates = studyDraft ? cards.filter(({ Card }) => Card.ID !== studyDraft.card.ID) : cards;
+  const q = getEligibleCards(candidates, activeMode, budget, now);
   if ($("tab-queue-cnt")) $("tab-queue-cnt").textContent = String(q.length);
-  currentCard = q[0] || null;
-  revealed = false;
+  currentCard = restored || q[0] || null;
+  if (!restored && activeMode === "audio" && currentCard) {
+    const score = cardPriorityScore(currentCard, now);
+    const next = q.filter((entry) => cardPriorityScore(entry, now) === score);
+    currentCard = next[Math.floor(Math.random() * next.length)];
+  }
+  $("pwa-audio-pending").textContent = activeMode === "audio" ? String(q.length) : "0";
+  revealed = Boolean(restored);
   shownAt = Date.now();
   clearInterval(strokeTimer);
   renderStage();
   renderHomeDashboard();
+}
+
+async function finishStudyDraft(undo = false) {
+  const draft = studyDraft;
+  if (!draft) return "empty";
+  const outcome = await idbFinishStudyReview(draft, undo);
+  studyDraft = null;
+  if (outcome === "saved") {
+    const sc = cards.find(({ Card }) => Card.ID === draft.card.ID);
+    if (sc) sc.Card = draft.card;
+    dailyReviews.push(draft.item);
+    if (navigator.onLine) syncPendingOnlyInBackground();
+  } else if (outcome === "changed" || outcome === "missing") {
+    await loadCachedStudy();
+  }
+  return outcome;
+}
+
+async function resolveStudyDraft(undo) {
+  if (savingReview || !studyDraft) return;
+  savingReview = true;
+  const draft = studyDraft;
+  try {
+    await queueStudyWrite(async () => {
+      const outcome = await finishStudyDraft(undo);
+      const restored = undo && outcome === "undone" && cards.find(({ Card }) => Card.ID === draft.card.ID);
+      if (restored) {
+        setStudyMode(draft.mode || activeMode);
+      }
+      pickAndRenderNext(restored);
+      $("pwa-review-status").textContent = restored ? "Nota desfeita. Você pode avaliar de novo."
+        : outcome === "changed" || outcome === "missing" ? "A fila mudou em outra janela e foi atualizada." : "";
+    });
+    await updateSyncPanel();
+  } catch (err) {
+    $("pwa-review-status").textContent = err.message;
+  } finally {
+    savingReview = false;
+  }
 }
 
 async function fetchStudyState(userID) {
@@ -713,8 +860,14 @@ async function submitReview(sc, rating) {
   try {
     const saved = await queueStudyWrite(async () => {
       if (sc !== currentCard || userID !== getSession()?.user_id) return false;
+      const outcome = await finishStudyDraft();
+      if (outcome === "changed" || outcome === "missing") {
+        pickAndRenderNext();
+        $("pwa-review-status").textContent = "A fila mudou em outra janela e foi atualizada.";
+        return false;
+      }
       dailyReviews = await idbRecentReviews(userID, cards);
-      const budget = reviewBudget(settings, studyState, dailyReviews, now.getTime());
+      const budget = reviewBudget(settings, studyState, dailyReviews, now.getTime(), activeMode);
       if (!getEligibleCards(cards, activeMode, budget, now.getTime()).includes(sc)) {
         pickAndRenderNext();
         setBanner($("pwa-study-banner"), "O limite diário deste tipo de card foi atingido.", "err");
@@ -722,10 +875,10 @@ async function submitReview(sc, rating) {
       }
       const { card, review_log: log } = applyFSRSReview(sc, rating, now, durationMs, settings);
       const review = {
-        log_id: makeUUID(), user_id: userID, subject_type: card.SubjectType,
+        log_id: makeUUID(), user_id: userID, subject_type: card.SubjectType, facet: card.Facet,
         reviewed_at: now.toISOString(), state_before: log.StateBefore,
       };
-      await idbSaveReview(sc.Card, card, {
+      const item = {
         ...review,
         card_id: card.ID,
         rating,
@@ -741,16 +894,16 @@ async function submitReview(sc, rating) {
         learning_step: card.LearningStep,
         stability_before: log.StabilityBefore,
         difficulty_before: log.DifficultyBefore,
-      });
-      dailyReviews.push(review);
-      sc.Card = card;
+      };
+      const draft = { previousCard: sc.Card, card, item, mode: activeMode };
+      await idbStageStudyReview(draft);
+      studyDraft = draft;
       pickAndRenderNext();
       return true;
     });
     if (!saved) return;
 
     setBanner($("pwa-study-banner"), "", "");
-    if (navigator.onLine) syncPendingOnlyInBackground();
     await updateSyncPanel();
   } catch (err) {
     setBanner($("pwa-study-banner"), "Erro na revisão: " + err.message, "err");
@@ -762,6 +915,9 @@ async function submitReview(sc, rating) {
 function renderStage() {
   const stage = $("pwa-stage");
   if (!stage) return;
+  $("pwa-review-undo").hidden = !studyDraft;
+  $("pwa-review-confirm").hidden = !studyDraft;
+  $("pwa-review-status").textContent = studyDraft ? "Nota provisória." : "";
 
   if (!currentCard) {
     const refreshLocally = cards.length > 0 && !navigator.onLine;
@@ -845,7 +1001,7 @@ function renderStage() {
         <div class="confusables-head">⚠️ Não Confunda ${escapeHTML(h.literal)}!</div>
         ${confs.map((cf) => `
           <div class="confusable-item">
-            <div class="confusable-glyph">${escapeHTML(cf.literal)}</div>
+            <button type="button" class="confusable-glyph" data-pleco-word="${escapeHTML(cf.literal)}">${escapeHTML(cf.literal)}</button>
             <div>
               <div style="font-size:13px;"><strong>${escapeHTML(cf.pinyin)}</strong> ${cf.meaning ? "· " + escapeHTML(cf.meaning) : ""}</div>
               ${cf.note_pt ? `<div class="confusable-note">${escapeHTML(cf.note_pt)}</div>` : ""}
@@ -893,7 +1049,7 @@ function renderStage() {
           ? `<div class="hint-line">Ouça o áudio e identifique a palavra:</div><div style="margin-top:12px;"><button class="btn btn-blue" type="button" data-play-url="${escapeHTML(aUrl)}" data-tts="${escapeHTML(v.Simplified)}">🔊 Tocar Áudio (E/R)</button></div>`
           : `<div class="word-huge">${escapeHTML(v.Simplified)}</div>${showTrad && v.Traditional && v.Traditional !== v.Simplified ? `<div class="word-trad-sub">${escapeHTML(v.Traditional)}</div>` : ""}`
         }
-        ${frontSentence ? `<div class="sentence-front">${escapeHTML(frontSentence)} <button class="btn btn-ghost btn-sm" type="button" data-play-url="" data-tts="${escapeHTML(frontSentence)}">🔊</button></div>` : ""}
+        ${frontSentence && !isAudioFront ? `<div class="sentence-front">${escapeHTML(frontSentence)} <button class="btn btn-ghost btn-sm" type="button" data-play-url="" data-tts="${escapeHTML(frontSentence)}">🔊</button></div>` : ""}
       </div>
     `;
 
@@ -905,17 +1061,21 @@ function renderStage() {
       ? `
         <div class="hanzi-chips-row">
           ${v.HanziBreakdown.map((hl) => `
-            <div class="hanzi-chip-btn">
+            <button type="button" class="hanzi-chip-btn" data-pleco-word="${escapeHTML(hl.literal)}">
               <span class="hanzi-chip-char">${escapeHTML(hl.literal)}</span>
               <span>${escapeHTML((hl.pinyin_readings || []).slice(0, 1).join(""))}</span>
-            </div>
+            </button>
           `).join("")}
         </div>
       `
       : "";
 
     backHTML = `
-      ${isAudioFront ? `<div style="text-align:center; margin-bottom:8px;"><span class="word-huge">${escapeHTML(v.Simplified)}</span></div>` : ""}
+      <div style="text-align:center; margin-bottom:8px;"><span class="word-huge" data-pleco-text tabindex="0">${escapeHTML(v.Simplified)}</span></div>
+      ${isAudioFront && frontSentence ? `<div class="example-zh-row">
+        <span class="example-zh" data-pleco-text tabindex="0">${escapeHTML(frontSentence)}</span>
+        <button class="btn btn-ghost btn-sm" type="button" data-play-url="" data-tts="${escapeHTML(frontSentence)}" aria-label="Ouvir frase">🔊</button>
+      </div>` : ""}
       <div class="pinyin-row">
         <span>${renderColoredPinyin(v.Pinyin, v.PinyinNumbered)}</span>
         <button id="pwa-card-audio-btn" class="btn btn-ghost btn-sm" type="button" data-play-url="${escapeHTML(aUrl)}" data-tts="${escapeHTML(v.Simplified)}">🔊 Ouvir (E/R)</button>
@@ -937,7 +1097,7 @@ function renderStage() {
       ${frontHTML}
       ${!revealed ? `
         <div class="bottom-dock">
-          <button id="pwa-reveal-btn" class="btn btn-primary btn-full" type="button" style="padding:13px;">Mostrar Resposta (Espaço / F)</button>
+          <button id="pwa-reveal-btn" class="btn btn-primary btn-full" type="button" data-gamepad-grade style="padding:13px;">Mostrar Resposta (Espaço / F) <kbd class="gamepad-hint gamepad-study-command">A B X Y</kbd></button>
         </div>
       ` : `
         <div class="card-back">${backHTML}</div>
@@ -945,8 +1105,9 @@ function renderStage() {
           ${previews ? `
             <div class="rating-bar">
             ${previews.map((p, idx) => `
-              <button id="pwa-rate-${idx + 1}" class="rate-btn rate-${idx + 1}" type="button" data-rate="${p.rating}">
+              <button id="pwa-rate-${idx + 1}" class="rate-btn rate-${idx + 1}" type="button" data-rate="${p.rating}" data-gamepad-grade>
                 <small style="font-size:9.5px; opacity:0.65;">${idx + 1} · ${handKeys[idx]}</small>
+                <kbd class="gamepad-hint gamepad-study-command">${ratingButtons[idx]}</kbd>
                 <strong>${escapeHTML(p.label)}</strong>
                 <span>${escapeHTML(p.interval_label)}</span>
               </button>
@@ -963,9 +1124,7 @@ function renderStage() {
     revealBtn.addEventListener("click", () => {
       revealed = true;
       renderStage();
-      const aUrl = isHanzi ? storageAudioURL(sc.Hanzi?.audio_storage_key) : storageAudioURL(sc.Vocab?.AudioStorageKey);
-      const ttsText = isHanzi ? sc.Hanzi?.literal : sc.Vocab?.Simplified;
-      playAudioWithFallback(aUrl, ttsText);
+      playCurrentStudyAudio();
     });
   }
 
@@ -1068,6 +1227,35 @@ async function init() {
   loadConfig();
   loadSession();
   updateNetPill();
+  bindBottomNav();
+  $("pwa-review-undo").addEventListener("click", () => resolveStudyDraft(true));
+  $("pwa-review-confirm").addEventListener("click", () => resolveStudyDraft(false));
+  $("gamepad-menu").addEventListener("click", (event) => {
+    const item = event.target.closest("[data-gamepad-tab]");
+    if (!item) return;
+    switchTab(item.dataset.gamepadTab);
+    if (item.dataset.gamepadMode) selectStudyMode(item.dataset.gamepadMode);
+  });
+  bindGamepad({
+    ready: () => !($("view-app").classList.contains("hidden")),
+    study: () => activeTab === "study" ? {
+      answer: (rating) => {
+        if (!currentCard || savingReview) return;
+        if (!revealed) $("pwa-reveal-btn")?.click();
+        else submitReview(currentCard, rating);
+      },
+      audio: playCurrentStudyAudio,
+      undo: () => resolveStudyDraft(true),
+    } : null,
+    close: (layer) => {
+      if (layer?.id === "pwa-pleco-overlay") return closePlecoOverlay();
+      if (layer?.id === "pwa-drawer") return closeDrawer();
+      if (layer?.id === "pwa-study-popover") return showStudyModes(false);
+      if (layer?.id === "pwa-chat-popover") return layer.classList.add("hidden");
+      if (layer) return layer.querySelector("[data-gamepad-close], button[aria-label^=Fechar], button[title^=Fechar]")?.click();
+      if (activeTab !== "home") switchTab("home");
+    },
+  });
 
   window.addEventListener("online", () => {
     updateNetPill();
@@ -1077,6 +1265,12 @@ async function init() {
 
   for (const btn of document.querySelectorAll(".bnav-btn[data-tab]")) {
     btn.addEventListener("click", () => {
+      if (btn.dataset.tab === "study") {
+        if (activeTab === "study") {
+          showStudyModes($("pwa-study-popover").classList.contains("hidden"));
+          return;
+        }
+      }
       if (btn.dataset.tab === "charai" && activeTab === "charai") {
         $("pwa-chat-popover")?.classList.toggle("hidden");
         return;
@@ -1098,9 +1292,13 @@ async function init() {
     if (!e.target.closest("#pwa-chat-popover") && !e.target.closest('.bnav-btn[data-tab="charai"]')) {
       $("pwa-chat-popover")?.classList.add("hidden");
     }
+    if (!e.target.closest('#pwa-study-popover, .bnav-btn[data-tab="study"]')) showStudyModes(false);
   });
   for (const dBtn of document.querySelectorAll(".pwa-drawer-item[data-tab]")) {
-    dBtn.addEventListener("click", () => switchTab(dBtn.dataset.tab));
+    dBtn.addEventListener("click", () => {
+      if (dBtn.dataset.tab === "study") selectStudyMode("all");
+      switchTab(dBtn.dataset.tab);
+    });
   }
   $("btn-pwa-menu")?.addEventListener("click", toggleDrawer);
   $("pwa-drawer-close")?.addEventListener("click", closeDrawer);
@@ -1126,6 +1324,7 @@ async function init() {
     mb.addEventListener("click", () => setPlecoMode(mb.dataset.pwaPlecoMode));
   }
   $("pwa-pleco-quick-q")?.addEventListener("input", () => {
+    plecoRevision++;
     clearTimeout(plecoOverlayTimer);
     plecoOverlayTimer = setTimeout(runPlecoOverlaySearch, 180);
   });
@@ -1149,8 +1348,10 @@ async function init() {
     }
   });
   syncPlecoModeUI();
+  bindPlecoContext(openPlecoContext);
 
   document.addEventListener("keydown", (e) => {
+    if ($("gamepad-menu").open) return;
     const isCtrlSpace = e.ctrlKey && !e.altKey && !e.metaKey && e.code === "Space";
     const isCtrlK = e.ctrlKey && !e.altKey && !e.metaKey && (e.key || "").toLowerCase() === "k";
     if (isCtrlSpace || isCtrlK) {
@@ -1170,6 +1371,13 @@ async function init() {
 
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     if (imeModule?.isComposing?.()) return;
+    if (!$("pwa-study-popover").classList.contains("hidden")) {
+      if (e.key === "Escape") {
+        showStudyModes(false);
+        document.querySelector('.bnav-btn[data-tab="study"]')?.focus();
+      }
+      return;
+    }
     const tag = e.target?.tagName || "";
     const isTyping = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || e.target?.isContentEditable;
 
@@ -1183,7 +1391,7 @@ async function init() {
       closeDrawer();
       return;
     }
-    if (isTyping || isDrawerOpen() || isPlecoOverlayOpen()) return;
+    if (isTyping || e.target?.closest?.("#pwa-bottom-nav") || isDrawerOpen() || isPlecoOverlayOpen()) return;
 
     if (activeTab === "study" && currentCard) {
       if (e.repeat) return;
@@ -1195,13 +1403,11 @@ async function init() {
       }
       if (k === "e" || k === "r") {
         e.preventDefault();
-        const isH = currentCard.Card?.SubjectType === "hanzi";
-        const aUrl = isH ? storageAudioURL(currentCard.Hanzi?.audio_storage_key) : storageAudioURL(currentCard.Vocab?.AudioStorageKey);
-        const tts = isH ? currentCard.Hanzi?.literal : currentCard.Vocab?.Simplified;
-        playAudioWithFallback(aUrl, tts);
+        playCurrentStudyAudio();
         return;
       }
       if (k === "w") {
+        if (activeMode === "audio" && !revealed) return;
         const ex = currentCard.Sentence?.ChineseText || currentCard.Examples?.[0]?.chinese_text;
         if (ex) {
           e.preventDefault();
@@ -1228,15 +1434,7 @@ async function init() {
   });
 
   for (const btn of document.querySelectorAll(".pwa-mode-btn")) {
-    btn.addEventListener("click", () => {
-      activeMode = btn.dataset.mode || "all";
-      for (const b of document.querySelectorAll(".pwa-mode-btn")) {
-        const isSel = b === btn;
-        b.classList.toggle("btn-primary", isSel);
-        b.classList.toggle("btn-ghost", !isSel);
-      }
-      pickAndRenderNext();
-    });
+    btn.addEventListener("click", () => selectStudyMode(btn.dataset.mode || "all"));
   }
 
   $("login-form").addEventListener("submit", async (e) => {
@@ -1314,7 +1512,7 @@ async function init() {
     onLibraryChange,
   });
   charAIModule = initCharAIModule({
-    openPlecoQuery: openPlecoWithQuery,
+    openPlecoQuery: (text, trigger) => openPlecoContext(plecoContext(text), trigger),
     playAudio: playAudioWithFallback,
     openInReader: async (text) => {
       switchTab("reader");

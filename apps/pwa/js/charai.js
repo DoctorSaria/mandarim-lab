@@ -164,7 +164,7 @@ function renderTextWithClickableCJK(text) {
   while ((m = CJK_RE.exec(raw)) !== null) {
     if (m.index > lastIdx) out += escapeHTML(raw.slice(lastIdx, m.index));
     const chunk = m[0];
-    out += `<span class="pwa-charai-cjk" data-pcjk="${escapeHTML(chunk.slice(0, 12))}">${escapeHTML(chunk)}</span>`;
+    out += `<span class="pwa-charai-cjk" data-pleco-text tabindex="0">${escapeHTML(chunk)}</span>`;
     lastIdx = m.index + chunk.length;
   }
   if (lastIdx < raw.length) out += escapeHTML(raw.slice(lastIdx));
@@ -401,7 +401,7 @@ export function initCharAIModule({ openPlecoQuery, playAudio, openInReader, getD
         return `
           <div class="pwa-charai-msg ${isUser ? "is-user" : "is-assistant"}${m.is_pinned ? " is-pinned" : ""}" data-pmsg-idx="${idx}">
             ${m.is_pinned ? `<div class="pwa-charai-pin-badge">📌 Fixada</div>` : ""}
-            <div class="pwa-charai-msg-body">${m.content ? renderTextWithClickableCJK(m.content) : (m._streaming ? "…" : "")}</div>
+            <div class="pwa-charai-msg-body" data-pleco-source>${m.content ? renderTextWithClickableCJK(m.content) : (m._streaming ? "…" : "")}</div>
             <div class="pwa-charai-msg-actions">
               ${!isUser && m.model ? `<span class="pwa-charai-model">${escapeHTML(m.model)}</span>` : ""}
               <button type="button" class="pwa-charai-act${m.is_pinned ? " is-active" : ""}" data-pact="pin" data-pmsg-idx="${idx}">${m.is_pinned ? "📌 Fixada" : "📌"}</button>
@@ -1114,11 +1114,6 @@ export function initCharAIModule({ openPlecoQuery, playAudio, openInReader, getD
 
     // Messages interactions
     root.querySelector("#pwa-charai-messages")?.addEventListener("click", async (e) => {
-      const cjkEl = e.target.closest("[data-pcjk]");
-      if (cjkEl) {
-        if (typeof openPlecoQuery === "function") openPlecoQuery(cjkEl.dataset.pcjk);
-        return;
-      }
       const btn = e.target.closest("[data-pact]");
       if (!btn) return;
       const idx = Number(btn.dataset.pmsgIdx);
@@ -1137,7 +1132,7 @@ export function initCharAIModule({ openPlecoQuery, playAudio, openInReader, getD
       } else if (act === "pleco") {
         const sel = window.getSelection?.()?.toString().trim() || "";
         const q = sel || firstCJKQuery(msg.content);
-        if (q && typeof openPlecoQuery === "function") openPlecoQuery(q);
+        if (q && typeof openPlecoQuery === "function") openPlecoQuery(q, btn);
       } else if (act === "reader") {
         if (typeof openInReader === "function") await openInReader(msg.content || "");
       } else if (act === "speak") {

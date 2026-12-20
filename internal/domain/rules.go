@@ -4,19 +4,44 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"math"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 )
 
-// DefaultFSRSWeights holds the official FSRS-5 19 default parameters matching 0001_initial_schema.sql.
-var DefaultFSRSWeights = [19]float64{
-	0.40255, 1.18385, 3.173, 15.69105, 7.1949, 0.5345, 1.4604, 0.0046,
-	1.54575, 0.1192, 1.01925, 1.9395, 0.11, 0.29605, 2.2698, 0.2315,
-	2.9898, 0.51655, 0.6621,
+const FSRSWeightCount = 21
+
+// defaultFSRSWeights holds the official FSRS-6 defaults, also used for new PostgreSQL settings.
+var defaultFSRSWeights = [FSRSWeightCount]float64{
+	0.212, 1.2931, 2.3065, 8.2956, 6.4133, 0.8334, 3.0194, 0.001,
+	1.8722, 0.1666, 0.796, 1.4835, 0.0614, 0.2629, 1.6483, 0.6014,
+	1.8729, 0.5425, 0.0912, 0.0658, 0.1542,
 }
 
-// DefaultUserSettings returns baseline FSRS-5 and Hanzi-First configuration for a user.
+// ResolveFSRSWeights accepts fitted FSRS-6 parameters and falls back to its defaults
+// for missing or legacy parameters. FSRS-5 weights describe a different model.
+func ResolveFSRSWeights(weights []float64) [FSRSWeightCount]float64 {
+	if len(weights) != FSRSWeightCount {
+		return defaultFSRSWeights
+	}
+	// Keep the inputs in the model's parameter ranges, including a positive decay.
+	bounds := [FSRSWeightCount][2]float64{
+		{0.001, 100}, {0.001, 100}, {0.001, 100}, {0.001, 100},
+		{1, 10}, {0.001, 4}, {0.001, 4}, {0.001, 0.75}, {0, 4.5}, {0, 0.8},
+		{0.001, 3.5}, {0.001, 5}, {0.001, 0.25}, {0.001, 0.9}, {0, 4},
+		{0, 1}, {1, 6}, {0, 2}, {0, 2}, {0, 0.8}, {0.1, 0.8},
+	}
+	for i, weight := range weights {
+		if math.IsNaN(weight) || weight < bounds[i][0] || weight > bounds[i][1] {
+			return defaultFSRSWeights
+		}
+	}
+	return [FSRSWeightCount]float64(weights)
+}
+
+// DefaultUserSettings returns baseline FSRS-6 and Hanzi-First configuration for a user.
 func DefaultUserSettings(userID string) UserSettings {
 	return UserSettings{
 		UserID:                userID,
@@ -26,8 +51,8 @@ func DefaultUserSettings(userID string) UserSettings {
 		EnforceHanziFirstGate: true,
 		HanziUnlockMinStab:    1.0,
 		DesiredRetention:      0.90,
-		FSRSWeights:           append([]float64(nil), DefaultFSRSWeights[:]...),
-		EnabledHanziFacets:    []CardFacet{FacetMeaning, FacetWrite},
+		FSRSWeights:           slices.Clone(defaultFSRSWeights[:]),
+		EnabledHanziFacets:    []CardFacet{FacetMeaning},
 		EnabledVocabFacets:    []CardFacet{FacetMeaning, FacetAudio},
 		ShowTraditional:       true,
 		ShowZhuyin:            false,
@@ -45,22 +70,27 @@ func NormalizeUserSettings(cfg UserSettings) UserSettings {
 	if cfg.DailyReviewLimit < 1 {
 		cfg.DailyReviewLimit = 1
 	}
-	if cfg.DesiredRetention <= 0.70 || cfg.DesiredRetention >= 0.99 {
+	if !(cfg.DesiredRetention > 0.70 && cfg.DesiredRetention < 0.99) {
 		cfg.DesiredRetention = 0.90
 	}
 	if cfg.HanziUnlockMinStab < 0 {
 		cfg.HanziUnlockMinStab = 0
 	}
-	if len(cfg.FSRSWeights) != 19 {
-		cfg.FSRSWeights = append([]float64(nil), DefaultFSRSWeights[:]...)
-	}
-	if len(cfg.EnabledHanziFacets) == 0 {
-		cfg.EnabledHanziFacets = []CardFacet{FacetMeaning, FacetWrite}
-	}
+	weights := ResolveFSRSWeights(cfg.FSRSWeights)
+	cfg.FSRSWeights = weights[:]
+	cfg.EnabledHanziFacets = []CardFacet{FacetMeaning}
+	cfg.EnabledVocabFacets = slices.DeleteFunc(slices.Clone(cfg.EnabledVocabFacets), func(f CardFacet) bool { return f == FacetWrite })
 	if len(cfg.EnabledVocabFacets) == 0 {
 		cfg.EnabledVocabFacets = []CardFacet{FacetMeaning, FacetAudio}
 	}
 	return cfg
+}
+
+// CapAudioPending counts eligible audio cards within their independent daily limits.
+func CapAudioPending(cfg UserSettings, pending, pendingNew, pendingReview, newToday, reviewsToday int) int {
+	newSlots := max(0, int(cfg.DailyNewVocabLimit)-newToday)
+	reviewSlots := max(0, int(cfg.DailyReviewLimit)-reviewsToday)
+	return pending - pendingNew - pendingReview + min(pendingNew, newSlots) + min(pendingReview, reviewSlots)
 }
 
 // SanitizeFacets keeps only valid deduplicated CardFacet string names.
@@ -70,7 +100,7 @@ func SanitizeFacets(in []string) []string {
 	for _, f := range in {
 		f = strings.TrimSpace(f)
 		switch CardFacet(f) {
-		case FacetMeaning, FacetPinyin, FacetAudio, FacetWrite, FacetSentence:
+		case FacetMeaning, FacetPinyin, FacetAudio, FacetSentence:
 			if _, ok := seen[f]; !ok {
 				seen[f] = struct{}{}
 				out = append(out, f)

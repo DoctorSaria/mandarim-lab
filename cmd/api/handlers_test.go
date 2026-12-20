@@ -133,11 +133,14 @@ func (m *mockAPIStore) GetDashboardStats(ctx context.Context, userID string) (su
 	}, nil
 }
 
-func (m *mockAPIStore) GetNextStudyCard(_ context.Context, _ string, _ string, _ *dictionary.Engine) (*supabase.StudyCard, error) {
+func (m *mockAPIStore) GetNextStudyCard(_ context.Context, _ string, _ string, _ *dictionary.Engine, skip ...string) (*supabase.StudyCard, error) {
+	if len(skip) > 0 && m.studyCard != nil && m.studyCard.Card.ID == skip[0] {
+		return nil, nil
+	}
 	return m.studyCard, nil
 }
 
-func (m *mockAPIStore) SubmitCardReview(_ context.Context, userID, cardID string, rating srs.Rating, durationMs int32) (domain.Card, error) {
+func (m *mockAPIStore) SubmitCardReview(_ context.Context, userID, cardID string, rating srs.Rating, durationMs int32, _ ...domain.ReviewAttempt) (domain.Card, error) {
 	m.reviewCalls++
 	m.studyCard = nil
 	return domain.Card{
@@ -689,7 +692,7 @@ func TestWebSRSAndStaticRoutes(t *testing.T) {
 	}
 
 	// 4. Embedded static assets (CSS, local HTMX, Study JS) & unified PWA redirect
-	for _, asset := range []string{"/static/css/app.css", "/static/js/htmx.min.js", "/static/js/study.js"} {
+	for _, asset := range []string{"/static/css/app.css", "/static/js/htmx.min.js", "/static/js/study.js", "/static/js/audio.js", "/static/js/pleco_context.js"} {
 		rec = httptest.NewRecorder()
 		req = httptest.NewRequest(http.MethodGet, asset, nil)
 		handler.ServeHTTP(rec, req)
@@ -730,6 +733,8 @@ func TestWebSRSAndStaticRoutes(t *testing.T) {
 		"/pwa/js/fsrs.js",
 		"/pwa/js/supabase.js",
 		"/pwa/js/app.js",
+		"/pwa/js/audio.js",
+		"/pwa/js/pleco_context.js",
 		"/pwa/wasm/fsrs.wasm",
 	} {
 		rec = httptest.NewRecorder()
