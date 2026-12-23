@@ -224,8 +224,91 @@
       return;
     }
     if (action === "play-audio") {
-      const path = btn.dataset.audio;
-      if (path) await ext.popup.playAudio(path);
+      await ext.popup.playAudio(btn.dataset.audio || "", btn.dataset.tts || "");
+      return;
+    }
+    if (action === "select-token") {
+      const sentence = state.currentAnalyze?.text || "";
+      const cursor = Number(btn.dataset.cursor);
+      if (!sentence || !Number.isInteger(cursor)) return;
+      state.isPinned = true;
+      state.tutorMenuOpen = false;
+      const resp = await sendMsg({ type: "ANALYZE", text: sentence, cursor });
+      if (resp.ok && resp.data) {
+        state.currentAnalyze = resp.data;
+        state.selectedHanziIndex = findHoveredHanziIndex(resp.data.active_token);
+        state.expandedStrokesChar = "";
+        ext.popup.renderPopup();
+      }
+      return;
+    }
+    if (action === "toggle-tutor-menu") {
+      state.isPinned = true;
+      state.tutorMenuOpen = !state.tutorMenuOpen;
+      ext.popup.renderPopup();
+      return;
+    }
+    if (action === "tutor-lens" || action === "tutor-ask") {
+      const token = state.currentAnalyze?.active_token;
+      const sentence = (state.currentAnalyze?.text || "").trim();
+      const word = token?.word?.simplified || token?.text || "";
+      const hanzi = token?.hanzi?.[state.selectedHanziIndex]?.literal || "";
+      const lens = action === "tutor-ask" ? "free_question" : (btn.dataset.lens || "role_in_sentence");
+      const question = action === "tutor-ask"
+        ? (state.shadowRoot?.querySelector(".mlab-tutor-inp")?.value || "").trim()
+        : "";
+      if (action === "tutor-ask" && !question) return;
+      state.isPinned = true;
+      state.tutorMenuOpen = false;
+      const scopeLabel = globalThis.MandarimTutorUtils?.formatScopeLabel(sentence || word, "sentence") || `só esta frase`;
+      const key = `${word}|${sentence}`;
+      state.tutorResults.set(key, { loading: true, scopeLabel });
+      ext.popup.renderPopup();
+      const resp = await sendMsg({
+        type: "TUTOR_ANALYZE",
+        lens,
+        sentence,
+        word,
+        hanzi,
+        question,
+        scopeLabel,
+        sourceLabel: document.title || location.hostname || "Extensão",
+      });
+      if (resp.ok && resp.data) {
+        state.tutorResults.set(key, { ...resp.data, scopeLabel: resp.data.scope_label || scopeLabel });
+      } else {
+        state.tutorResults.set(key, { error: resp.error || "Falha ao consultar Tutor AI", scopeLabel });
+      }
+      ext.popup.updateTutorSlot(sentence, word);
+      return;
+    }
+    if (action === "tutor-save-ex") {
+      btn.disabled = true;
+      const resp = await sendMsg({
+        type: "TUTOR_SAVE_EXAMPLE",
+        payload: {
+          target_word: btn.dataset.target || "",
+          chinese_text: btn.dataset.zh || "",
+          pinyin_text: btn.dataset.py || "",
+          translation_pt: btn.dataset.pt || "",
+          thread_id: btn.dataset.tid || "",
+        },
+      });
+      btn.textContent = resp.ok ? `✓ Salvo em ${btn.dataset.target}` : `Erro: ${resp.error}`;
+      state.popupExamplesMap.clear();
+      return;
+    }
+    if (action === "delete-word-example") {
+      btn.disabled = true;
+      const resp = await sendMsg({ type: "TUTOR_DELETE_EXAMPLE", id: btn.dataset.exId });
+      if (resp.ok) {
+        state.popupExamplesMap.clear();
+        ext.requestExamples?.(state.currentAnalyze?.active_token?.word?.simplified || state.currentAnalyze?.active_token?.text || "");
+      }
+      return;
+    }
+    if (action === "tutor-open-tab") {
+      await sendMsg({ type: "OPEN_TUTOR_TAB", thread_id: btn.dataset.tid || "" });
       return;
     }
     if (action === "translate-sentence") {
@@ -343,6 +426,43 @@
 
   ext.requestExamples = requestExamplesForPopup;
   ext.onPopupClick = handlePopupClick;
+  ext.onSelectionPillClick = async (e) => {
+    const btn = e.target.closest("[data-sel-act]");
+    if (!btn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const act = btn.dataset.selAct;
+    const selected = state.activeSelectionText;
+    ext.popup.hideSelectionPill();
+    if (act === "close" || !selected) return;
+    const rect = btn.getBoundingClientRect();
+    state.isPinned = true;
+    const resp = await sendMsg({ type: "ANALYZE", text: selected, cursor: 0 });
+    if (resp.ok && resp.data) {
+      state.currentAnalyze = resp.data;
+      state.selectedHanziIndex = findHoveredHanziIndex(resp.data.active_token);
+      state.expandedStrokesChar = "";
+      ext.popup.renderPopup();
+      ext.popup.positionPopup(rect.left, rect.bottom + 8);
+      if (act === "tutor") {
+        const word = resp.data.active_token?.word?.simplified || resp.data.active_token?.text || "";
+        const scopeLabel = globalThis.MandarimTutorUtils?.formatScopeLabel(selected, "selection") || "só sua seleção";
+        const key = `${word}|${selected}`;
+        state.tutorResults.set(key, { loading: true, scopeLabel });
+        ext.popup.renderPopup();
+        const tResp = await sendMsg({
+          type: "TUTOR_ANALYZE",
+          lens: btn.dataset.lens || "role_in_sentence",
+          sentence: selected,
+          word,
+          scopeLabel,
+          sourceLabel: document.title || location.hostname || "Seleção",
+        });
+        state.tutorResults.set(key, tResp.ok && tResp.data ? { ...tResp.data, scopeLabel } : { error: tResp.error || "Erro", scopeLabel });
+        ext.popup.updateTutorSlot(selected, word);
+      }
+    }
+  };
 
   // Incremental observer for dynamically loaded content (SPAs, infinite scroll)
   const observer = new MutationObserver((mutations) => {
@@ -379,6 +499,19 @@
   // ============================================================================
 
   document.addEventListener("mousemove", onMouseMove, { passive: true });
+  document.addEventListener("mouseup", (e) => {
+    if (!state.settings.enabled) return;
+    if (e.target?.closest?.(`#${ROOT_ID}`) || e.target?.closest?.("#mandarim-lab-media-ocr-host")) return;
+    setTimeout(() => {
+      const sel = window.getSelection();
+      const txt = sel ? sel.toString().trim() : "";
+      if (!txt || txt.length > 600 || !CJK_REGEX.test(txt)) {
+        ext.popup.hideSelectionPill();
+        return;
+      }
+      ext.popup.showSelectionPill(txt, e.clientX, e.clientY);
+    }, 10);
+  });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       ext.popup.hidePopup();
@@ -393,7 +526,15 @@
     }
   });
 
-  chrome.runtime.onMessage.addListener((msg) => {
+  chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+    void sender;
+    if (msg?.type === "EXTRACT_PAGE_TEXT") {
+      // Strictly runs only when the user explicitly clicks the preview button in the extension popup.
+      const mainEl = document.querySelector("main, article, [role='main']") || document.body;
+      const text = String(mainEl?.innerText || "").replace(/\s{2,}/g, "\n").trim();
+      sendResponse({ ok: Boolean(text), text, title: document.title || "" });
+      return true;
+    }
     if (msg?.type === "SETTINGS_CHANGED" && msg.settings) {
       const prevMode = state.settings.xrayMode;
       const prevSpacing = state.settings.xraySpacing;

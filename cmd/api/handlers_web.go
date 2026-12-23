@@ -112,6 +112,15 @@ func (s *Server) handleStudyPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.normalizeStudyCardSentences(card)
+	if card != nil {
+		target := ""
+		if card.Vocab != nil && card.Vocab.Simplified != "" {
+			target = card.Vocab.Simplified
+		} else if card.Hanzi != nil {
+			target = card.Hanzi.Literal
+		}
+		card.Examples = s.mergeUserWordExamples(r.Context(), userID, target, card.Examples)
+	}
 	if preview {
 		renderTempl(w, r, http.StatusOK, templates.StudyStage(card, stats, mode, ""))
 		return

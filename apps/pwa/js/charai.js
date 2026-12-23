@@ -118,7 +118,7 @@ Regras fixas de idioma e formato:
 ${levelInstruction(level)}`;
 }
 
-function buildMessagesWithPins(level, persona, sceneContext, defaultUserName, history, memoryLimit) {
+function buildMessagesWithPins(level, persona, memorySummary, sceneContext, defaultUserName, history, memoryLimit) {
   let sys = fixedSystemPrompt(level);
   const userName = String(persona?.user_name || defaultUserName || "").trim();
   const charName = String(persona?.name || "").trim();
@@ -126,9 +126,10 @@ function buildMessagesWithPins(level, persona, sceneContext, defaultUserName, hi
   const characteristics = String(persona?.characteristics || "").trim();
   const speechStyle = String(persona?.speech_style || "").trim();
   const limitations = String(persona?.limitations || "").trim();
+  const summary = String(memorySummary || "").trim();
   const scene = String(sceneContext || "").trim();
 
-  if (userName || charName || scenario || characteristics || speechStyle || limitations || scene) {
+  if (userName || charName || scenario || characteristics || speechStyle || limitations || summary || scene) {
     sys += "\n\n---\nConfiguração da cena e personagem:";
     if (userName) sys += `\nUsuário com quem você conversa: ${userName}`;
     if (charName) sys += `\nSeu nome (personagem): ${charName}`;
@@ -136,6 +137,7 @@ function buildMessagesWithPins(level, persona, sceneContext, defaultUserName, hi
     if (characteristics) sys += `\nCaracterísticas da personagem: ${characteristics}`;
     if (speechStyle) sys += `\nFormas de falar: ${speechStyle}`;
     if (limitations) sys += `\nLimitações (nunca aja ou fale assim): ${limitations}`;
+    if (summary) sys += `\nMemória resumida do que já aconteceu antes: ${summary}`;
     if (scene) sys += `\nContexto atual da conversa: ${scene}`;
   } else if (String(persona?.system_persona || "").trim()) {
     sys += `\n\n---\nPersona e cenário definidos pelo usuário:\n${persona.system_persona.trim()}`;
@@ -155,6 +157,31 @@ function buildMessagesWithPins(level, persona, sceneContext, defaultUserName, hi
   return [{ role: "system", content: sys }, ...selected];
 }
 
+function buildSummaryMessages(existingSummary, messages) {
+  const sys = `Você resume a memória de longo prazo de uma conversa de roleplay em Português do Brasil.
+Regras:
+- Seja factual, direto e enxuto (4 a 6 tópicos curtos ou 1 parágrafo breve, no máximo ~180 palavras).
+- Preserve nomes, acontecimentos importantes, decisões, promessas, mudanças de relação/humor e detalhes que importam para continuar a história.
+- Mescle o resumo anterior com as novas mensagens sem repetir informações nem inventar nada.
+- Não inclua introduções, comentários nem despedidas; responda apenas com o resumo atualizado.`;
+  let body = "";
+  const prev = String(existingSummary || "").trim();
+  if (prev) body += `Resumo anterior:\n${prev}\n\n`;
+  body += "Mensagens para incorporar:\n";
+  for (const m of messages || []) {
+    const role = String(m.role || "").toLowerCase();
+    const text = String(m.content || "").trim();
+    if ((role !== "user" && role !== "assistant") || !text) continue;
+    body += `${role === "user" ? "Usuário" : "Personagem"}: ${text}\n`;
+  }
+  return [
+    { role: "system", content: sys },
+    { role: "user", content: body },
+  ];
+}
+
+const PAREN_RE = /(\([^()]*\)|（[^（）]*）)/g;
+
 function renderTextWithClickableCJK(text) {
   const raw = String(text || "");
   let out = "";
@@ -168,6 +195,21 @@ function renderTextWithClickableCJK(text) {
     lastIdx = m.index + chunk.length;
   }
   if (lastIdx < raw.length) out += escapeHTML(raw.slice(lastIdx));
+  return out;
+}
+
+function renderBubbleContent(text) {
+  const raw = String(text || "");
+  let out = "";
+  let lastIdx = 0;
+  PAREN_RE.lastIndex = 0;
+  let m;
+  while ((m = PAREN_RE.exec(raw)) !== null) {
+    if (m.index > lastIdx) out += renderTextWithClickableCJK(raw.slice(lastIdx, m.index));
+    out += `<span class="pwa-charai-paren">${renderTextWithClickableCJK(m[0])}</span>`;
+    lastIdx = m.index + m[0].length;
+  }
+  if (lastIdx < raw.length) out += renderTextWithClickableCJK(raw.slice(lastIdx));
   return out;
 }
 
@@ -238,9 +280,10 @@ export function initCharAIModule({ openPlecoQuery, playAudio, openInReader, getD
   let editingMsgIdx = -1;
   let initialized = false;
   let streaming = false;
+  let summarizing = false;
   let streamAbort = null;
-  let activeModal = ""; // "" | "new" | "personas" | "context" | "options"
-  let activePop = ""; // "" | "level" | "mem"
+  let activeModal = ""; // "" | "new" | "personas" | "memory" | "context" | "options"
+  let activePop = ""; // "" | "level"
   let editingPersonaID = "";
   let bannerText = "";
   let bannerErr = false;
@@ -401,7 +444,7 @@ export function initCharAIModule({ openPlecoQuery, playAudio, openInReader, getD
         return `
           <div class="pwa-charai-msg ${isUser ? "is-user" : "is-assistant"}${m.is_pinned ? " is-pinned" : ""}" data-pmsg-idx="${idx}">
             ${m.is_pinned ? `<div class="pwa-charai-pin-badge">📌 Fixada</div>` : ""}
-            <div class="pwa-charai-msg-body" data-pleco-source>${m.content ? renderTextWithClickableCJK(m.content) : (m._streaming ? "…" : "")}</div>
+            <div class="pwa-charai-msg-body" data-pleco-source>${m.content ? renderBubbleContent(m.content) : (m._streaming ? "…" : "")}</div>
             <div class="pwa-charai-msg-actions">
               ${!isUser && m.model ? `<span class="pwa-charai-model">${escapeHTML(m.model)}</span>` : ""}
               <button type="button" class="pwa-charai-act${m.is_pinned ? " is-active" : ""}" data-pact="pin" data-pmsg-idx="${idx}">${m.is_pinned ? "📌 Fixada" : "📌"}</button>
@@ -500,6 +543,51 @@ export function initCharAIModule({ openPlecoQuery, playAudio, openInReader, getD
               <button type="submit" class="btn btn-primary btn-sm">Salvar Local</button>
               <button id="pwa-charai-modal-cancel" type="button" class="btn btn-ghost btn-sm">Fechar</button>
               ${isConfigured ? `<button id="pwa-ca-clear-key" type="button" class="btn btn-ghost btn-sm" style="margin-left:auto; color:#fda4af;">Remover Chave</button>` : ""}
+            </div>
+          </form>
+        </div>`;
+    }
+
+    if (activeModal === "memory") {
+      const memLim = threadMemory(th);
+      const pinnedCnt = activeMessages.filter((m) => m.is_pinned).length;
+      return `
+        <div id="pwa-charai-modal-backdrop" class="pwa-charai-modal-backdrop"></div>
+        <div class="pwa-charai-modal" role="dialog" aria-modal="true" aria-label="Memória da IA">
+          <div class="pwa-charai-modal-head">
+            <div>
+              <h3 class="card-title" style="margin:0;">🧠 Memória da IA</h3>
+              <small style="color:var(--muted);">Separado de 📝 Contexto (que você mesmo adiciona).</small>
+            </div>
+            <button id="pwa-charai-modal-close" type="button" class="btn btn-ghost btn-sm">✕</button>
+          </div>
+          <form id="pwa-charai-mem-form" class="pwa-charai-modal-form">
+            <div class="pwa-charai-modal-body">
+              <div style="font-size:12px; color:var(--muted);">
+                Enviando últimas ${memLim} mensagens + ${pinnedCnt} fixada${pinnedCnt === 1 ? "" : "s"} (${activeMessages.length} no total).
+              </div>
+              <div class="field">
+                <label for="pwa-ca-mem-inp">Limite de mensagens recentes na janela (4–60)</label>
+                <input id="pwa-ca-mem-inp" class="input" type="number" min="4" max="60" value="${memLim}" style="max-width:130px;" />
+              </div>
+              <label class="pwa-charai-mem-check">
+                <input id="pwa-ca-mem-auto" type="checkbox" ${th?.auto_summarize ? "checked" : ""} />
+                <span>
+                  <strong>Auto-resumir após passar da janela</strong>
+                  <small>Desligado por padrão para evitar gasto extra. Quando ligado, atualiza a cada 10 novas mensagens.</small>
+                </span>
+              </label>
+              <div class="field">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
+                  <label for="pwa-ca-mem-sum" style="margin:0;">Memória resumida pela IA (editável)</label>
+                  <button id="pwa-ca-summarize-btn" type="button" class="btn btn-blue btn-sm" ${summarizing || !th || activeMessages.length === 0 ? "disabled" : ""}>${summarizing ? "⏳ Resumindo..." : "✨ Atualizar resumo agora"}</button>
+                </div>
+                <textarea id="pwa-ca-mem-sum" class="input pwa-charai-autogrow" rows="4" data-autogrow="1" placeholder="Toque em '✨ Atualizar resumo agora' ou escreva fatos que a IA deve lembrar...">${escapeHTML(th?.memory_summary || "")}</textarea>
+              </div>
+            </div>
+            <div class="pwa-charai-modal-foot">
+              <button type="submit" class="btn btn-primary btn-sm">Salvar Memória</button>
+              <button id="pwa-charai-modal-cancel" type="button" class="btn btn-ghost btn-sm">Fechar</button>
             </div>
           </form>
         </div>`;
@@ -648,17 +736,7 @@ export function initCharAIModule({ openPlecoQuery, playAudio, openInReader, getD
               </div>` : ""}
           </div>
 
-          <div class="pwa-charai-pop-wrap">
-            <button id="pwa-ca-mem-btn" type="button" class="btn btn-ghost btn-sm">🧠 ${inWin}/${memLim}${pinnedCnt ? `+${pinnedCnt}📌` : ""} ▾</button>
-            ${activePop === "mem" ? `
-              <div class="pwa-charai-popover">
-                <div style="font-size:11.5px; color:var(--muted); margin-bottom:6px;">Últimas ${memLim} + ${pinnedCnt} fixada(s)</div>
-                <div style="display:flex; gap:6px; align-items:center;">
-                  <input id="pwa-ca-mem-inp" class="input" type="number" min="4" max="60" value="${memLim}" style="width:80px; padding:5px 8px;" />
-                  <button id="pwa-ca-mem-save" type="button" class="btn btn-primary btn-sm">Aplicar</button>
-                </div>
-              </div>` : ""}
-          </div>
+          <button id="pwa-ca-mem-btn" type="button" class="btn btn-ghost btn-sm">🧠 ${inWin}/${memLim}${pinnedCnt ? `+${pinnedCnt}📌` : ""}${th?.memory_summary?.trim() ? " ✨" : ""}</button>
 
           <button id="pwa-charai-ctx-toggle" type="button" class="btn btn-ghost btn-sm">${th?.scene_context ? "📝 Contexto•" : "📝 Contexto"}</button>
 
@@ -769,7 +847,7 @@ export function initCharAIModule({ openPlecoQuery, playAudio, openInReader, getD
     renderMessagesOnly(true);
 
     try {
-      const llmMessages = buildMessagesWithPins(lvl, p, th.scene_context, defaultUserName(), historySnapshot, memLim);
+      const llmMessages = buildMessagesWithPins(lvl, p, th.memory_summary, th.scene_context, defaultUserName(), historySnapshot, memLim);
       const resp = await fetch(resolveEndpoint(profile.base_url, "/chat/completions"), {
         method: "POST",
         headers: {
@@ -810,7 +888,7 @@ export function initCharAIModule({ openPlecoQuery, playAudio, openInReader, getD
         const bodyNode = root.querySelector(`[data-pmsg-idx="${draftIdx}"] .pwa-charai-msg-body`);
         const listEl = root.querySelector("#pwa-charai-messages");
         if (bodyNode) {
-          bodyNode.innerHTML = renderTextWithClickableCJK(draft.content);
+          bodyNode.innerHTML = renderBubbleContent(draft.content);
           if (listEl) listEl.scrollTop = listEl.scrollHeight;
         }
       };
@@ -845,6 +923,70 @@ export function initCharAIModule({ openPlecoQuery, playAudio, openInReader, getD
       const btn = root.querySelector("#pwa-charai-send");
       if (btn) btn.disabled = false;
       renderMessagesOnly(true);
+      if (
+        draft.content.trim() &&
+        th?.auto_summarize &&
+        activeMessages.length > memLim &&
+        activeMessages.length - (th.summarized_msg_count || 0) >= 10
+      ) {
+        summarizeThread(th, true);
+      }
+    }
+  }
+
+  async function summarizeThread(th, isAuto) {
+    if (!th || summarizing || activeMessages.length === 0) return;
+    if (!profile.api_key || !profile.base_url || !profile.model) {
+      if (!isAuto) {
+        activeModal = "options";
+        bannerText = "Configure sua API Key antes de resumir a memória.";
+        bannerErr = true;
+        render();
+      }
+      return;
+    }
+    summarizing = true;
+    const sumBtn = root.querySelector("#pwa-ca-summarize-btn");
+    if (sumBtn) { sumBtn.disabled = true; sumBtn.textContent = "⏳ Resumindo..."; }
+    try {
+      const memLim = threadMemory(th);
+      let targetMsgs = activeMessages;
+      if (activeMessages.length > memLim) {
+        const older = activeMessages.slice(0, activeMessages.length - memLim);
+        targetMsgs = older.length < 4 ? activeMessages : older.slice(-40);
+      }
+      const model = th.model_override || profile.model;
+      const resp = await fetch(resolveEndpoint(profile.base_url, "/chat/completions"), {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${profile.api_key}`,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          model,
+          temperature: 0.3,
+          stream: false,
+          messages: buildSummaryMessages(th.memory_summary, targetMsgs),
+        }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(sanitizeError(data?.error?.message || `HTTP ${resp.status}`, profile.api_key));
+      const summary = String(data?.choices?.[0]?.message?.content || "").trim();
+      if (!summary) throw new Error("Resposta vazia ao resumir memória.");
+      th.memory_summary = summary;
+      th.summarized_msg_count = activeMessages.length;
+      th.updated_at = nowISO();
+      await idbPut("charai_threads", th);
+      bannerText = isAuto ? "✨ Memória atualizada automaticamente." : "✨ Resumo de memória atualizado!";
+      bannerErr = false;
+      render();
+    } catch (err) {
+      if (!isAuto) setBanner(sanitizeError(err.message, profile.api_key), true);
+    } finally {
+      summarizing = false;
+      const b = root.querySelector("#pwa-ca-summarize-btn");
+      if (b) { b.disabled = !activeThread() || activeMessages.length === 0; b.textContent = "✨ Atualizar resumo agora"; }
     }
   }
 
@@ -937,20 +1079,32 @@ export function initCharAIModule({ openPlecoQuery, playAudio, openInReader, getD
     }
 
     root.querySelector("#pwa-ca-mem-btn")?.addEventListener("click", () => {
-      activePop = activePop === "mem" ? "" : "mem";
+      activeModal = "memory";
+      activePop = "";
       render();
     });
-    root.querySelector("#pwa-ca-mem-save")?.addEventListener("click", async () => {
+    root.querySelector("#pwa-ca-summarize-btn")?.addEventListener("click", () => {
+      const th = activeThread();
+      if (th) summarizeThread(th, false);
+    });
+    root.querySelector("#pwa-charai-mem-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
       const val = clampMemory(root.querySelector("#pwa-ca-mem-inp")?.value);
+      const autoSum = Boolean(root.querySelector("#pwa-ca-mem-auto")?.checked);
+      const sumText = root.querySelector("#pwa-ca-mem-sum")?.value || "";
       const th = activeThread();
       if (th) {
         th.memory_limit = val;
+        th.auto_summarize = autoSum;
+        th.memory_summary = sumText.trim();
         th.updated_at = nowISO();
         await idbPut("charai_threads", th);
       } else {
         profile = saveLocalProfile({ ...profile, default_memory_limit: val });
       }
-      activePop = "";
+      activeModal = "";
+      bannerText = "Memória da conversa salva!";
+      bannerErr = false;
       render();
     });
 

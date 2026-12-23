@@ -18,6 +18,8 @@ templ Layout(title, activeNav string, body templ.Component) {
 			<script src="/static/js/games.js" type="module"></script>
 			<script src="/static/js/reader.js" type="module"></script>
 			<script src="/static/js/charai.js" defer></script>
+			<script src="/static/js/tutor_inline.js" defer></script>
+			<script src="/static/js/tutor.js" defer></script>
 		</head>
 		<body>
 			<header class="topbar">
@@ -69,38 +71,50 @@ templ Layout(title, activeNav string, body templ.Component) {
 						<div class="nav-chat-wrap">
 							<a
 								id="nav-chat-btn"
-								class={ "nav-link", templ.KV("active", activeNav == "charai") }
-								href="/charai"
+								class={ "nav-link", templ.KV("active", activeNav == "charai" || activeNav == "tutor") }
+								href={ templ.SafeURL(chatNavHref(activeNav)) }
 								data-chat-nav="1"
-								data-chat-active={ boolStr(activeNav == "charai") }
+								data-chat-active={ boolStr(activeNav == "charai" || activeNav == "tutor") }
 							>
 								Chat
 							</a>
-							if activeNav == "charai" {
+							if activeNav == "charai" || activeNav == "tutor" {
 								<div id="chat-nav-popover" class="chat-nav-popover hidden" role="menu" aria-label="Menu do Chat" data-gamepad-layer>
 									<div class="chat-pop-title">Modos de Chat</div>
-									<button type="button" class="chat-pop-item active" data-chat-pop="charai">
+									<a class={ "chat-pop-item", templ.KV("active", activeNav == "charai") } href="/charai">
 										<span>💬</span>
 										<span><strong>Char AI</strong><small>Conversa e roleplay livre</small></span>
-									</button>
-									<button type="button" class="chat-pop-item is-disabled" disabled>
+									</a>
+									<a class={ "chat-pop-item", templ.KV("active", activeNav == "tutor") } href="/tutor">
 										<span>🤖</span>
-										<span><strong>Chat Bot / Tutor</strong><small>Em breve (perfil isolado)</small></span>
-									</button>
+										<span><strong>Tutor AI (Gemini)</strong><small>Pleco contextual &amp; estudo livre</small></span>
+									</a>
 									<div class="chat-pop-sep"></div>
-									<div class="chat-pop-title">Opções do Char AI</div>
-									<button type="button" class="chat-pop-item" data-chat-pop="new-thread">
-										<span>＋</span>
-										<span><strong>Nova Conversa</strong><small>Escolher ou criar persona</small></span>
-									</button>
-									<button type="button" class="chat-pop-item" data-chat-pop="personas">
-										<span>🎭</span>
-										<span><strong>Characters (Personas)</strong><small>Criar, editar ou excluir</small></span>
-									</button>
-									<button type="button" class="chat-pop-item" data-chat-pop="options">
-										<span>⚙️</span>
-										<span><strong>Opções &amp; Chave API</strong><small>Base URL, modelos e padrões</small></span>
-									</button>
+									if activeNav == "charai" {
+										<div class="chat-pop-title">Opções do Char AI</div>
+										<button type="button" class="chat-pop-item" data-chat-pop="new-thread">
+											<span>＋</span>
+											<span><strong>Nova Conversa</strong><small>Escolher ou criar persona</small></span>
+										</button>
+										<button type="button" class="chat-pop-item" data-chat-pop="personas">
+											<span>🎭</span>
+											<span><strong>Characters (Personas)</strong><small>Criar, editar ou excluir</small></span>
+										</button>
+										<button type="button" class="chat-pop-item" data-chat-pop="options">
+											<span>⚙️</span>
+											<span><strong>Opções &amp; Chave API</strong><small>Base URL, modelos e padrões</small></span>
+										</button>
+									} else {
+										<div class="chat-pop-title">Opções do Tutor AI</div>
+										<button type="button" class="chat-pop-item" data-chat-pop="tutor-new">
+											<span>＋</span>
+											<span><strong>Nova Conversa</strong><small>Chat livre de Mandarim</small></span>
+										</button>
+										<button type="button" class="chat-pop-item" data-chat-pop="tutor-options">
+											<span>⚙️</span>
+											<span><strong>Opções &amp; Chave Gemini</strong><small>Modelo e sync PC-first</small></span>
+										</button>
+									}
 								</div>
 							}
 						</div>
@@ -216,6 +230,13 @@ templ Layout(title, activeNav string, body templ.Component) {
 								<small>Conversa &amp; roleplay em Mandarim</small>
 							</span>
 						</a>
+						<a class={ "app-menu-item", templ.KV("active", activeNav == "tutor") } href="/tutor">
+							<span class="app-menu-ico">🤖</span>
+							<span>
+								<strong>Tutor AI (Gemini)</strong>
+								<small>Análise contextual &amp; estudo livre</small>
+							</span>
+						</a>
 						<a class="app-menu-item" href="/test-page">
 							<span class="app-menu-ico">🧪</span>
 							<span>
@@ -270,7 +291,8 @@ templ Layout(title, activeNav string, body templ.Component) {
 					<a class="btn btn-ghost" href="/dictionary">Pleco</a>
 					<a class="btn btn-ghost" href="/reader">Leitor</a>
 					<a class="btn btn-ghost" href="/games">Jogos</a>
-					<a class="btn btn-ghost" href="/charai">Chat</a>
+					<a class="btn btn-ghost" href="/charai">Char AI</a>
+					<a class="btn btn-ghost" href="/tutor">Tutor AI</a>
 					<button class="btn btn-ghost" type="button" data-gamepad-close>Fechar</button>
 				</nav>
 			</dialog>
@@ -292,6 +314,18 @@ templ Layout(title, activeNav string, body templ.Component) {
 				</div>
 				<div id="pleco-overlay-quickhits" class="pleco-overlay-quickhits hidden"></div>
 				<div id="pleco-context" class="pleco-context" aria-label="Palavras da frase" hidden></div>
+				<div id="pleco-tutor-bar" class="pleco-tutor-bar" hidden>
+					<div class="tutor-menu-wrap">
+						<button id="pleco-tutor-btn" type="button" class="btn btn-blue btn-sm">🤖 Tutor ▾</button>
+						<div id="pleco-tutor-menu" class="tutor-lens-popover hidden" role="menu"></div>
+					</div>
+					<span id="pleco-tutor-scope" class="tutor-privacy-pill">🔒 Só esta frase</span>
+					<div class="pleco-tutor-ask-row">
+						<input id="pleco-tutor-q" class="input" type="text" placeholder="Perguntar sobre este trecho…" />
+						<button id="pleco-tutor-ask-btn" type="button" class="btn btn-primary btn-sm">➤</button>
+					</div>
+				</div>
+				<div id="pleco-tutor-panel" class="tutor-inline-panel" hidden></div>
 				<div id="pleco-overlay-body" class="pleco-overlay-body">
 					<div class="card" style="text-align: center; padding: 28px 16px; color: var(--muted);">
 						Digite acima ou pressione <kbd>Ctrl+Espaço</kbd> para pesquisar no Pleco sem sair da tela atual.

@@ -21,6 +21,10 @@ const (
 const (
 	DefaultVeniceBaseURL  = "https://api.venice.ai/api/v1"
 	DefaultVeniceModel    = "zai-org-glm-5"
+	DefaultGeminiBaseURL  = "https://generativelanguage.googleapis.com"
+	DefaultTutorModel     = "gemini-3.5-flash-lite"
+	DefaultTutorMode      = "concise"
+	DefaultTutorPinyin    = "smart"
 	DefaultContextWindow  = 18
 	MinContextWindow      = 4
 	MaxContextWindow      = 60
@@ -28,6 +32,13 @@ const (
 	MinMandarinLevel      = 0
 	MaxMandarinLevel      = 4
 )
+
+// RecommendedTutorModels lists the default Gemini presets for the Tutor profile.
+var RecommendedTutorModels = []string{
+	"gemini-3.5-flash-lite",
+	"gemini-3.1-flash-lite",
+	"gemini-4-hydrogen",
+}
 
 var (
 	// ErrUnknownProfile is returned when an unsupported profile name is requested.
@@ -39,24 +50,32 @@ var (
 // ProfileConfig stores the full runtime configuration for one named LLM profile.
 // APIKey must never be logged or sent to HTML templates/client JSON.
 type ProfileConfig struct {
-	BaseURL              string     `json:"base_url"`
-	APIKey               string     `json:"api_key"`
-	Model                string     `json:"model"`
-	DefaultPromptMode    PromptMode `json:"default_prompt_mode,omitempty"`
-	DefaultMandarinLevel *int       `json:"default_mandarin_level,omitempty"`
-	DefaultMemoryLimit   int        `json:"default_memory_limit,omitempty"`
+	BaseURL                 string     `json:"base_url"`
+	APIKey                  string     `json:"api_key"`
+	Model                   string     `json:"model"`
+	DefaultPromptMode       PromptMode `json:"default_prompt_mode,omitempty"`
+	DefaultMandarinLevel    *int       `json:"default_mandarin_level,omitempty"`
+	DefaultMemoryLimit      int        `json:"default_memory_limit,omitempty"`
+	ResponseMode            string     `json:"response_mode,omitempty"`
+	PinyinMode              string     `json:"pinyin_mode,omitempty"`
+	UseSRSContext           *bool      `json:"use_srs_context,omitempty"`
+	AllowExampleSuggestions *bool      `json:"allow_example_suggestions,omitempty"`
 }
 
 // MaskedProfileStatus is the safe view of a profile returned to HTML templates and JSON status APIs.
 type MaskedProfileStatus struct {
-	Profile              ProfileName `json:"profile"`
-	BaseURL              string      `json:"base_url"`
-	Model                string      `json:"model"`
-	DefaultPromptMode    PromptMode  `json:"default_prompt_mode"`
-	DefaultMandarinLevel int         `json:"default_mandarin_level"`
-	DefaultMemoryLimit   int         `json:"default_memory_limit"`
-	Configured           bool        `json:"configured"`
-	KeyHint              string      `json:"key_hint,omitempty"`
+	Profile                 ProfileName `json:"profile"`
+	BaseURL                 string      `json:"base_url"`
+	Model                   string      `json:"model"`
+	DefaultPromptMode       PromptMode  `json:"default_prompt_mode"`
+	DefaultMandarinLevel    int         `json:"default_mandarin_level"`
+	DefaultMemoryLimit      int         `json:"default_memory_limit"`
+	ResponseMode            string      `json:"response_mode,omitempty"`
+	PinyinMode              string      `json:"pinyin_mode,omitempty"`
+	UseSRSContext           bool        `json:"use_srs_context"`
+	AllowExampleSuggestions bool        `json:"allow_example_suggestions"`
+	Configured              bool        `json:"configured"`
+	KeyHint                 string      `json:"key_hint,omitempty"`
 }
 
 // IsValidProfile reports whether p is a known isolated profile name.
@@ -73,6 +92,41 @@ func DefaultCharAIConfig() ProfileConfig {
 		DefaultPromptMode:    PromptModePTPref,
 		DefaultMandarinLevel: &lvl,
 		DefaultMemoryLimit:   DefaultContextWindow,
+	}
+}
+
+// DefaultTutorConfig returns the default Gemini API configuration for the Tutor profile (without an API key).
+func DefaultTutorConfig() ProfileConfig {
+	useSRS := true
+	allowExamples := true
+	return ProfileConfig{
+		BaseURL:                 DefaultGeminiBaseURL,
+		Model:                   DefaultTutorModel,
+		DefaultMemoryLimit:      16,
+		ResponseMode:            DefaultTutorMode,
+		PinyinMode:              DefaultTutorPinyin,
+		UseSRSContext:           &useSRS,
+		AllowExampleSuggestions: &allowExamples,
+	}
+}
+
+// NormalizeTutorResponseMode normalizes a tutor response mode to "concise" or "detailed".
+func NormalizeTutorResponseMode(raw string) string {
+	if strings.EqualFold(strings.TrimSpace(raw), "detailed") {
+		return "detailed"
+	}
+	return DefaultTutorMode
+}
+
+// NormalizeTutorPinyinMode normalizes a tutor pinyin mode to "smart", "all", or "off".
+func NormalizeTutorPinyinMode(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "all":
+		return "all"
+	case "off":
+		return "off"
+	default:
+		return DefaultTutorPinyin
 	}
 }
 
@@ -132,21 +186,44 @@ func (c ProfileConfig) ToMaskedStatus(profile ProfileName) MaskedProfileStatus {
 		mode = PromptModePTPref
 	}
 	memLimit := ClampMemoryLimit(c.DefaultMemoryLimit)
+	respMode := ""
+	pinyinMode := ""
+	useSRS := false
+	allowExamples := false
+	if profile == ProfileTutor {
+		respMode = NormalizeTutorResponseMode(c.ResponseMode)
+		pinyinMode = NormalizeTutorPinyinMode(c.PinyinMode)
+		useSRS = true
+		if c.UseSRSContext != nil {
+			useSRS = *c.UseSRSContext
+		}
+		allowExamples = true
+		if c.AllowExampleSuggestions != nil {
+			allowExamples = *c.AllowExampleSuggestions
+		}
+	}
 	return MaskedProfileStatus{
-		Profile:              profile,
-		BaseURL:              baseURL,
-		Model:                model,
-		DefaultPromptMode:    mode,
-		DefaultMandarinLevel: lvl,
-		DefaultMemoryLimit:   memLimit,
-		Configured:           key != "" && baseURL != "" && model != "",
-		KeyHint:              MaskAPIKey(key),
+		Profile:                 profile,
+		BaseURL:                 baseURL,
+		Model:                   model,
+		DefaultPromptMode:       mode,
+		DefaultMandarinLevel:    lvl,
+		DefaultMemoryLimit:      memLimit,
+		ResponseMode:            respMode,
+		PinyinMode:              pinyinMode,
+		UseSRSContext:           useSRS,
+		AllowExampleSuggestions: allowExamples,
+		Configured:              key != "" && baseURL != "" && model != "",
+		KeyHint:                 MaskAPIKey(key),
 	}
 }
 
 func defaultProfileConfig(profile ProfileName) ProfileConfig {
 	if profile == ProfileCharAI {
 		return DefaultCharAIConfig()
+	}
+	if profile == ProfileTutor {
+		return DefaultTutorConfig()
 	}
 	lvl := DefaultMandarinLevel
 	return ProfileConfig{

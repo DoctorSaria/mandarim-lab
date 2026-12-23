@@ -92,6 +92,23 @@ type CharAIStore interface {
 	AppendCharAIMessage(ctx context.Context, userID, threadID, role, content, model, metaJSON string) (localdb.CharAIMessage, error)
 }
 
+// TutorStore abstracts Tutor AI threads, messages, synced config, and approved word examples.
+type TutorStore interface {
+	GetTutorConfig(ctx context.Context, userID string) (supabase.TutorConfigRecord, bool, error)
+	SaveTutorConfig(ctx context.Context, userID string, cfg supabase.TutorConfigRecord) (supabase.TutorConfigRecord, error)
+	ListTutorThreads(ctx context.Context, userID, kind string, limit int) ([]supabase.TutorThread, error)
+	GetTutorThread(ctx context.Context, userID, id string) (supabase.TutorThread, error)
+	CreateTutorThread(ctx context.Context, userID string, init supabase.TutorThread) (supabase.TutorThread, error)
+	UpdateTutorThread(ctx context.Context, userID, id string, upd localdb.TutorThreadUpdate) (supabase.TutorThread, error)
+	DeleteTutorThread(ctx context.Context, userID, id string) error
+	ListTutorMessages(ctx context.Context, userID, threadID string, limit int) ([]supabase.TutorMessage, error)
+	AppendTutorMessage(ctx context.Context, userID, threadID, role, lens, content, model, metaJSON string) (supabase.TutorMessage, error)
+	DeleteLastTutorAssistantMessage(ctx context.Context, userID, threadID string) (bool, error)
+	ListUserWordExamples(ctx context.Context, userID, targetWord string) ([]supabase.UserWordExample, error)
+	SaveUserWordExample(ctx context.Context, userID string, ex supabase.UserWordExample) (supabase.UserWordExample, error)
+	DeleteUserWordExample(ctx context.Context, userID, id string) error
+}
+
 // APIStore abstracts SQLite/PostgreSQL queries for HTTP handlers and testability.
 type APIStore interface {
 	CatalogStore

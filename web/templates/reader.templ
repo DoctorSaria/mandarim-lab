@@ -360,13 +360,26 @@ templ ReaderInspector(d DictionaryEntryData, sentence, readerTitle string) {
 			<div class="reader-context-box">
 				<div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap;">
 					<span style="font-size: 11px; color: #93c5fd; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700;">Frase no Texto</span>
-					<div style="display: flex; gap: 6px;">
+					<div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
 						<button type="button" class="btn btn-ghost btn-sm" data-speak-zh={ sentence }>🔊 Frase</button>
 						<button type="button" class="btn btn-ghost btn-sm" data-translate-sentence={ sentence }>🌐 Traduzir (IA)</button>
+						<div class="tutor-menu-wrap reader-tutor-wrap">
+							<button
+								type="button"
+								class="btn btn-blue btn-sm"
+								data-reader-tutor-toggle="1"
+								data-tutor-sentence={ sentence }
+								data-tutor-word={ d.Surface }
+								data-tutor-hanzi={ d.FocusChar }
+								data-tutor-source={ readerSourceTitle(readerTitle) }
+							>🤖 Tutor ▾</button>
+							<div class="tutor-lens-popover hidden" role="menu"></div>
+						</div>
 					</div>
 				</div>
 				<div class="reader-context-zh" data-pleco-text tabindex="0">{ sentence }</div>
 				<div id="reader-sentence-translation" class="reader-context-tr hidden"></div>
+				<div id="reader-tutor-panel" class="tutor-inline-panel" hidden></div>
 			</div>
 		}
 

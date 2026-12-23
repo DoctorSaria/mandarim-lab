@@ -69,22 +69,8 @@ templ CharAIView(status llm.MaskedProfileStatus, storeAvailable bool, defaultUse
 						</div>
 					</div>
 
-					<!-- Memória / Janela + Fixadas -->
-					<div class="charai-pop-wrap">
-						<button id="charai-mem-btn" type="button" class="btn btn-ghost btn-sm" title="Quantas mensagens recentes + fixadas vão na memória">🧠 0/18 ▾</button>
-						<div id="charai-mem-pop" class="charai-popover hidden" role="dialog" aria-label="Configurar memória da conversa">
-							<div class="chat-pop-title">Memória desta conversa</div>
-							<div id="charai-mem-summary" style="font-size:12px; color:var(--muted); margin-bottom:8px;">Últimas 18 mensagens + 0 fixadas.</div>
-							<label for="charai-mem-input" style="font-size:11.5px; color:#cbd5e1; display:block; margin-bottom:4px;">Limite recente (4 a 60)</label>
-							<div style="display:flex; gap:6px; align-items:center;">
-								<input id="charai-mem-input" class="input" type="number" min="4" max="60" value="18" style="width:90px; padding:5px 8px;"/>
-								<button id="charai-mem-save" type="button" class="btn btn-primary btn-sm">Aplicar</button>
-							</div>
-							<small style="display:block; margin-top:8px; color:var(--muted); font-size:11px;">
-								Use 📌 em qualquer balão para sempre enviar aquela mensagem mesmo fora da janela.
-							</small>
-						</div>
-					</div>
+					<!-- Memória / Janela + Resumo da IA -->
+					<button id="charai-mem-btn" type="button" class="btn btn-ghost btn-sm" title="Configurar janela de memória e resumo automático da IA">🧠 0/18</button>
 
 					<!-- Modelo rápido -->
 					<select id="charai-model-quick" class="input charai-model-quick" title="Trocar modelo só nesta conversa"></select>
@@ -204,6 +190,54 @@ templ CharAIView(status llm.MaskedProfileStatus, storeAvailable bool, defaultUse
 					<button type="submit" class="btn btn-primary btn-sm">Salvar Persona</button>
 					<button id="charai-persona-cancel" type="button" class="btn btn-ghost btn-sm">Cancelar</button>
 					<button id="charai-persona-delete" type="button" class="btn btn-ghost btn-sm" style="margin-left:auto; color:#fda4af;">Excluir Persona</button>
+				</div>
+			</form>
+		</div>
+
+		<!-- Modal: Memória & Resumo da IA (separado de Contexto) -->
+		<div id="charai-memory-backdrop" class="charai-modal-backdrop hidden" aria-hidden="true"></div>
+		<div id="charai-memory-modal" class="charai-modal is-compact hidden" role="dialog" aria-modal="true" aria-labelledby="charai-memory-modal-title" aria-hidden="true">
+			<div class="charai-modal-head">
+				<div>
+					<h2 id="charai-memory-modal-title" class="card-title" style="margin:0;">🧠 Memória da IA</h2>
+					<small style="color:var(--muted);">Resumo automático/manual do que já aconteceu, separado de 📝 Contexto.</small>
+				</div>
+				<button id="charai-memory-close" type="button" class="app-drawer-close" aria-label="Fechar memória (Esc)" title="Fechar (Esc)">✕</button>
+			</div>
+			<form id="charai-memory-form" class="charai-modal-form">
+				<div class="charai-modal-body">
+					<div id="charai-mem-summary" style="font-size:12.5px; color:var(--muted);">Enviando últimas 18 mensagens + 0 fixadas.</div>
+					<div class="field charai-modal-field">
+						<label for="charai-mem-input">Limite de mensagens recentes na janela (4 a 60)</label>
+						<input id="charai-mem-input" class="input" type="number" min="4" max="60" value="18" style="max-width:140px;"/>
+					</div>
+					<label class="charai-mem-check">
+						<input id="charai-mem-auto" type="checkbox"/>
+						<span>
+							<strong>Auto-resumir memória automaticamente</strong>
+							<small>Desligado por padrão para evitar gasto extra. Quando ligado, atualiza o resumo a cada 10 novas mensagens após passar da janela.</small>
+						</span>
+					</label>
+					<div class="field charai-modal-field">
+						<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
+							<label for="charai-mem-summary-ta" style="margin:0;">Memória resumida pela IA (editável)</label>
+							<button id="charai-mem-summarize-btn" type="button" class="btn btn-blue btn-sm">✨ Atualizar resumo agora</button>
+						</div>
+						<textarea
+							id="charai-mem-summary-ta"
+							class="input charai-autogrow"
+							rows="4"
+							data-autogrow="1"
+							placeholder="Clique em '✨ Atualizar resumo agora' ou escreva aqui fatos que a IA deve lembrar do que já aconteceu..."
+						></textarea>
+						<small style="display:block; margin-top:4px; color:var(--muted); font-size:11.5px;">
+							Use 📌 nos balões para fixar falas exatas e 📝 Contexto para detalhes/cenários que você mesmo adiciona.
+						</small>
+					</div>
+				</div>
+				<div class="charai-modal-foot">
+					<button type="submit" class="btn btn-primary btn-sm">Salvar Memória</button>
+					<button id="charai-memory-cancel" type="button" class="btn btn-ghost btn-sm">Fechar</button>
 				</div>
 			</form>
 		</div>

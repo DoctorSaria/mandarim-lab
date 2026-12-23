@@ -36,7 +36,9 @@
     return raw.slice(0, 24);
   }
 
-  // Safely escape text and wrap CJK chunks in clickable spans for instant Pleco lookup.
+  const PAREN_RE = /(\([^()]*\)|（[^（）]*）)/g;
+
+  // Safely escape text, highlight (actions/thoughts) in soft italic, and keep CJK chunks clickable for Pleco.
   function renderTextWithClickableCJK(text) {
     const raw = String(text || "");
     let out = "";
@@ -53,6 +55,25 @@
     }
     if (lastIdx < raw.length) {
       out += escapeHTML(raw.slice(lastIdx));
+    }
+    return out;
+  }
+
+  function renderBubbleContent(text) {
+    const raw = String(text || "");
+    let out = "";
+    let lastIdx = 0;
+    PAREN_RE.lastIndex = 0;
+    let m;
+    while ((m = PAREN_RE.exec(raw)) !== null) {
+      if (m.index > lastIdx) {
+        out += renderTextWithClickableCJK(raw.slice(lastIdx, m.index));
+      }
+      out += `<span class="charai-paren">${renderTextWithClickableCJK(m[0])}</span>`;
+      lastIdx = m.index + m[0].length;
+    }
+    if (lastIdx < raw.length) {
+      out += renderTextWithClickableCJK(raw.slice(lastIdx));
     }
     return out;
   }
@@ -109,13 +130,18 @@
     const contextFormEl = qs("charai-context-form");
     const sceneContextEl = qs("charai-scene-context");
     const contextToggleBtn = qs("charai-context-toggle");
+    const memoryModalEl = qs("charai-memory-modal");
+    const memoryBackdropEl = qs("charai-memory-backdrop");
+    const memoryFormEl = qs("charai-memory-form");
+    const memAutoEl = qs("charai-mem-auto");
+    const memSummaryTA = qs("charai-mem-summary-ta");
+    const memSummarizeBtn = qs("charai-mem-summarize-btn");
     const optionsModalEl = qs("charai-options-modal");
     const optionsBackdropEl = qs("charai-options-backdrop");
     const optionsFormEl = qs("charai-options-form");
     const levelBtn = qs("charai-level-btn");
     const levelPop = qs("charai-level-pop");
     const memBtn = qs("charai-mem-btn");
-    const memPop = qs("charai-mem-pop");
     const memInput = qs("charai-mem-input");
     const memSummary = qs("charai-mem-summary");
     const modelQuickEl = qs("charai-model-quick");
@@ -138,6 +164,7 @@
     let editingMsgIdx = -1;
     let streamAbort = null;
     let streaming = false;
+    let summarizing = false;
 
     function showBanner(msg, isError) {
       if (!bannerEl) return;
@@ -169,7 +196,6 @@
 
     function closePopovers() {
       levelPop?.classList.add("hidden");
-      memPop?.classList.add("hidden");
       chatNavPop?.classList.add("hidden");
     }
 
@@ -193,6 +219,7 @@
       for (const [m, b] of [
         [newModalEl, newBackdropEl],
         [personaModalEl, personaBackdropEl],
+        [memoryModalEl, memoryBackdropEl],
         [contextModalEl, contextBackdropEl],
         [optionsModalEl, optionsBackdropEl],
       ]) {
@@ -204,7 +231,7 @@
     }
 
     function isAnyModalOpen() {
-      return [newModalEl, personaModalEl, contextModalEl, optionsModalEl].some(
+      return [newModalEl, personaModalEl, memoryModalEl, contextModalEl, optionsModalEl].some(
         (m) => m && !m.classList.contains("hidden")
       );
     }
@@ -297,13 +324,20 @@
         opt.classList.toggle("active", Number(opt.dataset.setLevel) === lvl);
       }
       if (memBtn) {
-        memBtn.textContent = `🧠 ${activeInWindow}/${memLim}${pinnedCount ? ` +${pinnedCount}📌` : ""} ▾`;
+        const hasSum = Boolean(th?.memory_summary?.trim());
+        memBtn.textContent = `🧠 ${activeInWindow}/${memLim}${pinnedCount ? ` +${pinnedCount}📌` : ""}${hasSum ? " ✨" : ""}`;
       }
       if (memSummary) {
         memSummary.textContent = `Enviando últimas ${memLim} mensagens + ${pinnedCount} fixada${pinnedCount === 1 ? "" : "s"} (${activeMessages.length} no total).`;
       }
       if (memInput && document.activeElement !== memInput) {
         memInput.value = String(memLim);
+      }
+      if (memAutoEl && document.activeElement !== memAutoEl) {
+        memAutoEl.checked = Boolean(th?.auto_summarize);
+      }
+      if (memSummaryTA && document.activeElement !== memSummaryTA) {
+        memSummaryTA.value = th ? (th.memory_summary || "") : "";
       }
       if (sceneContextEl) {
         sceneContextEl.value = th ? (th.scene_context || "") : "";
@@ -339,7 +373,7 @@
         `;
       }
 
-      const bodyHTML = m.content ? renderTextWithClickableCJK(m.content) : (m._streaming ? "…" : "");
+      const bodyHTML = m.content ? renderBubbleContent(m.content) : (m._streaming ? "…" : "");
       return `
         <article class="${cls}${pinnedCls}${streamingCls}" data-msg-idx="${idx}">
           ${m.is_pinned ? `<div class="charai-pin-badge">📌 Memória fixada</div>` : ""}
@@ -434,6 +468,63 @@
         }
       }
       toggleModal(newModalEl, newBackdropEl, true);
+    }
+
+    function openMemoryModal() {
+      const th = activeThread();
+      const memLim = th ? (Number(th.memory_limit) || profile.default_memory_limit) : profile.default_memory_limit;
+      if (memInput) memInput.value = String(memLim);
+      if (memAutoEl) memAutoEl.checked = Boolean(th?.auto_summarize);
+      if (memSummaryTA) memSummaryTA.value = th ? (th.memory_summary || "") : "";
+      if (memSummarizeBtn) memSummarizeBtn.disabled = summarizing || !th || activeMessages.length === 0;
+      renderHeader();
+      toggleModal(memoryModalEl, memoryBackdropEl, true);
+    }
+
+    async function summarizeThread(isAuto) {
+      const th = activeThread();
+      if (!th || summarizing || activeMessages.length === 0) return;
+      if (!profile.configured) {
+        if (!isAuto) {
+          openOptionsModal();
+          showBanner("Configure sua API Key antes de atualizar o resumo.", true);
+        }
+        return;
+      }
+      summarizing = true;
+      const origLabel = memSummarizeBtn?.textContent || "✨ Atualizar resumo agora";
+      if (memSummarizeBtn) {
+        memSummarizeBtn.disabled = true;
+        memSummarizeBtn.textContent = "⏳ Resumindo...";
+      }
+      try {
+        const data = await apiJSON(`/api/v1/charai/threads/${encodeURIComponent(th.id)}/summarize`, {
+          method: "POST",
+        });
+        if (data?.thread) {
+          const idx = threads.findIndex((t) => t.id === th.id);
+          if (idx >= 0) threads[idx] = data.thread;
+          if (memSummaryTA) {
+            memSummaryTA.value = data.thread.memory_summary || "";
+            autoGrow(memSummaryTA);
+          }
+          renderHeader();
+          showBanner(
+            isAuto
+              ? "✨ Memória da conversa atualizada automaticamente."
+              : "✨ Resumo de memória atualizado!",
+            false
+          );
+        }
+      } catch (err) {
+        if (!isAuto) showBanner(err.message || "Falha ao resumir memória.", true);
+      } finally {
+        summarizing = false;
+        if (memSummarizeBtn) {
+          memSummarizeBtn.disabled = !activeThread() || activeMessages.length === 0;
+          memSummarizeBtn.textContent = origLabel;
+        }
+      }
     }
 
     function openContextModal() {
@@ -584,7 +675,7 @@
             draftAssistant.content += payload.content;
             const node = messagesEl.querySelector(`[data-msg-idx="${draftIdx}"] .charai-msg-body`);
             if (node) {
-              node.innerHTML = renderTextWithClickableCJK(draftAssistant.content);
+              node.innerHTML = renderBubbleContent(draftAssistant.content);
               messagesEl.scrollTop = messagesEl.scrollHeight;
             } else {
               renderMessages(true);
@@ -599,6 +690,16 @@
             }
             renderMessages(true);
             renderHeader();
+            const curTh = activeThread();
+            const memLim = curTh ? (Number(curTh.memory_limit) || profile.default_memory_limit) : profile.default_memory_limit;
+            if (
+              !payload.partial &&
+              curTh?.auto_summarize &&
+              activeMessages.length > memLim &&
+              activeMessages.length - (curTh.summarized_msg_count || 0) >= 10
+            ) {
+              summarizeThread(true);
+            }
           } else if (eventName === "error") {
             throw new Error(payload?.error || "Erro durante streaming.");
           }
@@ -764,7 +865,6 @@
     statusPillEl?.addEventListener("click", openOptionsModal);
 
     levelBtn?.addEventListener("click", () => {
-      memPop?.classList.add("hidden");
       levelPop?.classList.toggle("hidden");
     });
 
@@ -786,22 +886,31 @@
       }
     });
 
-    memBtn?.addEventListener("click", () => {
-      levelPop?.classList.add("hidden");
-      memPop?.classList.toggle("hidden");
-    });
-
-    qs("charai-mem-save")?.addEventListener("click", async () => {
+    // Memory modal
+    memBtn?.addEventListener("click", openMemoryModal);
+    qs("charai-memory-close")?.addEventListener("click", closeAllModals);
+    qs("charai-memory-cancel")?.addEventListener("click", closeAllModals);
+    memoryBackdropEl?.addEventListener("click", closeAllModals);
+    memSummarizeBtn?.addEventListener("click", () => summarizeThread(false));
+    memoryFormEl?.addEventListener("submit", async (e) => {
+      e.preventDefault();
       const val = Math.max(4, Math.min(60, Number(memInput?.value || 18)));
-      closePopovers();
+      const autoSum = Boolean(memAutoEl?.checked);
+      const summaryVal = memSummaryTA?.value || "";
       if (!activeThread()) {
         profile.default_memory_limit = val;
+        closeAllModals();
         renderHeader();
         return;
       }
       try {
-        await patchThread({ memory_limit: val });
-        showBanner(`Memória ajustada para últimas ${val} mensagens + fixadas.`, false);
+        await patchThread({
+          memory_limit: val,
+          auto_summarize: autoSum,
+          memory_summary: summaryVal,
+        });
+        closeAllModals();
+        showBanner("Memória da conversa salva!", false);
       } catch (err) {
         showBanner(err.message, true);
       }

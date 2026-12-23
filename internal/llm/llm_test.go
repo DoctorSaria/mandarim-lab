@@ -300,3 +300,32 @@ func TestListModels(t *testing.T) {
 		t.Fatalf("unexpected models: %v", models)
 	}
 }
+
+func TestMemorySummarySeparateFromSceneContextAndBuildSummaryMessages(t *testing.T) {
+	got := BuildMessagesWithPins(2, PersonaPromptInput{
+		CharName:      "Mei",
+		MemorySummary: "Ontem eles foram ao parque e Mei perdeu o guarda-chuva.",
+		SceneContext:  "Agora estão na estação de metrô esperando a chuva passar.",
+	}, []ChatMessage{{Role: "user", Content: "oi"}}, 18)
+
+	sys := got[0].Content
+	if !strings.Contains(sys, "Memória resumida do que já aconteceu antes: Ontem eles foram ao parque e Mei perdeu o guarda-chuva.") {
+		t.Fatalf("missing memory summary section: %q", sys)
+	}
+	if !strings.Contains(sys, "Contexto atual da conversa: Agora estão na estação de metrô esperando a chuva passar.") {
+		t.Fatalf("missing scene context section: %q", sys)
+	}
+
+	sumMsgs := BuildSummaryMessages("Resumo antigo.", []ChatMessage{
+		{Role: "user", Content: "Vamos comprar café?"},
+		{Role: "assistant", Content: "(eu sorrio) Claro!"},
+	})
+	if len(sumMsgs) != 2 || sumMsgs[0].Role != "system" || sumMsgs[1].Role != "user" {
+		t.Fatalf("unexpected summary messages: %+v", sumMsgs)
+	}
+	if !strings.Contains(sumMsgs[1].Content, "Resumo antigo.") ||
+		!strings.Contains(sumMsgs[1].Content, "Usuário: Vamos comprar café?") ||
+		!strings.Contains(sumMsgs[1].Content, "Personagem: (eu sorrio) Claro!") {
+		t.Fatalf("unexpected summary prompt body: %q", sumMsgs[1].Content)
+	}
+}

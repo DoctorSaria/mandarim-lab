@@ -430,7 +430,12 @@ templ studyExamplesBox(examples []supabase.ExampleSentence) {
 							<span class="example-zh" data-pleco-text tabindex="0">{ ex.ChineseText }</span>
 							<span style="display: inline-flex; align-items: center; gap: 6px;">
 								<button class="btn btn-ghost btn-sm" type="button" data-play-tts={ ex.ChineseText } title="Ouvir exemplo">🔊</button>
-								if ex.IsIPlusOne {
+								if ex.Source == "tutor_ai" {
+									<span class="badge tutor-ai-badge">🤖 Exemplo IA</span>
+									if ex.ExampleID != "" {
+										<button type="button" class="btn btn-ghost btn-sm" data-delete-word-example={ ex.ExampleID } title="Remover exemplo salvo">✕</button>
+									}
+								} else if ex.IsIPlusOne {
 									<span class="badge" style="border-color: #22c55e; color: #86efac;">i+1 ideal</span>
 								} else {
 									<span class="badge">{ fmt.Sprintf("%d%% conhecido", ex.KnownPercent) }</span>

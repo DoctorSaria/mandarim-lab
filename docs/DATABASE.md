@@ -216,3 +216,15 @@ O pacote intercala as duas filas. O estado diário inclui a faceta de cada revis
 A [migração 0008](../supabase/migrations/0008_fsrs6_defaults.sql) atualiza o valor padrão de `user_settings.fsrs_weights` para os 21 pesos do FSRS 6. O Go usa esses mesmos valores quando recebe um vetor legado de 19 pesos, inclusive de um pacote offline já baixado. Um vetor válido de 21 pesos continua em uso. Salvar as preferências persiste os pesos em uso.
 
 O estado de cada card, o vencimento atual e o histórico de avaliações são preservados na migração. A próxima nota usa a estabilidade e a dificuldade existentes para calcular o novo vencimento. Revisões pendentes continuam sincronizando com o estado calculado na hora da nota.
+
+## 13. Tutor AI (Gemini Isolado) e Exemplos Aprovados — Migração `0009_tutor_ai_sync.sql`
+
+A [migração 0009](../supabase/migrations/0009_tutor_ai_sync.sql) adiciona a camada de persistência e sincronização do **Tutor AI**, totalmente isolada do **Char AI** (que permanece local-only com Venice e sem sincronização):
+
+- **4 tabelas com RLS (`auth.uid() = user_id`)**:
+  - `tutor_config`: configuração do Gemini por usuário (`base_url`, `api_key`, `model`, `response_mode`, `pinyin_mode`, `use_srs_context`, `allow_example_suggestions`, `source_device`, `updated_at`).
+  - `tutor_threads`: tópicos por consulta/contexto (`kind = 'context'`) ou chat livre (`kind = 'chat'`), com âncoras de frase/palavra/hanzi, overrides opcionais e soft-delete (`deleted_at`).
+  - `tutor_messages`: histórico de mensagens com lente pedagógica (`lens`), modelo usado, `meta_json`, pinagem e soft-delete.
+  - `user_word_examples`: frases de exemplo sugeridas pela IA (ou manuais) **salvas apenas após aprovação explícita do usuário**, com `source = 'tutor_ai' | 'manual'`, exibidas junto ao Tatoeba com selo `🤖 Exemplo IA` / `🤖 IA` e remoção `✕`.
+- **Espelho local-first (`internal/localdb/store_tutor.go`)**: gravações locais no SQLite enfileiram `tutor_sync:upsert` na `sync_outbox`. O `SyncWorker` verifica `to_regclass('public.tutor_threads')` antes de sincronizar para degradar graciosamente caso a `0009` ainda não tenha sido aplicada.
+- **Sincronização PC-First com append do celular/extensão**: as RPCs `apply_tutor_sync(p_user_id, p_payload)`, `sync_mobile_tutor(p_payload)` e `get_mobile_tutor_state()` garantem que o desktop sempre vence conflitos em configuração, metadados de tópicos, exclusões e edições do mesmo ID, enquanto novas mensagens, novos tópicos e exemplos salvos adicionados no celular ou na extensão em tópicos ativos são preservados e incorporados pelo PC.

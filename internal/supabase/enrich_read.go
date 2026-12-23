@@ -18,6 +18,8 @@ import (
 // ExampleSentence represents a Tatoeba sentence ranked by i+1 comprehensibility for the user.
 type ExampleSentence struct {
 	TatoebaID     int64  `json:"tatoeba_id"`
+	ExampleID     string `json:"example_id,omitempty"`
+	Source        string `json:"source,omitempty"`
 	ChineseText   string `json:"chinese_text"`
 	PinyinText    string `json:"pinyin_text"`
 	TranslationPT string `json:"translation_pt,omitempty"`

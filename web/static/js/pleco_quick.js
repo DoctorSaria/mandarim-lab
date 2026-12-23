@@ -16,6 +16,7 @@ import { bindPlecoContext, plecoContext, renderPlecoContext } from "./pleco_cont
 
   function clearContext() {
     renderPlecoContext(document.getElementById("pleco-context"), null);
+    window.MandarimTutorInline?.setContext(null);
   }
 
   function escapeHTML(str) {
@@ -150,7 +151,15 @@ import { bindPlecoContext, plecoContext, renderPlecoContext } from "./pleco_cont
     if (focusChar) {
       url += `&char=${encodeURIComponent(focusChar)}`;
     }
-    if (sentence) url += `&sentence=${encodeURIComponent(sentence)}`;
+    if (sentence) {
+      url += `&sentence=${encodeURIComponent(sentence)}`;
+    }
+    window.MandarimTutorInline?.setContext({
+      sentence: sentence || "",
+      word: q,
+      hanzi: focusChar || (Array.from(q).length === 1 ? q : ""),
+      source: "Pleco",
+    });
     if (window.htmx && typeof window.htmx.ajax === "function") {
       window.htmx.trigger(bodyEl, "htmx:abort");
       window.htmx.ajax("GET", url, { source: bodyEl, target: bodyEl, swap: "innerHTML" });

@@ -124,6 +124,7 @@ func (s *Server) buildDictionaryEntryData(
 
 	examples, _ := s.store.FindIPlusOneSentences(r.Context(), surface, known, 3)
 	examples = s.normalizeExamples(examples)
+	examples = s.mergeUserWordExamples(r.Context(), userID, surface, examples)
 
 	return &templates.DictionaryEntryData{
 		Surface:      surface,

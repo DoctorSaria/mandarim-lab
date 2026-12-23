@@ -31,6 +31,13 @@
   const btnRefreshHl = document.getElementById("btn-refresh-hl");
   const btnOpenSrs = document.getElementById("btn-open-srs");
   const btnOpenPwa = document.getElementById("btn-open-pwa");
+  const btnOpenTutor = document.getElementById("btn-open-tutor");
+  const elTutorStatus = document.getElementById("tutor-status-line");
+  const btnExtractPage = document.getElementById("btn-extract-page");
+  const pageConfirmBox = document.getElementById("page-confirm-box");
+  const pageConfirmInfo = document.getElementById("page-confirm-info");
+  const btnConfirmSendPage = document.getElementById("btn-confirm-send-page");
+  let extractedPageText = "";
 
   const GRAMMAR_LEGEND = [
     { color: "#a855f7", label: "Pronome/Sujeito" },
@@ -77,6 +84,16 @@
       .join("");
   }
 
+  async function refreshTutorStatus() {
+    if (!elTutorStatus) return;
+    const tr = await sendMsg({ type: "TUTOR_STATUS" });
+    if (tr.ok && tr.data?.configured) {
+      elTutorStatus.textContent = `Gemini pronto (${tr.data.model || "flash-lite"} ${tr.data.key_hint || ""})`;
+    } else {
+      elTutorStatus.textContent = "Configure a chave Gemini em /tutor";
+    }
+  }
+
   async function refreshHealth() {
     elHealthPill.textContent = "Verificando...";
     elHealthPill.className = "pill offline";
@@ -100,6 +117,7 @@
           ? resp.error || "Configure SUPABASE_URL, ANON_KEY e entre na conta acima."
           : "Servidor Go parado. Rode make dev (ou alterne para ☁ Nuvem).";
     }
+    await refreshTutorStatus();
   }
 
   async function updateSettings(partial) {
@@ -210,6 +228,40 @@
       if (tab?.id !== undefined) {
         chrome.tabs.sendMessage(tab.id, { type: "REFRESH_HIGHLIGHTS" }).catch(() => {});
       }
+    });
+
+    btnOpenTutor?.addEventListener("click", () => {
+      sendMsg({ type: "OPEN_TUTOR_TAB" });
+    });
+
+    btnExtractPage?.addEventListener("click", async () => {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (tab?.id === undefined) return;
+      chrome.tabs.sendMessage(tab.id, { type: "EXTRACT_PAGE_TEXT" }, (resp) => {
+        if (chrome.runtime.lastError || !resp?.ok || !resp.text) {
+          if (pageConfirmBox && pageConfirmInfo) {
+            pageConfirmBox.classList.remove("hidden");
+            pageConfirmInfo.textContent = "Não foi possível ler o texto desta aba (recarregue a página).";
+            btnConfirmSendPage?.classList.add("hidden");
+          }
+          return;
+        }
+        extractedPageText = resp.text.slice(0, 3500);
+        if (pageConfirmBox && pageConfirmInfo) {
+          pageConfirmBox.classList.remove("hidden");
+          btnConfirmSendPage?.classList.remove("hidden");
+          pageConfirmInfo.textContent = `🔒 Serão enviados ${Array.from(extractedPageText).length} chars da aba "${resp.title || "sem título"}" somente agora.`;
+        }
+      });
+    });
+
+    btnConfirmSendPage?.addEventListener("click", () => {
+      if (!extractedPageText) return;
+      sendMsg({
+        type: "OPEN_TUTOR_TAB",
+        sentence: extractedPageText,
+        source: "Página inteira (confirmada)",
+      });
     });
 
     btnOpenSrs.addEventListener("click", () => {

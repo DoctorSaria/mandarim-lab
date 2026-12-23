@@ -34,18 +34,21 @@ CREATE TABLE IF NOT EXISTS charai_personas (
 CREATE INDEX IF NOT EXISTS idx_local_charai_personas_user ON charai_personas (user_id, deleted_at, updated_at DESC);
 
 CREATE TABLE IF NOT EXISTS charai_threads (
-	id             TEXT PRIMARY KEY,
-	user_id        TEXT NOT NULL DEFAULT '',
-	persona_id     TEXT NOT NULL DEFAULT '',
-	title          TEXT NOT NULL DEFAULT '',
-	prompt_mode    TEXT NOT NULL DEFAULT 'pt_pref',
-	mandarin_level INTEGER NOT NULL DEFAULT 2,
-	memory_limit   INTEGER NOT NULL DEFAULT 18,
-	model_override TEXT NOT NULL DEFAULT '',
-	scene_context  TEXT NOT NULL DEFAULT '',
-	created_at     TEXT NOT NULL,
-	updated_at     TEXT NOT NULL,
-	deleted_at     TEXT NOT NULL DEFAULT ''
+	id                   TEXT PRIMARY KEY,
+	user_id              TEXT NOT NULL DEFAULT '',
+	persona_id           TEXT NOT NULL DEFAULT '',
+	title                TEXT NOT NULL DEFAULT '',
+	prompt_mode          TEXT NOT NULL DEFAULT 'pt_pref',
+	mandarin_level       INTEGER NOT NULL DEFAULT 2,
+	memory_limit         INTEGER NOT NULL DEFAULT 18,
+	model_override       TEXT NOT NULL DEFAULT '',
+	scene_context        TEXT NOT NULL DEFAULT '',
+	memory_summary       TEXT NOT NULL DEFAULT '',
+	auto_summarize       INTEGER NOT NULL DEFAULT 0,
+	summarized_msg_count INTEGER NOT NULL DEFAULT 0,
+	created_at           TEXT NOT NULL,
+	updated_at           TEXT NOT NULL,
+	deleted_at           TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_local_charai_threads_user ON charai_threads (user_id, deleted_at, updated_at DESC);
 
@@ -81,6 +84,9 @@ func (s *Store) ensureCharAIColumns(ctx context.Context) error {
 		{"charai_threads", "mandarin_level", `ALTER TABLE charai_threads ADD COLUMN mandarin_level INTEGER NOT NULL DEFAULT 2`},
 		{"charai_threads", "memory_limit", `ALTER TABLE charai_threads ADD COLUMN memory_limit INTEGER NOT NULL DEFAULT 18`},
 		{"charai_threads", "model_override", `ALTER TABLE charai_threads ADD COLUMN model_override TEXT NOT NULL DEFAULT ''`},
+		{"charai_threads", "memory_summary", `ALTER TABLE charai_threads ADD COLUMN memory_summary TEXT NOT NULL DEFAULT ''`},
+		{"charai_threads", "auto_summarize", `ALTER TABLE charai_threads ADD COLUMN auto_summarize INTEGER NOT NULL DEFAULT 0`},
+		{"charai_threads", "summarized_msg_count", `ALTER TABLE charai_threads ADD COLUMN summarized_msg_count INTEGER NOT NULL DEFAULT 0`},
 		{"charai_messages", "is_pinned", `ALTER TABLE charai_messages ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0`},
 	}
 
@@ -138,31 +144,37 @@ type CharAIPersona struct {
 	DeletedAt       string  `json:"deleted_at,omitempty"`
 }
 
-// CharAIThread is a local-only conversation thread with its own mandarin_level, memory_limit, model_override, and scene_context.
+// CharAIThread is a local-only conversation thread with its own mandarin_level, memory_limit, model_override, scene_context, and AI memory_summary.
 type CharAIThread struct {
-	ID            string `json:"id"`
-	UserID        string `json:"user_id"`
-	PersonaID     string `json:"persona_id"`
-	Title         string `json:"title"`
-	PromptMode    string `json:"prompt_mode"`
-	MandarinLevel int    `json:"mandarin_level"`
-	MemoryLimit   int    `json:"memory_limit"`
-	ModelOverride string `json:"model_override"`
-	SceneContext  string `json:"scene_context"`
-	CreatedAt     string `json:"created_at"`
-	UpdatedAt     string `json:"updated_at"`
-	DeletedAt     string `json:"deleted_at,omitempty"`
+	ID                 string `json:"id"`
+	UserID             string `json:"user_id"`
+	PersonaID          string `json:"persona_id"`
+	Title              string `json:"title"`
+	PromptMode         string `json:"prompt_mode"`
+	MandarinLevel      int    `json:"mandarin_level"`
+	MemoryLimit        int    `json:"memory_limit"`
+	ModelOverride      string `json:"model_override"`
+	SceneContext       string `json:"scene_context"`
+	MemorySummary      string `json:"memory_summary"`
+	AutoSummarize      bool   `json:"auto_summarize"`
+	SummarizedMsgCount int    `json:"summarized_msg_count"`
+	CreatedAt          string `json:"created_at"`
+	UpdatedAt          string `json:"updated_at"`
+	DeletedAt          string `json:"deleted_at,omitempty"`
 }
 
 // CharAIThreadUpdate describes optional partial updates to a conversation thread.
 type CharAIThreadUpdate struct {
-	PersonaID     *string
-	Title         *string
-	PromptMode    *string
-	MandarinLevel *int
-	MemoryLimit   *int
-	ModelOverride *string
-	SceneContext  *string
+	PersonaID          *string
+	Title              *string
+	PromptMode         *string
+	MandarinLevel      *int
+	MemoryLimit        *int
+	ModelOverride      *string
+	SceneContext       *string
+	MemorySummary      *string
+	AutoSummarize      *bool
+	SummarizedMsgCount *int
 }
 
 // CharAIMessage is a single local-only user or assistant message inside a thread.
@@ -404,7 +416,7 @@ func (s *Store) ListCharAIThreads(ctx context.Context, userID string, limit int)
 		limit = 50
 	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, user_id, persona_id, title, prompt_mode, mandarin_level, memory_limit, model_override, scene_context, created_at, updated_at, deleted_at
+		SELECT id, user_id, persona_id, title, prompt_mode, mandarin_level, memory_limit, model_override, scene_context, memory_summary, auto_summarize, summarized_msg_count, created_at, updated_at, deleted_at
 		FROM charai_threads
 		WHERE user_id = ? AND deleted_at = ''
 		ORDER BY updated_at DESC
@@ -418,13 +430,16 @@ func (s *Store) ListCharAIThreads(ctx context.Context, userID string, limit int)
 	out := make([]CharAIThread, 0)
 	for rows.Next() {
 		var th CharAIThread
+		var autoSum int
 		if err := rows.Scan(
 			&th.ID, &th.UserID, &th.PersonaID, &th.Title, &th.PromptMode,
 			&th.MandarinLevel, &th.MemoryLimit, &th.ModelOverride, &th.SceneContext,
+			&th.MemorySummary, &autoSum, &th.SummarizedMsgCount,
 			&th.CreatedAt, &th.UpdatedAt, &th.DeletedAt,
 		); err != nil {
 			return nil, fmt.Errorf("falha ao ler conversa Char AI: %w", err)
 		}
+		th.AutoSummarize = autoSum != 0
 		th.MandarinLevel = llm.ClampMandarinLevel(th.MandarinLevel)
 		th.MemoryLimit = llm.ClampMemoryLimit(th.MemoryLimit)
 		out = append(out, th)
@@ -438,13 +453,15 @@ func (s *Store) ListCharAIThreads(ctx context.Context, userID string, limit int)
 // GetCharAIThread fetches one active thread by ID.
 func (s *Store) GetCharAIThread(ctx context.Context, userID, id string) (CharAIThread, error) {
 	var th CharAIThread
+	var autoSum int
 	err := s.db.QueryRowContext(ctx, `
-		SELECT id, user_id, persona_id, title, prompt_mode, mandarin_level, memory_limit, model_override, scene_context, created_at, updated_at, deleted_at
+		SELECT id, user_id, persona_id, title, prompt_mode, mandarin_level, memory_limit, model_override, scene_context, memory_summary, auto_summarize, summarized_msg_count, created_at, updated_at, deleted_at
 		FROM charai_threads
 		WHERE user_id = ? AND id = ? AND deleted_at = ''
 	`, userID, strings.TrimSpace(id)).Scan(
 		&th.ID, &th.UserID, &th.PersonaID, &th.Title, &th.PromptMode,
 		&th.MandarinLevel, &th.MemoryLimit, &th.ModelOverride, &th.SceneContext,
+		&th.MemorySummary, &autoSum, &th.SummarizedMsgCount,
 		&th.CreatedAt, &th.UpdatedAt, &th.DeletedAt,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -453,6 +470,7 @@ func (s *Store) GetCharAIThread(ctx context.Context, userID, id string) (CharAIT
 	if err != nil {
 		return CharAIThread{}, fmt.Errorf("falha ao buscar conversa Char AI: %w", err)
 	}
+	th.AutoSummarize = autoSum != 0
 	th.MandarinLevel = llm.ClampMandarinLevel(th.MandarinLevel)
 	th.MemoryLimit = llm.ClampMemoryLimit(th.MemoryLimit)
 	return th, nil
@@ -473,17 +491,20 @@ func (s *Store) CreateCharAIThread(ctx context.Context, userID string, init Char
 		cleanTitle = "Nova conversa"
 	}
 	th := CharAIThread{
-		ID:            newUUID(),
-		UserID:        userID,
-		PersonaID:     strings.TrimSpace(init.PersonaID),
-		Title:         cleanTitle,
-		PromptMode:    mode,
-		MandarinLevel: level,
-		MemoryLimit:   memLimit,
-		ModelOverride: strings.TrimSpace(init.ModelOverride),
-		SceneContext:  strings.TrimSpace(init.SceneContext),
-		CreatedAt:     now,
-		UpdatedAt:     now,
+		ID:                 newUUID(),
+		UserID:             userID,
+		PersonaID:          strings.TrimSpace(init.PersonaID),
+		Title:              cleanTitle,
+		PromptMode:         mode,
+		MandarinLevel:      level,
+		MemoryLimit:        memLimit,
+		ModelOverride:      strings.TrimSpace(init.ModelOverride),
+		SceneContext:       strings.TrimSpace(init.SceneContext),
+		MemorySummary:      strings.TrimSpace(init.MemorySummary),
+		AutoSummarize:      init.AutoSummarize,
+		SummarizedMsgCount: init.SummarizedMsgCount,
+		CreatedAt:          now,
+		UpdatedAt:          now,
 	}
 
 	var firstMsg string
@@ -501,10 +522,10 @@ func (s *Store) CreateCharAIThread(ctx context.Context, userID string, init Char
 
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO charai_threads (
-			id, user_id, persona_id, title, prompt_mode, mandarin_level, memory_limit, model_override, scene_context, created_at, updated_at, deleted_at
+			id, user_id, persona_id, title, prompt_mode, mandarin_level, memory_limit, model_override, scene_context, memory_summary, auto_summarize, summarized_msg_count, created_at, updated_at, deleted_at
 		)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')
-	`, th.ID, th.UserID, th.PersonaID, th.Title, th.PromptMode, th.MandarinLevel, th.MemoryLimit, th.ModelOverride, th.SceneContext, th.CreatedAt, th.UpdatedAt); err != nil {
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')
+	`, th.ID, th.UserID, th.PersonaID, th.Title, th.PromptMode, th.MandarinLevel, th.MemoryLimit, th.ModelOverride, th.SceneContext, th.MemorySummary, boolToInt(th.AutoSummarize), th.SummarizedMsgCount, th.CreatedAt, th.UpdatedAt); err != nil {
 		return CharAIThread{}, fmt.Errorf("falha ao criar conversa Char AI: %w", err)
 	}
 
@@ -556,12 +577,25 @@ func (s *Store) UpdateCharAIThread(ctx context.Context, userID, id string, upd C
 	if upd.SceneContext != nil {
 		cur.SceneContext = strings.TrimSpace(*upd.SceneContext)
 	}
+	if upd.MemorySummary != nil {
+		cur.MemorySummary = strings.TrimSpace(*upd.MemorySummary)
+	}
+	if upd.AutoSummarize != nil {
+		cur.AutoSummarize = *upd.AutoSummarize
+	}
+	if upd.SummarizedMsgCount != nil {
+		if *upd.SummarizedMsgCount < 0 {
+			cur.SummarizedMsgCount = 0
+		} else {
+			cur.SummarizedMsgCount = *upd.SummarizedMsgCount
+		}
+	}
 	now := formatTimeUTC(time.Now().UTC())
 	if _, err := s.db.ExecContext(ctx, `
 		UPDATE charai_threads
-		SET persona_id = ?, title = ?, prompt_mode = ?, mandarin_level = ?, memory_limit = ?, model_override = ?, scene_context = ?, updated_at = ?
+		SET persona_id = ?, title = ?, prompt_mode = ?, mandarin_level = ?, memory_limit = ?, model_override = ?, scene_context = ?, memory_summary = ?, auto_summarize = ?, summarized_msg_count = ?, updated_at = ?
 		WHERE id = ? AND user_id = ? AND deleted_at = ''
-	`, cur.PersonaID, cur.Title, cur.PromptMode, cur.MandarinLevel, cur.MemoryLimit, cur.ModelOverride, cur.SceneContext, now, cur.ID, userID); err != nil {
+	`, cur.PersonaID, cur.Title, cur.PromptMode, cur.MandarinLevel, cur.MemoryLimit, cur.ModelOverride, cur.SceneContext, cur.MemorySummary, boolToInt(cur.AutoSummarize), cur.SummarizedMsgCount, now, cur.ID, userID); err != nil {
 		return CharAIThread{}, fmt.Errorf("falha ao atualizar conversa Char AI: %w", err)
 	}
 	cur.UpdatedAt = now

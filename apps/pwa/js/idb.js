@@ -1,5 +1,5 @@
 const DB_NAME = "mandarim-lab-pwa-v1";
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 
 let idb = null;
 
@@ -34,6 +34,17 @@ export function openIDB() {
       if (!db.objectStoreNames.contains("charai_messages")) {
         const msgs = db.createObjectStore("charai_messages", { keyPath: "id" });
         msgs.createIndex("by_thread", "thread_id");
+      }
+      if (!db.objectStoreNames.contains("tutor_threads")) {
+        db.createObjectStore("tutor_threads", { keyPath: "id" });
+      }
+      if (!db.objectStoreNames.contains("tutor_messages")) {
+        const tmsgs = db.createObjectStore("tutor_messages", { keyPath: "id" });
+        tmsgs.createIndex("by_thread", "thread_id");
+      }
+      if (!db.objectStoreNames.contains("user_word_examples")) {
+        const wex = db.createObjectStore("user_word_examples", { keyPath: "id" });
+        wex.createIndex("by_word", "target_word");
       }
     };
     req.onsuccess = () => {

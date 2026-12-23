@@ -7,6 +7,7 @@ import {
   storageAudioURL,
 } from "./supabase.js";
 import { mountWritingPad } from "./writing.js";
+import { listSavedWordExamples } from "./tutor.js";
 
 function stripPinyin(s) {
   return String(s || "")
@@ -225,9 +226,18 @@ export function initDictionaryModule({ getCards, playAudio, mineHanzi, mineVocab
     const wordAudioURL = hit.audio_storage_key ? storageAudioURL(hit.audio_storage_key) : "";
     const meanings = hit.meanings_pt?.length ? hit.meanings_pt : hit.meanings_en || [];
     const defsHTML = meanings.slice(0, 4).map((d) => `<li>${escapeHTML(d)}</li>`).join("");
-    const examplesHTML = (detail?.examples || []).map((example) => `
+    const savedExamples = await listSavedWordExamples(hit.simplified);
+    const mergedExamples = [
+      ...savedExamples.map((ex) => ({ ...ex, source: ex.source || "tutor_ai" })),
+      ...(detail?.examples || []),
+    ];
+    const examplesHTML = mergedExamples.map((example) => `
       <div class="example-item">
-        <span class="example-zh" data-pleco-text tabindex="0">${escapeHTML(example.chinese_text || "")}</span>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+          <span class="example-zh" data-pleco-text tabindex="0">${escapeHTML(example.chinese_text || "")}</span>
+          ${example.source === "tutor_ai" ? `<span style="display:inline-flex; gap:4px; align-items:center;"><span class="badge tutor-ai-badge">🤖 IA</span>${example.id ? `<button type="button" class="btn btn-ghost btn-sm" data-pwa-del-ex="${escapeHTML(example.id)}">✕</button>` : ""}</span>` : ""}
+        </div>
+        ${example.pinyin_text ? `<div class="example-py">${escapeHTML(example.pinyin_text)}</div>` : ""}
         <div class="example-tr">${escapeHTML(example.translation_pt || example.translation_en || "")}</div>
       </div>
     `).join("");

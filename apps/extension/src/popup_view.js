@@ -28,6 +28,10 @@
     strokeCache: new Map(),
     popupExamplesMap: new Map(),
     sentenceTranslations: new Map(),
+    tutorResults: new Map(),
+    tutorMenuOpen: false,
+    selPillEl: null,
+    activeSelectionText: "",
     expandedStrokesChar: "",
     activeAudio: null,
     pageStats: { totalHanzi: 0, knownHanzi: 0, tokensCount: 0 },
@@ -70,9 +74,15 @@
     state.legendEl.style.pointerEvents = "auto";
     state.legendEl.addEventListener("click", (e) => ext.xray?.handleLegendClick?.(e));
 
+    state.selPillEl = document.createElement("div");
+    state.selPillEl.className = "mlab-sel-pill hidden";
+    state.selPillEl.style.pointerEvents = "auto";
+    state.selPillEl.addEventListener("click", (e) => ext.onSelectionPillClick?.(e));
+
     state.shadowRoot.appendChild(style);
     state.shadowRoot.appendChild(state.cardEl);
     state.shadowRoot.appendChild(state.legendEl);
+    state.shadowRoot.appendChild(state.selPillEl);
     (document.body || document.documentElement).appendChild(state.shadowHost);
   }
 
@@ -187,12 +197,15 @@
     const ex = list[0];
     const trText = ex.translation_pt || ex.translation_en || "";
     const trTag = ex.translation_pt ? "PT" : "EN";
-    const badge = ex.is_i_plus_one ? "i+1" : `${ex.known_percent || 0}%`;
+    const badge = ex.source === "tutor_ai" ? "🤖 Exemplo IA" : ex.is_i_plus_one ? "i+1" : `${ex.known_percent || 0}%`;
+    const delBtn = ex.source === "tutor_ai" && ex.example_id
+      ? `<button class="mlab-icon-btn" data-action="delete-word-example" data-ex-id="${escapeHTML(ex.example_id)}" title="Remover exemplo IA">✕</button>`
+      : "";
     return `
       <div class="mlab-tatoeba-box">
         <div class="mlab-tatoeba-top">
-          <span>Exemplo Tatoeba</span>
-          <span class="mlab-tatoeba-badge">${escapeHTML(badge)}</span>
+          <span>${ex.source === "tutor_ai" ? "Exemplo salvo (Tutor AI)" : "Exemplo Tatoeba"}</span>
+          <span style="display:inline-flex; gap:4px; align-items:center;"><span class="mlab-tatoeba-badge">${escapeHTML(badge)}</span>${delBtn}</span>
         </div>
         <div class="mlab-tatoeba-zh">${highlightWordInSentence(ex.chinese_text || "", wordText)}</div>
         ${ex.pinyin_text ? `<div class="mlab-tatoeba-py">${escapeHTML(ex.pinyin_text)}</div>` : ""}
@@ -308,7 +321,7 @@
               ${state.settings.showZhuyin && word.zhuyin ? `<span class="mlab-zhuyin">${escapeHTML(word.zhuyin)}</span>` : ""}
             </div>
             <div class="mlab-word-tools">
-              ${word.audio_url ? `<button class="mlab-audio-btn" data-action="play-audio" data-audio="${escapeHTML(word.audio_url)}" title="Ouvir pronúncia">🔊</button>` : ""}
+              <button class="mlab-audio-btn" data-action="play-audio" data-audio="${escapeHTML(word.audio_url || "")}" data-tts="${escapeHTML(word.simplified)}" title="Ouvir pronúncia (com fallback TTS)">🔊</button>
               ${hskBadge}
             </div>
           </div>
@@ -351,9 +364,15 @@
       <div class="mlab-section mlab-layer3">
         <div class="mlab-layer-label">3 · Tipo de Palavra &amp; Mineração</div>
         <div class="mlab-pos-row">${posChips}</div>
-        <div class="mlab-sentence-preview" title="${escapeHTML(sentenceText)}">${highlightWordInSentence(sentenceText, token.text)}</div>
+        <div class="mlab-sentence-preview" title="Clique numa palavra para trocar o foco">${renderInteractiveSentenceHTML(sentenceText, token, state.currentAnalyze?.tokens)}</div>
         <div id="mlab-tr-slot">${renderTranslationHTML(sentenceText)}</div>
         <div id="mlab-example-slot">${renderExampleHTML(wordText)}</div>
+        <div class="mlab-tutor-strip">
+          <button class="mlab-btn mlab-btn-tutor" data-action="toggle-tutor-menu">🤖 Tutor ▾</button>
+          <span class="mlab-privacy-tag">🔒 Só esta frase (${Array.from(sentenceText || wordText).length})</span>
+        </div>
+        ${state.tutorMenuOpen ? renderTutorMenuHTML() : ""}
+        <div id="mlab-tutor-slot">${renderTutorResultHTML(sentenceText, wordText)}</div>
         <div class="mlab-mine-footer">
           <button class="mlab-btn mlab-btn-ghost" data-action="translate-sentence" title="Traduzir frase offline (CTranslate2)">🌐 Traduzir</button>
           ${
@@ -417,18 +436,120 @@
   }
 
 
-  async function playAudio(audioPath) {
+  function renderInteractiveSentenceHTML(sentence, activeToken, allTokens) {
+    if (!Array.isArray(allTokens) || allTokens.length === 0) {
+      return highlightWordInSentence(sentence, activeToken?.text || "");
+    }
+    return allTokens
+      .map((t) => {
+        if (!t.is_chinese) return escapeHTML(t.text || "");
+        const isSel = activeToken && t.start_rune === activeToken.start_rune && t.text === activeToken.text;
+        return `<button type="button" class="mlab-ctx-tok ${isSel ? "is-active" : ""}" data-action="select-token" data-cursor="${t.start_rune}">${escapeHTML(t.text)}</button>`;
+      })
+      .join("");
+  }
+
+  function renderTutorMenuHTML() {
+    const items = globalThis.MandarimTutorUtils?.LENS_ITEMS || [];
+    return `
+      <div class="mlab-tutor-menu">
+        ${items.map((l) => `<button type="button" class="mlab-tutor-opt" data-action="tutor-lens" data-lens="${escapeHTML(l.id)}"><b>${l.icon} ${escapeHTML(l.label)}</b><small>${escapeHTML(l.desc)}</small></button>`).join("")}
+        <div class="mlab-tutor-ask">
+          <input type="text" class="mlab-tutor-inp" placeholder="Perguntar sobre este trecho…" />
+          <button type="button" class="mlab-btn mlab-btn-tutor" data-action="tutor-ask">➤</button>
+        </div>
+      </div>`;
+  }
+
+  function renderTutorResultHTML(sentenceText, wordText) {
+    const key = `${wordText}|${sentenceText}`;
+    if (!state.tutorResults.has(key)) return "";
+    const res = state.tutorResults.get(key);
+    if (!res) return "";
+    if (res.loading) {
+      return `<div class="mlab-tutor-box"><span class="mlab-muted">Consultando Gemini (${escapeHTML(res.scopeLabel || "só este trecho")})…</span></div>`;
+    }
+    if (res.error) {
+      return `<div class="mlab-feedback err">${escapeHTML(res.error)}</div>`;
+    }
+    const clean = globalThis.MandarimTutorUtils?.stripExampleBlocks(res.content) || res.content;
+    const exs = Array.isArray(res.suggested_examples) ? res.suggested_examples : [];
+    const exHTML = exs
+      .map((ex, i) => `
+        <div class="mlab-tutor-ex" data-ex-idx="${i}">
+          <div class="mlab-tutor-ex-zh">${escapeHTML(ex.chinese_text)}</div>
+          ${ex.pinyin_text ? `<div class="mlab-tatoeba-py">${escapeHTML(ex.pinyin_text)}</div>` : ""}
+          ${ex.translation_pt ? `<div class="mlab-tatoeba-tr">${escapeHTML(ex.translation_pt)}</div>` : ""}
+          <button type="button" class="mlab-btn mlab-btn-vocab" style="margin-top:4px;"
+            data-action="tutor-save-ex"
+            data-target="${escapeHTML(ex.target || wordText)}"
+            data-zh="${escapeHTML(ex.chinese_text)}"
+            data-py="${escapeHTML(ex.pinyin_text || "")}"
+            data-pt="${escapeHTML(ex.translation_pt || "")}"
+            data-tid="${escapeHTML(res.thread_id || "")}"
+          >＋ Permitir e salvar em ${escapeHTML(ex.target || wordText)}</button>
+        </div>`)
+      .join("");
+    return `
+      <div class="mlab-tutor-box">
+        <div class="mlab-tatoeba-top">
+          <span>🤖 Tutor AI · ${escapeHTML(res.model || "Gemini")}</span>
+          <span class="mlab-privacy-tag">🔒 ${escapeHTML(res.scopeLabel || "só este trecho")}</span>
+        </div>
+        <div class="mlab-tutor-text">${escapeHTML(clean).replace(/\n/g, "<br/>")}</div>
+        ${exHTML}
+        <div style="margin-top:6px; display:flex; justify-content:flex-end;">
+          <button type="button" class="mlab-btn mlab-btn-ghost" data-action="tutor-open-tab" data-tid="${escapeHTML(res.thread_id || "")}">↗ Abrir no Chat Tutor</button>
+        </div>
+      </div>`;
+  }
+
+  function showSelectionPill(text, x, y) {
+    ensureShadowPopup();
+    const clean = String(text || "").trim();
+    if (!clean) {
+      hideSelectionPill();
+      return;
+    }
+    state.activeSelectionText = clean;
+    const len = Array.from(clean).length;
+    state.selPillEl.innerHTML = `
+      <button type="button" data-sel-act="pleco">📚 Pleco</button>
+      <button type="button" data-sel-act="tutor" data-lens="role_in_sentence">🤖 Analisar (${len})</button>
+      <button type="button" data-sel-act="tutor" data-lens="sentence_structure">🧩 Estrutura</button>
+      <button type="button" data-sel-act="close">✕</button>
+    `;
+    state.selPillEl.style.left = `${Math.max(8, Math.min(window.innerWidth - 290, Math.round(x)))}px`;
+    state.selPillEl.style.top = `${Math.max(8, Math.round(y - 42))}px`;
+    state.selPillEl.classList.remove("hidden");
+  }
+
+  function hideSelectionPill() {
+    state.selPillEl?.classList.add("hidden");
+    state.activeSelectionText = "";
+  }
+
+  async function playAudio(audioPath, ttsText = "") {
     try {
-      const resp = await ext.sendMsg({ type: "FETCH_AUDIO", path: audioPath });
-      if (!resp.ok || !resp.dataUrl) {
-        renderPopup(resp.error || "Falha ao carregar áudio", "err");
+      let resp = audioPath ? await ext.sendMsg({ type: "FETCH_AUDIO", path: audioPath }) : { ok: false };
+      if ((!resp.ok || !resp.dataUrl) && ttsText) {
+        resp = await ext.sendMsg({ type: "FETCH_TTS", text: ttsText });
+      }
+      if (resp.ok && resp.dataUrl) {
+        if (state.activeAudio) state.activeAudio.pause();
+        state.activeAudio = new Audio(resp.dataUrl);
+        await state.activeAudio.play();
         return;
       }
-      if (state.activeAudio) {
-        state.activeAudio.pause();
+      if (ttsText && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+        const ut = new SpeechSynthesisUtterance(ttsText);
+        ut.lang = "zh-CN";
+        ut.rate = 0.9;
+        window.speechSynthesis.speak(ut);
+        return;
       }
-      state.activeAudio = new Audio(resp.dataUrl);
-      await state.activeAudio.play();
+      renderPopup(resp.error || "Falha ao carregar áudio", "err");
     } catch (err) {
       renderPopup(`Erro de reprodução: ${err.message}`, "err");
     }
@@ -879,6 +1000,116 @@
       height: 8px;
       border-radius: 2px;
     }
+    .mlab-ctx-tok {
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #f8fafc;
+      border-radius: 5px;
+      padding: 1px 5px;
+      margin: 1px;
+      font: inherit;
+      cursor: pointer;
+    }
+    .mlab-ctx-tok.is-active {
+      border-color: #fbbf24;
+      color: #fbbf24;
+      background: rgba(251, 191, 36, 0.14);
+    }
+    .mlab-tutor-strip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 8px;
+      flex-wrap: wrap;
+    }
+    .mlab-btn-tutor {
+      background: #1d4ed8;
+      color: #fff;
+      border: 1px solid #60a5fa;
+    }
+    .mlab-privacy-tag {
+      font-size: 10px;
+      font-weight: 700;
+      color: #86efac;
+      background: rgba(34, 197, 94, 0.12);
+      border: 1px solid rgba(34, 197, 94, 0.35);
+      border-radius: 999px;
+      padding: 2px 7px;
+    }
+    .mlab-tutor-menu {
+      margin-top: 6px;
+      padding: 6px;
+      border-radius: 9px;
+      background: #0b1120;
+      border: 1px solid #334155;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .mlab-tutor-opt {
+      text-align: left;
+      background: #162033;
+      border: 1px solid #263554;
+      color: #f8fafc;
+      border-radius: 7px;
+      padding: 5px 8px;
+      cursor: pointer;
+      font-size: 11.5px;
+    }
+    .mlab-tutor-opt:hover { border-color: #60a5fa; }
+    .mlab-tutor-opt small { display: block; color: #94a3b8; font-size: 10px; }
+    .mlab-tutor-ask { display: flex; gap: 4px; margin-top: 2px; }
+    .mlab-tutor-inp {
+      flex: 1;
+      background: #162033;
+      border: 1px solid #334155;
+      color: #f8fafc;
+      border-radius: 6px;
+      padding: 4px 7px;
+      font-size: 11.5px;
+    }
+    .mlab-tutor-box {
+      margin-top: 8px;
+      padding: 8px 9px;
+      border-radius: 9px;
+      background: rgba(11, 17, 32, 0.92);
+      border: 1px solid rgba(96, 165, 250, 0.45);
+    }
+    .mlab-tutor-text {
+      font-size: 12px;
+      line-height: 1.5;
+      color: #e2e8f0;
+      margin-top: 4px;
+    }
+    .mlab-tutor-ex {
+      margin-top: 6px;
+      padding: 6px 8px;
+      border-radius: 7px;
+      background: #111a2e;
+      border: 1px solid #263554;
+    }
+    .mlab-tutor-ex-zh { font-size: 13.5px; font-weight: 700; color: #fef3c7; }
+    .mlab-sel-pill {
+      position: fixed;
+      display: inline-flex;
+      gap: 4px;
+      padding: 5px 6px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.96);
+      border: 1px solid #60a5fa;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+    }
+    .mlab-sel-pill button {
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: #f8fafc;
+      border-radius: 999px;
+      padding: 3px 8px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .mlab-sel-pill button:hover { border-color: #fbbf24; color: #fbbf24; }
   `;
 
   ext.popup = {
@@ -890,8 +1121,15 @@
     renderError,
     renderExampleHTML,
     renderPopup,
+    showSelectionPill,
+    hideSelectionPill,
     playAudio,
     isOpen: () => Boolean(state.cardEl && !state.cardEl.classList.contains("hidden")),
+    updateTutorSlot: (sentenceText, wordText) => {
+      if (!state.shadowRoot || !state.cardEl || state.cardEl.classList.contains("hidden")) return;
+      const slot = state.shadowRoot.getElementById("mlab-tutor-slot");
+      if (slot) slot.innerHTML = renderTutorResultHTML(sentenceText, wordText);
+    },
     updateExampleSlot: (wordText) => {
       if (!state.shadowRoot || !state.cardEl || state.cardEl.classList.contains("hidden")) return;
       const curWord = state.currentAnalyze?.active_token?.word?.simplified || state.currentAnalyze?.active_token?.text || "";

@@ -1,0 +1,197 @@
+package templates
+
+import "github.com/rubuska/mandarim-lab/internal/llm"
+
+templ TutorPage(status llm.MaskedProfileStatus, storeAvailable bool) {
+	@Layout("Tutor AI · Gemini", "tutor", TutorView(status, storeAvailable))
+}
+
+templ TutorView(status llm.MaskedProfileStatus, storeAvailable bool) {
+	<div
+		id="tutor-app"
+		class="charai-shell tutor-shell"
+		data-store-available={ boolStr(storeAvailable) }
+		data-configured={ boolStr(status.Configured) }
+		data-base-url={ status.BaseURL }
+		data-default-model={ status.Model }
+		data-key-hint={ status.KeyHint }
+		data-default-mode={ status.ResponseMode }
+		data-default-pinyin={ status.PinyinMode }
+		data-default-srs={ boolStr(status.UseSRSContext) }
+		data-default-examples={ boolStr(status.AllowExampleSuggestions) }
+	>
+		<aside class="charai-sidebar card">
+			<div class="charai-side-head">
+				<div>
+					<h1 class="card-title" style="margin:0;">🤖 Tutor AI</h1>
+					<small style="color:var(--muted);">Gemini · PC-First Sync</small>
+				</div>
+				<button id="tutor-new-chat" type="button" class="btn btn-primary btn-sm">＋ Nova</button>
+			</div>
+
+			if !storeAvailable {
+				<div class="msg-err" style="margin-top:10px; font-size:12px;">
+					Requer modo <code>local_first</code> (SQLite local).
+				</div>
+			}
+
+			<div class="tutor-filter-row" role="tablist" aria-label="Filtrar conversas do Tutor">
+				<button type="button" class="tutor-filter-btn active" data-tutor-filter="">Todas</button>
+				<button type="button" class="tutor-filter-btn" data-tutor-filter="context">Frases</button>
+				<button type="button" class="tutor-filter-btn" data-tutor-filter="chat">Conversas</button>
+			</div>
+
+			<div id="tutor-thread-list" class="charai-thread-list">
+				<div class="charai-empty-mini">Carregando...</div>
+			</div>
+
+			<div class="charai-persona-box">
+				<button id="tutor-options-btn" type="button" class="btn btn-ghost btn-sm" style="width:100%;">⚙️ Opções &amp; Chave Gemini</button>
+			</div>
+		</aside>
+
+		<section class="charai-main card">
+			<header class="charai-main-head">
+				<div style="min-width:0; flex:1;">
+					<div id="tutor-active-title" class="charai-active-title">Tutor de Mandarim (Gemini)</div>
+					<div id="tutor-active-meta" class="charai-active-meta">Isolado do Char AI · sincronizado com celular e extensão</div>
+				</div>
+				<div class="charai-main-controls">
+					<select id="tutor-mode-sel" class="input charai-model-quick" title="Profundidade da resposta">
+						<option value="concise">⚡ Direto (Pleco)</option>
+						<option value="detailed">🎓 Profundo</option>
+					</select>
+					<select id="tutor-pinyin-sel" class="input charai-model-quick" title="Uso de Pinyin nas respostas">
+						<option value="smart">Pinyin: Inteligente</option>
+						<option value="all">Pinyin: Sempre</option>
+						<option value="off">Pinyin: Oculto</option>
+					</select>
+					<label class="tutor-srs-chip" title="Envia o status FSRS das palavras da frase para calibrar explicações">
+						<input id="tutor-srs-toggle" type="checkbox"/>
+						<span>SRS i+1</span>
+					</label>
+					<select id="tutor-model-quick" class="input charai-model-quick" title="Trocar modelo Gemini nesta conversa"></select>
+					<button id="tutor-status-pill" type="button" class="badge charai-status-pill" title="Configurar Gemini API Key">
+						if status.Configured {
+							<span>Gemini { status.KeyHint }</span>
+						} else {
+							<span>⚠ Chave Gemini</span>
+						}
+					</button>
+				</div>
+			</header>
+
+			<div id="tutor-banner" class="charai-banner hidden" role="status"></div>
+
+			<div id="tutor-anchor-card" class="tutor-anchor-card hidden">
+				<div class="tutor-anchor-top">
+					<span class="tutor-privacy-pill" id="tutor-anchor-scope">🔒 Só esta frase</span>
+					<div class="tutor-anchor-actions">
+						<button id="tutor-anchor-clear" type="button" class="btn btn-ghost btn-sm" title="Remover frase ancorada desta conversa">✕ Soltar</button>
+					</div>
+				</div>
+				<div id="tutor-anchor-tokens" class="tutor-anchor-tokens"></div>
+				<div class="tutor-lens-row">
+					<button type="button" class="tutor-lens-chip" data-tutor-lens="role_in_sentence">🎯 Papel na frase</button>
+					<button type="button" class="tutor-lens-chip" data-tutor-lens="sentence_structure">🧩 Estrutura</button>
+					<button type="button" class="tutor-lens-chip" data-tutor-lens="nuance">⚖️ Nuance</button>
+					<button type="button" class="tutor-lens-chip" data-tutor-lens="hanzi_logic">汉字 Lógica Hanzi</button>
+					<button type="button" class="tutor-lens-chip" data-tutor-lens="examples_i1">🔄 Exemplos i+1</button>
+					<button type="button" class="tutor-lens-chip" data-tutor-lens="naturalize">✍️ Naturalizar</button>
+				</div>
+			</div>
+
+			<div id="tutor-messages" class="charai-messages" aria-live="polite">
+				<div class="charai-welcome">
+					<strong>Tutor Linguístico &amp; Conversa de Estudo</strong>
+					<p>
+						Analise frases do <strong>Pleco</strong>, do <strong>Leitor i+1</strong> ou da <strong>Extensão</strong>, ou faça perguntas livres (ex.: <em>"qual a capital do Japão?"</em>) para aprender direto em Mandarim Simplificado.
+					</p>
+					<p style="font-size:12.5px; color:var(--muted);">
+						Privacidade garantida: só o trecho que você escolher é enviado ao Gemini.
+					</p>
+				</div>
+			</div>
+
+			<form id="tutor-composer" class="charai-composer">
+				<textarea
+					id="tutor-input"
+					class="input charai-input charai-autogrow"
+					rows="2"
+					data-autogrow="composer"
+					placeholder="Pergunte algo livre ou cole uma frase/palavra em 汉字 · Enter envia, Shift+Enter quebra linha"
+				></textarea>
+				<div class="charai-composer-actions">
+					<button id="tutor-stop-btn" type="button" class="btn btn-ghost btn-sm hidden">⏹ Parar</button>
+					<button id="tutor-send-btn" type="submit" class="btn btn-primary btn-sm">Enviar ➤</button>
+				</div>
+			</form>
+		</section>
+
+		<div id="tutor-options-backdrop" class="charai-modal-backdrop hidden" aria-hidden="true"></div>
+		<div id="tutor-options-modal" class="charai-modal is-compact hidden" role="dialog" aria-modal="true" aria-label="Opções do Tutor AI" aria-hidden="true">
+			<div class="charai-modal-head">
+				<div>
+					<h2 class="card-title" style="margin:0;">⚙️ Opções do Tutor AI (Gemini)</h2>
+					<small style="color:var(--muted);">Perfil isolado <code>tutor</code> · sincronizado PC-first com celular e extensão.</small>
+				</div>
+				<button id="tutor-options-close" type="button" class="app-drawer-close" aria-label="Fechar opções">✕</button>
+			</div>
+			<form id="tutor-options-form" class="charai-modal-form">
+				<div class="charai-modal-body">
+					<div id="tutor-opt-status-line" style="font-size:12.5px;"></div>
+					<div class="field charai-modal-field">
+						<label for="tutor-opt-key">Gemini API Key (deixe em branco para manter a chave salva)</label>
+						<input id="tutor-opt-key" class="input" type="password" autocomplete="new-password" data-no-ime="1" placeholder="AIza..."/>
+					</div>
+					<div class="field charai-modal-field">
+						<label for="tutor-opt-model">Modelo padrão</label>
+						<div style="display:flex; gap:6px; align-items:center;">
+							<input id="tutor-opt-model" class="input" type="text" data-no-ime="1" list="tutor-models-datalist" placeholder="gemini-3.5-flash-lite" style="flex:1;"/>
+							<button id="tutor-fetch-models-btn" type="button" class="btn btn-ghost btn-sm" title="Buscar modelos disponíveis">↻ Buscar</button>
+						</div>
+						<datalist id="tutor-models-datalist"></datalist>
+						<div id="tutor-model-presets" class="charai-preset-row"></div>
+					</div>
+					<div class="charai-modal-grid-2">
+						<div class="field charai-modal-field">
+							<label for="tutor-opt-mode">Profundidade padrão</label>
+							<select id="tutor-opt-mode" class="input">
+								<option value="concise">⚡ Direto (Pleco)</option>
+								<option value="detailed">🎓 Profundo</option>
+							</select>
+						</div>
+						<div class="field charai-modal-field">
+							<label for="tutor-opt-pinyin">Pinyin padrão</label>
+							<select id="tutor-opt-pinyin" class="input">
+								<option value="smart">Inteligente</option>
+								<option value="all">Sempre</option>
+								<option value="off">Oculto</option>
+							</select>
+						</div>
+					</div>
+					<label class="check-row" style="margin-top:8px;">
+						<input id="tutor-opt-srs" type="checkbox"/>
+						<span><strong>Consciência SRS (i+1)</strong><br/><small style="color:var(--muted);">Informa ao Tutor quais palavras da frase você já domina ou está aprendendo.</small></span>
+					</label>
+					<label class="check-row" style="margin-top:6px;">
+						<input id="tutor-opt-examples" type="checkbox"/>
+						<span><strong>Sugerir exemplos para salvar</strong><br/><small style="color:var(--muted);">Permite propor frases com botão de aprovação manual (nunca salva sozinho).</small></span>
+					</label>
+					<details style="margin-top:8px;">
+						<summary style="cursor:pointer; font-size:12px; color:var(--muted);">Endpoint avançado (padrão oficial Gemini)</summary>
+						<div class="field charai-modal-field" style="margin-top:6px;">
+							<label for="tutor-opt-url">Base URL</label>
+							<input id="tutor-opt-url" class="input" type="url" data-no-ime="1" placeholder="https://generativelanguage.googleapis.com"/>
+						</div>
+					</details>
+				</div>
+				<div class="charai-modal-foot">
+					<button type="submit" class="btn btn-primary btn-sm">Salvar &amp; Sincronizar</button>
+					<button id="tutor-options-cancel" type="button" class="btn btn-ghost btn-sm">Fechar</button>
+					<button id="tutor-opt-clear-key" type="button" class="btn btn-ghost btn-sm" style="margin-left:auto; color:#fda4af;">Remover Chave</button>
+				</div>
+			</form>
+		</div>
+	</div>
+}

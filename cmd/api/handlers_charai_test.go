@@ -102,6 +102,13 @@ func TestCharAICRUDPinRewindRegenerateAndModels(t *testing.T) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
+		var reqBody map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&reqBody)
+		if stream, _ := reqBody["stream"].(bool); !stream {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = fmt.Fprint(w, `{"model":"mock-venice","choices":[{"message":{"content":"- Resumo: chegaram na delegacia."}}]}`)
+			return
+		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		flusher, _ := w.(http.Flusher)
 		for _, chunk := range []string{
@@ -206,11 +213,36 @@ func TestCharAICRUDPinRewindRegenerateAndModels(t *testing.T) {
 		t.Fatalf("regenerate SSE failed: status=%d body=%s", rgRec.Code, rgRec.Body.String())
 	}
 
+	// Set scene_context and ensure summarize leaves it untouched while saving memory_summary.
+	sceneBody, _ := json.Marshal(map[string]any{"scene_context": "Estamos no saguão."})
+	scReq := httptest.NewRequest(http.MethodPatch, "/api/v1/charai/threads/"+thread.ID, bytes.NewReader(sceneBody))
+	scRec := httptest.NewRecorder()
+	handler.ServeHTTP(scRec, scReq)
+	if scRec.Code != http.StatusOK {
+		t.Fatalf("PATCH scene_context status=%d body=%s", scRec.Code, scRec.Body.String())
+	}
+
+	sumReq := httptest.NewRequest(http.MethodPost, "/api/v1/charai/threads/"+thread.ID+"/summarize", nil)
+	sumRec := httptest.NewRecorder()
+	handler.ServeHTTP(sumRec, sumReq)
+	if sumRec.Code != http.StatusOK {
+		t.Fatalf("POST summarize status=%d body=%s", sumRec.Code, sumRec.Body.String())
+	}
+	var sumResp struct {
+		Thread localdb.CharAIThread `json:"thread"`
+	}
+	if err := json.Unmarshal(sumRec.Body.Bytes(), &sumResp); err != nil {
+		t.Fatalf("decode summarize resp: %v", err)
+	}
+	if !strings.Contains(sumResp.Thread.MemorySummary, "chegaram na delegacia") || sumResp.Thread.SceneContext != "Estamos no saguão." || sumResp.Thread.SummarizedMsgCount != 3 {
+		t.Fatalf("unexpected summarize thread state: %+v", sumResp.Thread)
+	}
+
 	// GET /charai renders HTML with topbar Chat button and charai-app.
 	pageReq := httptest.NewRequest(http.MethodGet, "/charai", nil)
 	pageRec := httptest.NewRecorder()
 	handler.ServeHTTP(pageRec, pageReq)
-	if pageRec.Code != http.StatusOK || !strings.Contains(pageRec.Body.String(), "charai-app") || !strings.Contains(pageRec.Body.String(), "chat-nav-popover") {
+	if pageRec.Code != http.StatusOK || !strings.Contains(pageRec.Body.String(), "charai-app") || !strings.Contains(pageRec.Body.String(), "charai-memory-modal") {
 		t.Fatalf("GET /charai failed: status=%d", pageRec.Code)
 	}
 }

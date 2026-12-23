@@ -184,6 +184,12 @@ export function initReaderModule({ getKnowledge, playAudio, mineHanzi, mineVocab
             .join("")}
         </div>
         <div id="pwa-reader-mine-msg" style="margin-top:6px;"></div>
+        <div class="tutor-lens-row" style="margin-top:8px;">
+          <button type="button" class="tutor-lens-chip" data-preader-tutor-lens="role_in_sentence" data-word="${escapeHTML(active.text)}" data-hanzi="${escapeHTML(active.hanzi?.[0]?.literal || "")}" data-sentence="${escapeHTML(currentBody.slice(0, 140))}">🎯 Papel</button>
+          <button type="button" class="tutor-lens-chip" data-preader-tutor-lens="sentence_structure" data-word="${escapeHTML(active.text)}" data-hanzi="${escapeHTML(active.hanzi?.[0]?.literal || "")}" data-sentence="${escapeHTML(currentBody.slice(0, 140))}">🧩 Estrutura</button>
+          <button type="button" class="tutor-lens-chip" data-preader-tutor-lens="examples_i1" data-word="${escapeHTML(active.text)}" data-hanzi="${escapeHTML(active.hanzi?.[0]?.literal || "")}" data-sentence="${escapeHTML(currentBody.slice(0, 140))}">🔄 Exemplos</button>
+        </div>
+        <div id="pwa-reader-tutor-panel" class="tutor-inline-panel" hidden></div>
       </div>`
         : "";
 

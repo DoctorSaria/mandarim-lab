@@ -309,6 +309,7 @@ func (s *Store) initSchema(ctx context.Context) error {
 		`CREATE INDEX IF NOT EXISTS idx_local_custom_game_user ON custom_game_sentences (user_id, created_at DESC);`,
 		learningSchema,
 		charAISchema,
+		tutorSchema,
 	}
 
 	for _, stmt := range stmts {

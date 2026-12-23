@@ -49,6 +49,7 @@ func run() error {
 		store    APIStore
 		syncCtrl SyncController
 		charAI   CharAIStore
+		tutor    TutorStore
 		engine   *dictionary.Engine
 		uid      string
 		cleanups []func()
@@ -146,6 +147,7 @@ func run() error {
 		store = lStore
 		syncCtrl = worker
 		charAI = lStore
+		tutor = lStore
 		log.Printf("[api] Modo Offline-First ativo · Usuário: %s", uid)
 	}
 
@@ -170,6 +172,7 @@ func run() error {
 		log.Printf("[api] aviso: falha ao abrir credenciais LLM locais (%s): %v", llmSecretsPath, err)
 	} else {
 		srv.SetCharAI(charAI, llmSecrets, llm.NewClient(nil))
+		srv.SetTutor(tutor)
 	}
 	if _, err := srv.getUserKnown(bootCtx, uid); err != nil {
 		return fmt.Errorf("falha ao pré-aquecer knownCache: %w", err)

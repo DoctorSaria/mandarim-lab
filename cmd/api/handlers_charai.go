@@ -283,13 +283,16 @@ func (s *Server) handleCharAIThreadsListAPI(w http.ResponseWriter, r *http.Reque
 }
 
 type charAIThreadReq struct {
-	PersonaID     *string `json:"persona_id,omitempty"`
-	Title         *string `json:"title,omitempty"`
-	PromptMode    *string `json:"prompt_mode,omitempty"`
-	MandarinLevel *int    `json:"mandarin_level,omitempty"`
-	MemoryLimit   *int    `json:"memory_limit,omitempty"`
-	ModelOverride *string `json:"model_override,omitempty"`
-	SceneContext  *string `json:"scene_context,omitempty"`
+	PersonaID          *string `json:"persona_id,omitempty"`
+	Title              *string `json:"title,omitempty"`
+	PromptMode         *string `json:"prompt_mode,omitempty"`
+	MandarinLevel      *int    `json:"mandarin_level,omitempty"`
+	MemoryLimit        *int    `json:"memory_limit,omitempty"`
+	ModelOverride      *string `json:"model_override,omitempty"`
+	SceneContext       *string `json:"scene_context,omitempty"`
+	MemorySummary      *string `json:"memory_summary,omitempty"`
+	AutoSummarize      *bool   `json:"auto_summarize,omitempty"`
+	SummarizedMsgCount *int    `json:"summarized_msg_count,omitempty"`
 }
 
 func (s *Server) handleCharAIThreadsCreateAPI(w http.ResponseWriter, r *http.Request) {
@@ -354,13 +357,16 @@ func (s *Server) handleCharAIThreadsUpdateAPI(w http.ResponseWriter, r *http.Req
 	}
 	userID := userIDFromContext(r.Context())
 	th, err := s.charAIStore.UpdateCharAIThread(r.Context(), userID, id, localdb.CharAIThreadUpdate{
-		PersonaID:     req.PersonaID,
-		Title:         req.Title,
-		PromptMode:    req.PromptMode,
-		MandarinLevel: req.MandarinLevel,
-		MemoryLimit:   req.MemoryLimit,
-		ModelOverride: req.ModelOverride,
-		SceneContext:  req.SceneContext,
+		PersonaID:          req.PersonaID,
+		Title:              req.Title,
+		PromptMode:         req.PromptMode,
+		MandarinLevel:      req.MandarinLevel,
+		MemoryLimit:        req.MemoryLimit,
+		ModelOverride:      req.ModelOverride,
+		SceneContext:       req.SceneContext,
+		MemorySummary:      req.MemorySummary,
+		AutoSummarize:      req.AutoSummarize,
+		SummarizedMsgCount: req.SummarizedMsgCount,
 	})
 	if errors.Is(err, domain.ErrNotFound) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "conversa não encontrada"})
@@ -495,8 +501,9 @@ func writeSSEEvent(w http.ResponseWriter, flusher http.Flusher, event string, pa
 
 func (s *Server) streamThreadReplySSE(w http.ResponseWriter, r *http.Request, userID string, thread localdb.CharAIThread, cfg llm.ProfileConfig, userMsgToEmit *localdb.CharAIMessage, extraEvent string, extraPayload any) {
 	personaInput := llm.PersonaPromptInput{
-		UserName:     s.defaultCharAIUserName(),
-		SceneContext: thread.SceneContext,
+		UserName:      s.defaultCharAIUserName(),
+		MemorySummary: thread.MemorySummary,
+		SceneContext:  thread.SceneContext,
 	}
 	temperature := 0.85
 	personaID := thread.PersonaID
@@ -759,5 +766,99 @@ func (s *Server) handleCharAIRegenerateSSE(w http.ResponseWriter, r *http.Reques
 	}
 	s.streamThreadReplySSE(w, r, userID, thread, cfg, nil, "regenerated", map[string]any{
 		"deleted_last": deleted,
+	})
+}
+
+func (s *Server) handleCharAISummarizeAPI(w http.ResponseWriter, r *http.Request) {
+	if !s.ensureCharAIStore(w) {
+		return
+	}
+	if s.llmSecrets == nil || s.llmClient == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "cliente LLM não inicializado"})
+		return
+	}
+	// Strictly fetch ONLY the char_ai profile (never tutor or any fallback).
+	cfg, err := s.llmSecrets.GetProfile(llm.ProfileCharAI)
+	if err != nil {
+		writeJSON(w, http.StatusPreconditionRequired, map[string]string{
+			"error": "Perfil char_ai não configurado. Abra Chat → Opções & Chave API para configurar sua chave.",
+		})
+		return
+	}
+
+	threadID := strings.TrimSpace(r.PathValue("id"))
+	userID := userIDFromContext(r.Context())
+	thread, err := s.charAIStore.GetCharAIThread(r.Context(), userID, threadID)
+	if errors.Is(err, domain.ErrNotFound) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "conversa não encontrada"})
+		return
+	}
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+
+	allMsgs, err := s.charAIStore.ListCharAIMessages(r.Context(), userID, threadID, 500)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	if len(allMsgs) == 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "sem mensagens para resumir"})
+		return
+	}
+
+	memLimit := llm.ClampMemoryLimit(thread.MemoryLimit)
+	var targetMsgs []localdb.CharAIMessage
+	if len(allMsgs) > memLimit {
+		older := allMsgs[:len(allMsgs)-memLimit]
+		if len(older) < 4 {
+			targetMsgs = allMsgs
+		} else {
+			if len(older) > 40 {
+				older = older[len(older)-40:]
+			}
+			targetMsgs = older
+		}
+	} else {
+		targetMsgs = allMsgs
+	}
+
+	chatMsgs := make([]llm.ChatMessage, 0, len(targetMsgs))
+	for _, m := range targetMsgs {
+		chatMsgs = append(chatMsgs, llm.ChatMessage{Role: m.Role, Content: m.Content})
+	}
+	promptMsgs := llm.BuildSummaryMessages(thread.MemorySummary, chatMsgs)
+	model := strings.TrimSpace(thread.ModelOverride)
+	if model == "" {
+		model = cfg.Model
+	}
+	temp := 0.3
+	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
+	defer cancel()
+
+	res, err := s.llmClient.Chat(ctx, cfg, llm.ChatRequest{
+		Model:       model,
+		Messages:    promptMsgs,
+		Temperature: &temp,
+	})
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		return
+	}
+
+	summary := strings.TrimSpace(res.Content)
+	sumCount := len(allMsgs)
+	updated, err := s.charAIStore.UpdateCharAIThread(r.Context(), userID, threadID, localdb.CharAIThreadUpdate{
+		MemorySummary:      &summary,
+		SummarizedMsgCount: &sumCount,
+	})
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"thread": updated,
+		"model":  res.Model,
 	})
 }

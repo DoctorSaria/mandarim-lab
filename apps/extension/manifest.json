@@ -1,13 +1,14 @@
 {
   "manifest_version": 3,
   "name": "Mandarim Lab Companion",
-  "version": "0.1.0",
-  "description": "Leitor chinês Hanzi-First em 3 camadas (Hanzi -> Palavra -> PoS), áudio local e Sentence Mining em 1 clique para o Mandarim Lab.",
+  "version": "0.2.0",
+  "description": "Leitor chinês Hanzi-First em 3 camadas (Hanzi -> Palavra -> PoS), Tutor AI Gemini com privacidade estrita, áudio local e Sentence Mining em 1 clique.",
   "permissions": ["storage", "activeTab"],
   "host_permissions": [
     "http://localhost:18760/*",
     "http://127.0.0.1:18760/*",
     "https://*.supabase.co/*",
+    "https://generativelanguage.googleapis.com/*",
     "<all_urls>"
   ],
   "icons": {
@@ -22,7 +23,7 @@
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": ["src/text_utils.js", "src/popup_view.js", "src/xray.js", "src/media_ocr.js", "src/content.js"],
+      "js": ["src/text_utils.js", "src/tutor_prompts.js", "src/popup_view.js", "src/xray.js", "src/media_ocr.js", "src/content.js"],
       "css": ["src/popup-overlay.css"],
       "run_at": "document_idle"
     }

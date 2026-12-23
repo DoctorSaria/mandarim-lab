@@ -191,15 +191,17 @@ func (w *SyncWorker) SyncNow(ctx context.Context) error {
 	syncCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
 
-	var libraryReady bool
+	var libraryReady, tutorReady bool
 	var pullStarted time.Time
 	if err := pool.QueryRow(syncCtx, `
-		SELECT to_regclass('public.learning_items') IS NOT NULL, clock_timestamp()
-	`).Scan(&libraryReady, &pullStarted); err != nil {
+		SELECT to_regclass('public.learning_items') IS NOT NULL,
+		       to_regclass('public.tutor_threads') IS NOT NULL,
+		       clock_timestamp()
+	`).Scan(&libraryReady, &tutorReady, &pullStarted); err != nil {
 		w.setStatus(false, "offline", pend, err.Error())
 		return fmt.Errorf("falha ao verificar o destino de sincronização: %w", err)
 	}
-	if err := w.pushOutbox(syncCtx, pool, libraryReady); err != nil {
+	if err := w.pushOutbox(syncCtx, pool, libraryReady, tutorReady); err != nil {
 		pendAfter, _ := w.store.PendingSyncCount(ctx)
 		log.Printf("[sync] push pendente (%d na fila): %v", pendAfter, err)
 		w.setStatus(false, "offline", pendAfter, err.Error())
@@ -227,6 +229,16 @@ func (w *SyncWorker) SyncNow(ctx context.Context) error {
 			if err != nil {
 				w.setStatus(false, "offline", pend, err.Error())
 				return fmt.Errorf("falha ao sincronizar biblioteca de estudo: %w", err)
+			}
+		}
+		if tutorReady {
+			tutorState, err := supabase.GetTutorState(syncCtx, pool, w.userID)
+			if err == nil {
+				err = w.store.pullTutorState(syncCtx, w.userID, tutorState)
+			}
+			if err != nil {
+				w.setStatus(false, "offline", pend, err.Error())
+				return fmt.Errorf("falha ao sincronizar Tutor AI: %w", err)
 			}
 		}
 		if err := w.store.SetMeta(syncCtx, "user_last_pull_at", formatTimeUTC(pullStarted)); err != nil {
@@ -289,7 +301,7 @@ type outboxRow struct {
 	payload    string
 }
 
-func (w *SyncWorker) pushOutbox(ctx context.Context, pool *pgxpool.Pool, libraryReady bool) error {
+func (w *SyncWorker) pushOutbox(ctx context.Context, pool *pgxpool.Pool, libraryReady, tutorReady bool) error {
 	var highWater int64
 	if err := w.store.db.QueryRowContext(ctx, "SELECT COALESCE(MAX(seq), 0) FROM sync_outbox").Scan(&highWater); err != nil {
 		return fmt.Errorf("falha ao delimitar o lote de sincronização: %w", err)
@@ -298,10 +310,12 @@ func (w *SyncWorker) pushOutbox(ctx context.Context, pool *pgxpool.Pool, library
 		rows, err := w.store.db.QueryContext(ctx, `
 			SELECT seq, entity_type, entity_id, op, payload_json
 			FROM sync_outbox
-			WHERE seq <= ? AND (? OR entity_type <> 'learning_item')
+			WHERE seq <= ?
+			  AND (? OR entity_type <> 'learning_item')
+			  AND (? OR entity_type <> 'tutor_sync')
 			ORDER BY seq ASC
 			LIMIT 100
-		`, highWater, libraryReady)
+		`, highWater, libraryReady, tutorReady)
 		if err != nil {
 			return err
 		}
@@ -344,6 +358,26 @@ func (w *SyncWorker) pushOutbox(ctx context.Context, pool *pgxpool.Pool, library
 
 func applyOutboxToPostgres(ctx context.Context, pool *pgxpool.Pool, item outboxRow) error {
 	switch item.entityType + ":" + item.op {
+	case "tutor_sync:upsert":
+		var payload supabase.TutorSyncPayload
+		if err := json.Unmarshal([]byte(item.payload), &payload); err != nil {
+			return fmt.Errorf("falha ao ler sync do Tutor %s: %w", item.entityID, err)
+		}
+		var userID string
+		if payload.Config != nil && payload.Config.UserID != "" {
+			userID = payload.Config.UserID
+		} else if len(payload.Threads) > 0 && payload.Threads[0].UserID != "" {
+			userID = payload.Threads[0].UserID
+		} else if len(payload.Messages) > 0 && payload.Messages[0].UserID != "" {
+			userID = payload.Messages[0].UserID
+		} else if len(payload.WordExamples) > 0 && payload.WordExamples[0].UserID != "" {
+			userID = payload.WordExamples[0].UserID
+		}
+		if userID == "" {
+			return nil
+		}
+		return supabase.ApplyTutorSync(ctx, pool, userID, payload)
+
 	case "learning_item:upsert":
 		var record supabase.LearningItem
 		if err := json.Unmarshal([]byte(item.payload), &record); err != nil {

@@ -49,6 +49,7 @@ import { initDictionaryModule } from "./dictionary.js";
 import { initGamesModule } from "./games.js";
 import { initReaderModule } from "./reader.js";
 import { initCharAIModule } from "./charai.js";
+import { initTutorModule, listSavedWordExamples } from "./tutor.js";
 import { initOfflineIME } from "./ime.js";
 import { hydrateTradConverter, toSimplified } from "./trad2simp.js";
 import { initLearningLibrary, pendingLearningCount, syncLearningLibrary } from "./learning.js";
@@ -57,6 +58,7 @@ let dictModule = null;
 let gamesModule = null;
 let readerModule = null;
 let charAIModule = null;
+let tutorModule = null;
 let imeModule = null;
 
 let settings = null;
@@ -161,6 +163,7 @@ function closePlecoOverlay() {
   clearTimeout(plecoOverlayTimer);
   plecoRevision++;
   dictModule?.cancelEntry($("pwa-pleco-overlay-detail"));
+  tutorModule?.setPlecoContext?.(null);
   plecoTrigger?.focus({ preventScroll: true });
   plecoTrigger = null;
 }
@@ -201,6 +204,12 @@ function openPlecoContext(context, trigger) {
       if (revision !== plecoRevision) return;
       const hit = hits.find((h) => h.simplified === word || h.traditional === word);
       await dictModule.openEntryInto(detail, hit || { simplified: word, unlisted: true }, "", closePlecoOverlay, sentence);
+      tutorModule?.setPlecoContext?.({
+        sentence: sentence || "",
+        word,
+        hanzi: Array.from(word).length === 1 ? word : "",
+        source: "Pleco Mobile",
+      });
     } catch {
       if (revision === plecoRevision) detail.textContent = "Não foi possível carregar o verbete.";
     }
@@ -457,15 +466,16 @@ function renderHomeDashboard() {
 }
 
 async function updateSyncPanel() {
-  const [pending, pendingMines, dictMeta, pendingLearning] = await Promise.all([
+  const [pending, pendingMines, dictMeta, pendingLearning, pendingTutor] = await Promise.all([
     idbGetAll("pending_reviews"),
     idbGetAll("pending_mines"),
     idbGetMeta("dict_pack_meta"),
     pendingLearningCount(),
+    tutorModule?.pendingCount?.() || 0,
   ]);
   const session = getSession();
   const cnt = pending.filter((item) => !item.user_id || item.user_id === session?.user_id).length
-    + pendingMines.length + pendingLearning;
+    + pendingMines.length + pendingLearning + pendingTutor;
   if ($("drawer-pending-cnt")) $("drawer-pending-cnt").textContent = String(cnt);
   if ($("sync-pending-cnt")) $("sync-pending-cnt").textContent = String(cnt);
   $("menu-pending-dot")?.classList.toggle("hidden", cnt === 0);
@@ -502,6 +512,7 @@ function switchTab(tabName) {
   $("pane-games")?.classList.toggle("hidden", activeTab !== "games");
   $("pane-reader")?.classList.toggle("hidden", activeTab !== "reader");
   $("pane-charai")?.classList.toggle("hidden", activeTab !== "charai");
+  $("pane-tutor")?.classList.toggle("hidden", activeTab !== "tutor");
   $("pane-dict")?.classList.toggle("hidden", activeTab !== "dict");
   $("pane-hsk")?.classList.toggle("hidden", activeTab !== "hsk");
   $("pane-sync")?.classList.toggle("hidden", activeTab !== "sync");
@@ -512,6 +523,7 @@ function switchTab(tabName) {
   if (activeTab === "games") gamesModule?.start();
   if (activeTab === "reader") readerModule?.refresh();
   if (activeTab === "charai") charAIModule?.refresh();
+  if (activeTab === "tutor") tutorModule?.refresh();
   if (leavingStudy && studyDraft) resolveStudyDraft(false);
 }
 
@@ -643,18 +655,24 @@ function animateSVG(svgId) {
 
 function renderExamplesHTML(examples) {
   if (!Array.isArray(examples) || examples.length === 0) return "";
+  const aiItems = examples.filter((ex) => ex.source === "tutor_ai").slice(0, 3);
+  const corpusItems = examples.filter((ex) => ex.source !== "tutor_ai").slice(0, 2);
+  const shown = [...aiItems, ...corpusItems];
+  const heading = aiItems.length > 0 ? "Frases de Exemplo (IA & Tatoeba)" : "Frases Reais (Tatoeba)";
   return `
     <div class="examples-box">
-      <strong style="font-size:13px;">Frases Reais (Tatoeba)</strong>
-      ${examples
-        .slice(0, 2)
+      <strong style="font-size:13px;">${heading}</strong>
+      ${shown
         .map((ex) => {
           const zh = toSimplified(ex.chinese_text);
           return `
         <div class="example-item">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
             <div class="example-zh" data-pleco-text tabindex="0">${escapeHTML(zh)}</div>
-            <button class="btn btn-ghost btn-sm" type="button" data-play-url="" data-tts="${escapeHTML(zh)}">🔊</button>
+            <span style="display:inline-flex; align-items:center; gap:4px;">
+              ${ex.source === "tutor_ai" ? `<span class="badge tutor-ai-badge">🤖 IA</span>${ex.id ? `<button class="btn btn-ghost btn-sm" type="button" data-pwa-del-ex="${escapeHTML(ex.id)}">✕</button>` : ""}` : ""}
+              <button class="btn btn-ghost btn-sm" type="button" data-play-url="" data-tts="${escapeHTML(zh)}">🔊</button>
+            </span>
           </div>
           ${ex.pinyin_text ? `<div class="example-py">${escapeHTML(ex.pinyin_text)}</div>` : ""}
           ${
@@ -670,6 +688,22 @@ function renderExamplesHTML(examples) {
         .join("")}
     </div>
   `;
+}
+
+async function hydrateStudyCardExamples(sc) {
+  const target = sc?.Hanzi ? sc.Hanzi.literal : sc?.Vocab?.Simplified;
+  if (!target) return;
+  const saved = await listSavedWordExamples(target);
+  if (!saved.length || !revealed || currentCard?.Card?.ID !== sc.Card.ID) return;
+  const slot = $("pwa-study-examples-slot");
+  if (!slot) return;
+  const base = Array.isArray(sc.Examples) ? sc.Examples : [];
+  const seen = new Set(saved.map((ex) => ex.chinese_text));
+  const merged = [...saved, ...base.filter((ex) => !seen.has(ex.chinese_text))];
+  slot.innerHTML = renderExamplesHTML(merged);
+  for (const aBtn of slot.querySelectorAll("[data-play-url]")) {
+    aBtn.addEventListener("click", () => playAudioWithFallback(aBtn.dataset.playUrl, aBtn.dataset.tts));
+  }
 }
 
 function pickAndRenderNext(restored = null) {
@@ -798,7 +832,14 @@ async function runBundleDownload(includeAudio, pushPending = false) {
       renderHSKList();
       pickAndRenderNext();
     });
-    if (pushPending) librarySynced = await syncLibraryCloud();
+    if (pushPending) {
+      librarySynced = await syncLibraryCloud();
+      try {
+        await tutorModule?.sync?.();
+      } catch {
+        // Tutor sync awaits migration 0009 if not yet applied.
+      }
+    }
     return next;
   });
   await refreshOfflineModules();
@@ -841,7 +882,14 @@ async function syncPendingOnlyInBackground(includeLibrary = false) {
           await idbSetMeta(`study_state_${userID}`, next);
           studyState = next;
         }
-        if (includeLibrary) await syncLibraryCloud();
+        if (includeLibrary) {
+          await syncLibraryCloud();
+          try {
+            await tutorModule?.sync?.();
+          } catch {
+            // Tutor sync awaits migration 0009 if not yet applied.
+          }
+        }
       } finally {
         await updateSyncPanel();
       }
@@ -1029,7 +1077,7 @@ function renderStage() {
       </div>
       ${svgHTML}
       ${confHTML}
-      ${renderExamplesHTML(sc.Examples)}
+      <div id="pwa-study-examples-slot">${renderExamplesHTML(sc.Examples)}</div>
     `;
   } else if (sc.Vocab) {
     const v = sc.Vocab;
@@ -1088,7 +1136,7 @@ function renderStage() {
         ${sc.Sentence?.SourceTitle ? `<div style="margin-top:6px; font-size:11.5px; color: var(--muted);">Fonte minerada: ${escapeHTML(sc.Sentence.SourceTitle)}</div>` : ""}
       </div>
       ${hanziChips}
-      ${renderExamplesHTML(sc.Examples)}
+      <div id="pwa-study-examples-slot">${renderExamplesHTML(sc.Examples)}</div>
     `;
   }
 
@@ -1167,6 +1215,8 @@ function renderStage() {
       }
     });
   }
+
+  if (revealed) hydrateStudyCardExamples(sc);
 }
 
 function renderHSKList() {
@@ -1284,6 +1334,7 @@ async function init() {
     $("pwa-chat-popover")?.classList.add("hidden");
     const act = item.dataset.pwaChatPop;
     if (act === "charai") switchTab("charai");
+    else if (act === "tutor") switchTab("tutor");
     else if (act === "new-thread") await charAIModule?.openNewThreadModal?.();
     else if (act === "personas") await charAIModule?.openPersonasModal?.();
     else if (act === "options") await charAIModule?.openOptionsModal?.();
@@ -1525,6 +1576,14 @@ async function init() {
     },
   });
 
+  tutorModule = initTutorModule({
+    onOpenTab: (tab) => switchTab(tab),
+    onSyncRequested: () => {
+      updateSyncPanel();
+      if (navigator.onLine) syncPendingOnlyInBackground(true);
+    },
+  });
+
   await loadGoFSRS();
 
   await initLearningLibrary();
@@ -1547,6 +1606,22 @@ async function init() {
     switchTab("home");
     if (navigator.onLine) {
       syncPendingOnlyInBackground(true);
+    }
+  }
+
+  if (location.hash && !location.hash.startsWith("#setup=")) {
+    const params = new URLSearchParams(location.hash.slice(1));
+    const deepLink = {
+      thread: params.get("thread") || "",
+      sentence: params.get("sentence") || "",
+      word: params.get("word") || "",
+      lens: params.get("lens") || "",
+      source: params.get("source") || "",
+    };
+    if (deepLink.thread || deepLink.sentence || deepLink.word || deepLink.lens) {
+      await tutorModule?.openDeepLink?.(deepLink);
+      switchTab("tutor");
+      history.replaceState(null, "", location.pathname + location.search);
     }
   }
 }

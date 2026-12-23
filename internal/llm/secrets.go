@@ -177,13 +177,52 @@ func (s *SecretStore) SaveProfile(profile ProfileName, update ProfileConfig) (Ma
 	}
 	nextMem = ClampMemoryLimit(nextMem)
 
+	nextRespMode := cur.ResponseMode
+	nextPinyinMode := cur.PinyinMode
+	nextUseSRS := cur.UseSRSContext
+	nextAllowEx := cur.AllowExampleSuggestions
+	if profile == ProfileTutor {
+		if strings.TrimSpace(update.ResponseMode) != "" {
+			nextRespMode = NormalizeTutorResponseMode(update.ResponseMode)
+		} else if strings.TrimSpace(nextRespMode) == "" {
+			nextRespMode = def.ResponseMode
+		} else {
+			nextRespMode = NormalizeTutorResponseMode(nextRespMode)
+		}
+		if strings.TrimSpace(update.PinyinMode) != "" {
+			nextPinyinMode = NormalizeTutorPinyinMode(update.PinyinMode)
+		} else if strings.TrimSpace(nextPinyinMode) == "" {
+			nextPinyinMode = def.PinyinMode
+		} else {
+			nextPinyinMode = NormalizeTutorPinyinMode(nextPinyinMode)
+		}
+		if update.UseSRSContext != nil {
+			v := *update.UseSRSContext
+			nextUseSRS = &v
+		} else if nextUseSRS == nil && def.UseSRSContext != nil {
+			v := *def.UseSRSContext
+			nextUseSRS = &v
+		}
+		if update.AllowExampleSuggestions != nil {
+			v := *update.AllowExampleSuggestions
+			nextAllowEx = &v
+		} else if nextAllowEx == nil && def.AllowExampleSuggestions != nil {
+			v := *def.AllowExampleSuggestions
+			nextAllowEx = &v
+		}
+	}
+
 	next := ProfileConfig{
-		BaseURL:              nextBase,
-		APIKey:               nextKey,
-		Model:                nextModel,
-		DefaultPromptMode:    nextMode,
-		DefaultMandarinLevel: nextLevel,
-		DefaultMemoryLimit:   nextMem,
+		BaseURL:                 nextBase,
+		APIKey:                  nextKey,
+		Model:                   nextModel,
+		DefaultPromptMode:       nextMode,
+		DefaultMandarinLevel:    nextLevel,
+		DefaultMemoryLimit:      nextMem,
+		ResponseMode:            nextRespMode,
+		PinyinMode:              nextPinyinMode,
+		UseSRSContext:           nextUseSRS,
+		AllowExampleSuggestions: nextAllowEx,
 	}
 	s.data.Profiles[profile] = next
 	if err := s.persistLocked(); err != nil {

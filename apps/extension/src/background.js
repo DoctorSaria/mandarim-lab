@@ -1,3 +1,5 @@
+import "./tutor_prompts.js";
+
 const DEFAULT_SETTINGS = {
   backendMode: "local", // "local" | "cloud"
   apiBaseUrl: "http://localhost:18760",
@@ -771,6 +773,287 @@ async function handleMessage(msg, sender) {
         }),
       });
       return { ok: true, data };
+    }
+    case "FETCH_TTS": {
+      const text = (msg.text || "").trim();
+      if (!text) throw new Error("Texto vazio para TTS");
+      if (isCloud) {
+        throw new Error("TTS de servidor indisponível no modo Nuvem");
+      }
+      const fetchURL = `${settings.apiBaseUrl}/api/v1/tts?text=${encodeURIComponent(text)}`;
+      const cached = lruGet(audioCache, fetchURL);
+      if (cached) return { ok: true, dataUrl: cached };
+      const resp = await fetch(fetchURL);
+      if (!resp.ok) throw new Error(`TTS indisponível (${resp.status})`);
+      const buf = await resp.arrayBuffer();
+      const ct = resp.headers.get("content-type") || "audio/mpeg";
+      const dataUrl = `data:${ct};base64,${arrayBufferToBase64(buf)}`;
+      lruSet(audioCache, fetchURL, dataUrl, MAX_AUDIO_CACHE);
+      return { ok: true, dataUrl };
+    }
+    case "TUTOR_STATUS": {
+      if (isCloud) {
+        const state = await callSupabaseRPC("get_mobile_tutor_state", {});
+        const c = state?.config || null;
+        const key = String(c?.api_key || "").trim();
+        return {
+          ok: true,
+          data: {
+            mode: "cloud",
+            configured: Boolean(key),
+            model: c?.model || globalThis.MandarimTutorUtils.DEFAULT_TUTOR_MODEL,
+            key_hint: key ? (key.length <= 4 ? "••••" : "••••" + key.slice(-4)) : "",
+          },
+        };
+      }
+      const data = await apiFetchJSON("/api/v1/tutor/status", { method: "GET" });
+      return { ok: true, data: { ...data.profile, mode: "local" } };
+    }
+    case "TUTOR_ANALYZE": {
+      const tutorUtils = globalThis.MandarimTutorUtils;
+      const lens = msg.lens || "free_question";
+      const sentence = String(msg.sentence || "").trim();
+      const word = String(msg.word || "").trim();
+      const hanzi = String(msg.hanzi || "").trim();
+      const question = String(msg.question || "").trim();
+      const scopeLabel = String(msg.scopeLabel || tutorUtils.formatScopeLabel(sentence || word || hanzi));
+      const sourceLabel = String(msg.sourceLabel || "Extensão Brave");
+      const threadId = String(msg.threadId || "").trim();
+
+      if (!isCloud) {
+        const resp = await fetch(`${settings.apiBaseUrl}/api/v1/tutor/analyze`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+          body: JSON.stringify({
+            thread_id: threadId,
+            lens,
+            sentence,
+            word,
+            hanzi,
+            question,
+            scope_label: scopeLabel,
+            source_label: sourceLabel,
+          }),
+        });
+        if (!resp.ok) {
+          const err = await resp.json().catch(() => ({}));
+          throw new Error(err.error || `HTTP ${resp.status}`);
+        }
+        const rawSSE = await resp.text();
+        let content = "";
+        let model = "";
+        let outThreadID = threadId;
+        let suggested = [];
+        for (const block of rawSSE.replaceAll("\r\n", "\n").split("\n\n")) {
+          let evName = "";
+          const dataLines = [];
+          for (const line of block.split("\n")) {
+            if (line.startsWith("event:")) evName = line.slice(6).trim();
+            else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+          }
+          if (!dataLines.length) continue;
+          try {
+            const payload = JSON.parse(dataLines.join("\n"));
+            if (evName === "thread" && payload?.id) outThreadID = payload.id;
+            else if (evName === "delta" && payload?.content) content += payload.content;
+            else if (evName === "done" && payload) {
+              if (payload.thread_id) outThreadID = payload.thread_id;
+              if (payload.message?.model) model = payload.message.model;
+              if (Array.isArray(payload.suggested_examples)) suggested = payload.suggested_examples;
+            } else if (evName === "error") {
+              throw new Error(payload?.error || "Erro no Tutor local");
+            }
+          } catch (e) {
+            if (evName === "error") throw e;
+          }
+        }
+        if (!suggested.length) suggested = tutorUtils.parseTutorExamples(content);
+        return { ok: true, data: { content, model, thread_id: outThreadID, suggested_examples: suggested, scope_label: scopeLabel } };
+      }
+
+      // Cloud mode: read synced PC-first Gemini config from Supabase and call Gemini directly from Service Worker.
+      const state = await callSupabaseRPC("get_mobile_tutor_state", {});
+      const cfg = state?.config;
+      if (!cfg?.api_key) {
+        throw new Error("Sem chave Gemini sincronizada. Configure no PC (Tutor AI) e sincronize.");
+      }
+      const chosenModel = cfg.model || tutorUtils.DEFAULT_TUTOR_MODEL;
+      const baseURL = String(cfg.base_url || tutorUtils.DEFAULT_GEMINI_BASE_URL).replace(/\/+$/, "").replace(/\/(openai|v1beta|v1)$/, "");
+      const sysPrompt = tutorUtils.buildTutorSystemPrompt({
+        lens,
+        sentence,
+        word,
+        hanzi,
+        scopeLabel,
+        responseMode: cfg.response_mode || "concise",
+        pinyinMode: cfg.pinyin_mode || "smart",
+        allowExamples: cfg.allow_example_suggestions !== false,
+      });
+      const userPrompt = tutorUtils.defaultUserPrompt(lens, sentence, word, hanzi, question);
+      const priorMsgs = threadId && Array.isArray(state?.messages)
+        ? state.messages
+            .filter((m) => m && m.thread_id === threadId && !m.deleted_at)
+            .sort((a, b) => String(a.created_at || "").localeCompare(String(b.created_at || "")))
+            .slice(-14)
+        : [];
+      const inputPayload = tutorUtils.buildGeminiInput([...priorMsgs, { role: "user", content: userPrompt }]);
+      const gemResp = await fetch(`${baseURL}/v1/interactions`, {
+        method: "POST",
+        headers: {
+          "x-goog-api-key": cfg.api_key,
+          "Api-Revision": tutorUtils.GEMINI_API_REVISION,
+          "Content-Type": "application/json",
+          Accept: "text/event-stream",
+        },
+        body: JSON.stringify({
+          model: chosenModel,
+          system_instruction: sysPrompt,
+          input: inputPayload,
+          stream: true,
+          store: false,
+          generation_config: {
+            thinking_level: tutorUtils.geminiThinkingLevel(chosenModel, cfg.response_mode || "concise"),
+          },
+        }),
+      });
+      if (!gemResp.ok) {
+        const txt = await gemResp.text().catch(() => "");
+        throw new Error(`Gemini HTTP ${gemResp.status}: ${txt.slice(0, 220).replaceAll(cfg.api_key, "[REDACTED]")}`);
+      }
+      const sseText = await gemResp.text();
+      let content = "";
+      for (const block of sseText.replaceAll("\r\n", "\n").split("\n\n")) {
+        for (const line of block.split("\n")) {
+          if (!line.startsWith("data:")) continue;
+          const raw = line.slice(5).trim();
+          if (!raw || raw === "[DONE]") continue;
+          try {
+            const ev = JSON.parse(raw);
+            if (ev?.event_type === "step.delta" && ev?.delta?.type === "text" && ev.delta.text) {
+              content += ev.delta.text;
+            }
+          } catch {
+            // Ignore malformed SSE lines
+          }
+        }
+      }
+      const now = new Date().toISOString();
+      const tid = threadId || crypto.randomUUID();
+      await callSupabaseRPC("sync_mobile_tutor", {
+        p_payload: {
+          threads: [{
+            id: tid,
+            kind: "context",
+            title: `${word ? word + " · " : ""}${sentence.slice(0, 24)}` || "Extensão",
+            anchor_sentence: sentence,
+            anchor_word: word,
+            anchor_hanzi: hanzi,
+            source_label: sourceLabel,
+            response_mode: cfg.response_mode || "concise",
+            pinyin_mode: cfg.pinyin_mode || "smart",
+            use_srs_context: cfg.use_srs_context !== false,
+            model_override: "",
+            source_device: "extension",
+            created_at: now,
+            updated_at: now,
+          }],
+          messages: [
+            {
+              id: crypto.randomUUID(),
+              thread_id: tid,
+              role: "user",
+              lens,
+              content: userPrompt,
+              model: "",
+              meta_json: { scope_label: scopeLabel },
+              is_pinned: false,
+              source_device: "extension",
+              created_at: now,
+              updated_at: now,
+            },
+            {
+              id: crypto.randomUUID(),
+              thread_id: tid,
+              role: "assistant",
+              lens,
+              content,
+              model: chosenModel,
+              meta_json: {},
+              is_pinned: false,
+              source_device: "extension",
+              created_at: now,
+              updated_at: now,
+            },
+          ],
+        },
+      }).catch(() => {
+        // Non-fatal if sync fails temporarily
+      });
+      const suggested = tutorUtils.parseTutorExamples(content);
+      return { ok: true, data: { content, model: chosenModel, thread_id: tid, suggested_examples: suggested, scope_label: scopeLabel } };
+    }
+    case "TUTOR_SAVE_EXAMPLE": {
+      const p = msg.payload || {};
+      if (!isCloud) {
+        const data = await apiFetchJSON("/api/v1/tutor/examples", {
+          method: "POST",
+          body: JSON.stringify({
+            target_word: p.target_word || "",
+            chinese_text: p.chinese_text || "",
+            pinyin_text: p.pinyin_text || "",
+            translation_pt: p.translation_pt || "",
+            source: "tutor_ai",
+            thread_id: p.thread_id || "",
+          }),
+        });
+        examplesCache.clear();
+        return { ok: true, data };
+      }
+      const now = new Date().toISOString();
+      const ex = {
+        id: crypto.randomUUID(),
+        target_word: p.target_word || "",
+        chinese_text: p.chinese_text || "",
+        pinyin_text: p.pinyin_text || "",
+        translation_pt: p.translation_pt || "",
+        source: "tutor_ai",
+        thread_id: p.thread_id || null,
+        source_device: "extension",
+        created_at: now,
+        updated_at: now,
+      };
+      await callSupabaseRPC("sync_mobile_tutor", { p_payload: { word_examples: [ex] } });
+      examplesCache.clear();
+      return { ok: true, data: ex };
+    }
+    case "TUTOR_DELETE_EXAMPLE": {
+      const id = String(msg.id || "").trim();
+      if (!id) throw new Error("ID inválido");
+      if (!isCloud) {
+        await apiFetchJSON(`/api/v1/tutor/examples/${encodeURIComponent(id)}`, { method: "DELETE" });
+        examplesCache.clear();
+        return { ok: true };
+      }
+      const now = new Date().toISOString();
+      await callSupabaseRPC("sync_mobile_tutor", {
+        p_payload: { word_examples: [{ id, target_word: msg.target_word || "_", chinese_text: msg.chinese_text || "_", source: "tutor_ai", source_device: "extension", updated_at: now, deleted_at: now }] },
+      });
+      examplesCache.clear();
+      return { ok: true };
+    }
+    case "OPEN_TUTOR_TAB": {
+      const params = new URLSearchParams();
+      if (msg.thread_id) params.set("thread", msg.thread_id);
+      if (msg.sentence) params.set("sentence", msg.sentence);
+      if (msg.word) params.set("word", msg.word);
+      if (msg.lens) params.set("lens", msg.lens);
+      if (msg.source) params.set("source", msg.source);
+      const q = params.toString();
+      const url = isCloud
+        ? `${settings.pwaUrl}${q ? "#" + q : ""}`
+        : `${settings.apiBaseUrl}/tutor${q ? "?" + q : ""}`;
+      chrome.tabs.create({ url });
+      return { ok: true, url };
     }
     case "FETCH_AUDIO": {
       const audioPath = msg.path || "";

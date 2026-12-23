@@ -16,7 +16,7 @@ const (
 	PromptModeMixZHPT PromptMode = "mix_zh_pt"
 )
 
-// PersonaPromptInput holds the structured persona card and per-thread scene context.
+// PersonaPromptInput holds the structured persona card, AI memory summary, and per-thread scene context.
 type PersonaPromptInput struct {
 	UserName            string
 	CharName            string
@@ -24,6 +24,7 @@ type PersonaPromptInput struct {
 	Characteristics     string
 	SpeechStyle         string
 	Limitations         string
+	MemorySummary       string
 	SceneContext        string
 	LegacySystemPersona string
 }
@@ -123,6 +124,7 @@ func composeSystemMessage(level int, persona PersonaPromptInput) ChatMessage {
 		strings.TrimSpace(persona.Characteristics) != "" ||
 		strings.TrimSpace(persona.SpeechStyle) != "" ||
 		strings.TrimSpace(persona.Limitations) != "" ||
+		strings.TrimSpace(persona.MemorySummary) != "" ||
 		strings.TrimSpace(persona.SceneContext) != ""
 
 	if hasStructured {
@@ -133,6 +135,7 @@ func composeSystemMessage(level int, persona PersonaPromptInput) ChatMessage {
 		appendSection(&sysBuilder, "Características da personagem", persona.Characteristics)
 		appendSection(&sysBuilder, "Formas de falar", persona.SpeechStyle)
 		appendSection(&sysBuilder, "Limitações (nunca aja ou fale assim)", persona.Limitations)
+		appendSection(&sysBuilder, "Memória resumida do que já aconteceu antes", persona.MemorySummary)
 		appendSection(&sysBuilder, "Contexto atual da conversa", persona.SceneContext)
 	} else if legacy := strings.TrimSpace(persona.LegacySystemPersona); legacy != "" {
 		sysBuilder.WriteString("\n\n---\nPersona e cenário definidos pelo usuário:\n")
@@ -191,4 +194,44 @@ func BuildMessages(mode PromptMode, persona PersonaPromptInput, history []ChatMe
 		lvl = 4
 	}
 	return BuildMessagesWithPins(lvl, persona, history, maxWindow)
+}
+
+// BuildSummaryMessages builds a concise, factual summarization prompt in Portuguese merging an existing summary with messages.
+func BuildSummaryMessages(existingSummary string, messages []ChatMessage) []ChatMessage {
+	const sys = `Você resume a memória de longo prazo de uma conversa de roleplay em Português do Brasil.
+Regras:
+- Seja factual, direto e enxuto (4 a 6 tópicos curtos ou 1 parágrafo breve, no máximo ~180 palavras).
+- Preserve nomes, acontecimentos importantes, decisões, promessas, mudanças de relação/humor e detalhes que importam para continuar a história.
+- Mescle o resumo anterior com as novas mensagens sem repetir informações nem inventar nada.
+- Não inclua introduções, comentários nem despedidas; responda apenas com o resumo atualizado.`
+
+	var b strings.Builder
+	if prev := strings.TrimSpace(existingSummary); prev != "" {
+		b.WriteString("Resumo anterior:\n")
+		b.WriteString(prev)
+		b.WriteString("\n\n")
+	}
+	b.WriteString("Mensagens para incorporar:\n")
+	for _, m := range messages {
+		role := strings.ToLower(strings.TrimSpace(m.Role))
+		if role != "user" && role != "assistant" {
+			continue
+		}
+		text := strings.TrimSpace(m.Content)
+		if text == "" {
+			continue
+		}
+		if role == "user" {
+			b.WriteString("Usuário: ")
+		} else {
+			b.WriteString("Personagem: ")
+		}
+		b.WriteString(text)
+		b.WriteString("\n")
+	}
+
+	return []ChatMessage{
+		{Role: "system", Content: sys},
+		{Role: "user", Content: b.String()},
+	}
 }

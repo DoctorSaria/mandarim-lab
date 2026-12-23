@@ -37,6 +37,7 @@ type Server struct {
 	translator  *translator.Router
 	ocr         gametranslator.OCRClient
 	charAIStore CharAIStore
+	tutorStore  TutorStore
 	llmSecrets  *llm.SecretStore
 	llmClient   *llm.Client
 	authMode    string
@@ -182,6 +183,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /settings", s.handleSettingsGet)
 	mux.HandleFunc("POST /settings", s.handleSettingsPost)
 	mux.HandleFunc("GET /charai", s.handleCharAIPage)
+	mux.HandleFunc("GET /tutor", s.handleTutorPage)
 	mux.HandleFunc("GET /game-hud", s.handleGameHUDGet)
 	mux.HandleFunc("POST /game-hud", s.handleGameHUDPost)
 	mux.HandleFunc("POST /game-hud/profile", s.handleGameHUDProfilePost)
@@ -243,7 +245,23 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("PATCH /api/v1/charai/threads/{id}/messages/{msgId}", s.handleCharAIMessagePatchAPI)
 	mux.HandleFunc("POST /api/v1/charai/threads/{id}/messages/{msgId}/rewind-chat", s.handleCharAIRewindChatSSE)
 	mux.HandleFunc("POST /api/v1/charai/threads/{id}/regenerate", s.handleCharAIRegenerateSSE)
+	mux.HandleFunc("POST /api/v1/charai/threads/{id}/summarize", s.handleCharAISummarizeAPI)
 	mux.HandleFunc("POST /api/v1/charai/threads/{id}/chat", s.handleCharAIChatSSE)
+	mux.HandleFunc("GET /api/v1/tutor/status", s.handleTutorStatusAPI)
+	mux.HandleFunc("PUT /api/v1/tutor/config", s.handleTutorConfigSaveAPI)
+	mux.HandleFunc("POST /api/v1/tutor/config/clear-key", s.handleTutorConfigClearKeyAPI)
+	mux.HandleFunc("GET /api/v1/tutor/models", s.handleTutorModelsAPI)
+	mux.HandleFunc("GET /api/v1/tutor/threads", s.handleTutorThreadsListAPI)
+	mux.HandleFunc("POST /api/v1/tutor/threads", s.handleTutorThreadsCreateAPI)
+	mux.HandleFunc("PATCH /api/v1/tutor/threads/{id}", s.handleTutorThreadsUpdateAPI)
+	mux.HandleFunc("DELETE /api/v1/tutor/threads/{id}", s.handleTutorThreadsDeleteAPI)
+	mux.HandleFunc("GET /api/v1/tutor/threads/{id}/messages", s.handleTutorMessagesListAPI)
+	mux.HandleFunc("POST /api/v1/tutor/threads/{id}/chat", s.handleTutorChatSSE)
+	mux.HandleFunc("POST /api/v1/tutor/threads/{id}/regenerate", s.handleTutorRegenerateSSE)
+	mux.HandleFunc("POST /api/v1/tutor/analyze", s.handleTutorAnalyzeSSE)
+	mux.HandleFunc("GET /api/v1/tutor/examples", s.handleTutorExamplesListAPI)
+	mux.HandleFunc("POST /api/v1/tutor/examples", s.handleTutorExamplesCreateAPI)
+	mux.HandleFunc("DELETE /api/v1/tutor/examples/{id}", s.handleTutorExamplesDeleteAPI)
 	mux.HandleFunc("GET /api/v1/tts", s.handleTTS)
 	mux.HandleFunc("GET /media/{path...}", s.handleMedia)
 	return withCORS(mux)
@@ -365,6 +383,7 @@ func (s *Server) handleExamples(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	examples = s.normalizeExamples(examples)
+	examples = s.mergeUserWordExamples(r.Context(), userIDFromContext(r.Context()), text, examples)
 	if examples == nil {
 		examples = []supabase.ExampleSentence{}
 	}

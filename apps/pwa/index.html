@@ -114,6 +114,10 @@
             <span>💬</span>
             <span><strong>Char AI</strong><small>Conversa &amp; roleplay em Mandarim</small></span>
           </button>
+          <button class="pwa-drawer-item" type="button" data-tab="tutor">
+            <span>🤖</span>
+            <span><strong>Tutor AI (Gemini)</strong><small>Pleco contextual &amp; sync PC-first</small></span>
+          </button>
         </div>
 
         <div class="pwa-drawer-group">
@@ -278,6 +282,11 @@
           <div id="pwa-charai-root"></div>
         </div>
 
+        <!-- Aba 3c: Tutor AI (Gemini Isolado, PC-First Sync) -->
+        <div id="pane-tutor" class="hidden">
+          <div id="pwa-tutor-root"></div>
+        </div>
+
         <!-- Aba 4: Dicionário Pleco Híbrido & Escrita -->
         <div id="pane-dict" class="hidden">
           <div class="card">
@@ -388,6 +397,18 @@
       </div>
       <div class="pwa-pleco-body">
         <div id="pwa-pleco-context" class="pleco-context" aria-label="Palavras da frase" hidden></div>
+        <div id="pwa-pleco-tutor-bar" class="pleco-tutor-bar" hidden>
+          <div class="tutor-menu-wrap">
+            <button id="pwa-pleco-tutor-btn" type="button" class="btn btn-blue btn-sm">🤖 Tutor ▾</button>
+            <div id="pwa-pleco-tutor-menu" class="tutor-lens-popover hidden" role="menu"></div>
+          </div>
+          <span id="pwa-pleco-tutor-scope" class="tutor-privacy-pill">🔒 Só frase</span>
+          <div class="pleco-tutor-ask-row">
+            <input id="pwa-pleco-tutor-q" class="input" type="text" placeholder="Perguntar…" />
+            <button id="pwa-pleco-tutor-ask" type="button" class="btn btn-primary btn-sm">➤</button>
+          </div>
+        </div>
+        <div id="pwa-pleco-tutor-panel" class="tutor-inline-panel" hidden></div>
         <div id="pwa-pleco-quick-results" class="pwa-pleco-results"></div>
         <div id="pwa-pleco-overlay-detail" class="hidden"></div>
       </div>
@@ -399,9 +420,9 @@
         <span>💬</span>
         <span><strong>Char AI</strong><small>Conversa e roleplay livre</small></span>
       </button>
-      <button type="button" class="pwa-chat-pop-item is-disabled" disabled>
+      <button type="button" class="pwa-chat-pop-item" data-pwa-chat-pop="tutor">
         <span>🤖</span>
-        <span><strong>Chat Bot / Tutor</strong><small>Em breve (perfil isolado)</small></span>
+        <span><strong>Tutor AI (Gemini)</strong><small>Pleco contextual &amp; sync PC-first</small></span>
       </button>
       <div class="pwa-chat-pop-sep"></div>
       <div class="pwa-chat-pop-title">Opções do Char AI</div>
@@ -433,7 +454,8 @@
         <button class="btn btn-ghost" type="button" data-gamepad-tab="dict">Pleco</button>
         <button class="btn btn-ghost" type="button" data-gamepad-tab="reader">Leitor</button>
         <button class="btn btn-ghost" type="button" data-gamepad-tab="games">Jogos</button>
-        <button class="btn btn-ghost" type="button" data-gamepad-tab="charai">Chat</button>
+        <button class="btn btn-ghost" type="button" data-gamepad-tab="charai">Char AI</button>
+        <button class="btn btn-ghost" type="button" data-gamepad-tab="tutor">Tutor AI</button>
         <button class="btn btn-ghost" type="button" data-gamepad-close>Fechar</button>
       </nav>
     </dialog>

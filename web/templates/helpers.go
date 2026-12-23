@@ -154,3 +154,10 @@ func forceStudyVocabLabel(hsk int16) string {
 	}
 	return "＋ Incluir no Estudo"
 }
+
+func chatNavHref(activeNav string) string {
+	if activeNav == "tutor" {
+		return "/tutor"
+	}
+	return "/charai"
+}

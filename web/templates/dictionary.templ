@@ -407,9 +407,16 @@ templ DictionaryEntryDetail(d DictionaryEntryData) {
 						<div class="example-item">
 							<div class="example-zh-row">
 								<span class="example-zh" data-pleco-text tabindex="0">{ ex.ChineseText }</span>
-								if ex.IsIPlusOne {
-									<span class="badge hanzi">i+1 · { fmt.Sprintf("%d%%", ex.KnownPercent) }</span>
-								}
+								<span style="display: inline-flex; align-items: center; gap: 6px;">
+									if ex.Source == "tutor_ai" {
+										<span class="badge tutor-ai-badge">🤖 Exemplo IA</span>
+										if ex.ExampleID != "" {
+											<button type="button" class="btn btn-ghost btn-sm" data-delete-word-example={ ex.ExampleID } title="Remover exemplo salvo">✕</button>
+										}
+									} else if ex.IsIPlusOne {
+										<span class="badge hanzi">i+1 · { fmt.Sprintf("%d%%", ex.KnownPercent) }</span>
+									}
+								</span>
 							</div>
 							<div class="example-py">{ ex.PinyinText }</div>
 							if ex.TranslationPT != "" {

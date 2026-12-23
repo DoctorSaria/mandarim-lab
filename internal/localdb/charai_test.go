@@ -69,17 +69,32 @@ func TestCharAIStoreLocalOnlyCRUDAndSoftDelete(t *testing.T) {
 	newMem := 24
 	newModel := "zai-org-glm-5"
 	newScene := "Agora subimos para o 2º andar."
+	newSummary := "Eles chegaram à delegacia e decidiram procurar a chave azul."
+	autoSum := true
+	sumCount := 12
 	th1Upd, err := st.UpdateCharAIThread(ctx, userID, th1.ID, CharAIThreadUpdate{
-		MandarinLevel: &newLvl,
-		MemoryLimit:   &newMem,
-		ModelOverride: &newModel,
-		SceneContext:  &newScene,
+		MandarinLevel:      &newLvl,
+		MemoryLimit:        &newMem,
+		ModelOverride:      &newModel,
+		SceneContext:       &newScene,
+		MemorySummary:      &newSummary,
+		AutoSummarize:      &autoSum,
+		SummarizedMsgCount: &sumCount,
 	})
 	if err != nil {
 		t.Fatalf("UpdateCharAIThread: %v", err)
 	}
 	if th1Upd.MandarinLevel != 3 || th1Upd.MemoryLimit != 24 || th1Upd.ModelOverride != newModel || th1Upd.SceneContext != newScene {
 		t.Fatalf("unexpected updated thread: %+v", th1Upd)
+	}
+	if th1Upd.MemorySummary != newSummary || !th1Upd.AutoSummarize || th1Upd.SummarizedMsgCount != 12 {
+		t.Fatalf("unexpected updated memory summary fields: %+v", th1Upd)
+	}
+	// Updating memory_summary alone must leave scene_context untouched.
+	newSummary2 := "Resumo atualizado."
+	th1Upd2, err := st.UpdateCharAIThread(ctx, userID, th1.ID, CharAIThreadUpdate{MemorySummary: &newSummary2})
+	if err != nil || th1Upd2.SceneContext != newScene || th1Upd2.MemorySummary != newSummary2 {
+		t.Fatalf("scene_context altered unexpectedly: %+v err=%v", th1Upd2, err)
 	}
 
 	m1, err := st.AppendCharAIMessage(ctx, userID, th1.ID, "user", "你好 Leon!", "", "{}")
