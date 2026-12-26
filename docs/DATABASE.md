@@ -228,3 +228,10 @@ A [migração 0009](../supabase/migrations/0009_tutor_ai_sync.sql) adiciona a ca
   - `user_word_examples`: frases de exemplo sugeridas pela IA (ou manuais) **salvas apenas após aprovação explícita do usuário**, com `source = 'tutor_ai' | 'manual'`, exibidas junto ao Tatoeba com selo `🤖 Exemplo IA` / `🤖 IA` e remoção `✕`.
 - **Espelho local-first (`internal/localdb/store_tutor.go`)**: gravações locais no SQLite enfileiram `tutor_sync:upsert` na `sync_outbox`. O `SyncWorker` verifica `to_regclass('public.tutor_threads')` antes de sincronizar para degradar graciosamente caso a `0009` ainda não tenha sido aplicada.
 - **Sincronização PC-First com append do celular/extensão**: as RPCs `apply_tutor_sync(p_user_id, p_payload)`, `sync_mobile_tutor(p_payload)` e `get_mobile_tutor_state()` garantem que o desktop sempre vence conflitos em configuração, metadados de tópicos, exclusões e edições do mesmo ID, enquanto novas mensagens, novos tópicos e exemplos salvos adicionados no celular ou na extensão em tópicos ativos são preservados e incorporados pelo PC.
+
+## 14. Busca Rápida no Pleco Mobile e PoS de Hanzi — Migração `0010_mobile_dict_fast_and_pos.sql`
+
+A [migração 0010](../supabase/migrations/0010_mobile_dict_fast_and_pos.sql) otimiza a latência e a paridade pedagógica do Pleco no PWA:
+- **Índices B-tree**: `idx_cedict_entries_simplified`, `idx_cedict_entries_traditional`, `idx_hanzi_traditional` e `idx_vocab_items_traditional` para consultas CJK exatas em sub-milissegundo.
+- **`public.search_mobile_dictionary`**: detecta consultas CJK e executa caminho rápido indexado (`= v_q`), evitando varredura completa com `unnest(definitions)` e `strip_pinyin_search` nas 125k entradas do CC-CEDICT.
+- **`public.get_mobile_hanzi_detail` e `public.get_mobile_offline_dictionary_pack`**: passam a incluir `pos_tags` nos objetos de Hanzi e nas palavras relacionadas, garantindo a exibição das classes gramaticais (`动 · Verbo`, `助 · Partícula`, etc.) no celular mesmo para caracteres isolados.

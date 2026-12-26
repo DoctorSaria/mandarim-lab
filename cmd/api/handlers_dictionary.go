@@ -43,11 +43,15 @@ func (s *Server) handleDictionarySearchAPI(w http.ResponseWriter, r *http.Reques
 	if hits == nil {
 		hits = []dictionary.SearchHit{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	resp := map[string]any{
 		"query": sq.Text,
 		"count": len(hits),
 		"hits":  hits,
-	})
+	}
+	if variant := s.engine.AnalyzeScriptVariant(sq.Text); variant.Kind != dictionary.VariantNone {
+		resp["variant"] = variant
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (s *Server) handleDictionaryPage(w http.ResponseWriter, r *http.Request) {
@@ -66,16 +70,28 @@ func (s *Server) handleDictionaryPage(w http.ResponseWriter, r *http.Request) {
 		hits = s.engine.Search(dictionary.SearchQuery{HSKLevel: 1, Limit: 20}, known)
 	}
 
+	var variant *dictionary.ScriptVariantInfo
+	if sq.Text != "" {
+		v := s.engine.AnalyzeScriptVariant(sq.Text)
+		if v.Kind != dictionary.VariantNone {
+			variant = &v
+		}
+	}
+
 	if r.Header.Get("HX-Request") == "true" {
-		renderTempl(w, r, http.StatusOK, templates.DictionaryResults(hits, sq.Text))
+		renderTempl(w, r, http.StatusOK, templates.DictionaryResults(hits, sq.Text, variant))
 		return
 	}
 
 	var entry *templates.DictionaryEntryData
 	if len(hits) > 0 && strings.TrimSpace(sq.Text) != "" {
-		entry = s.buildDictionaryEntryData(r, userID, hits[0].Simplified, "", known)
+		entrySurface := sq.Text
+		if variant == nil {
+			entrySurface = hits[0].Simplified
+		}
+		entry = s.buildDictionaryEntryData(r, userID, entrySurface, "", known)
 	}
-	renderTempl(w, r, http.StatusOK, templates.DictionaryPage(sq.Text, sq.Radical, sq.Strokes, sq.HSKLevel, hits, entry))
+	renderTempl(w, r, http.StatusOK, templates.DictionaryPage(sq.Text, sq.Radical, sq.Strokes, sq.HSKLevel, hits, entry, variant))
 }
 
 func (s *Server) handleDictionaryEntry(w http.ResponseWriter, r *http.Request) {
@@ -106,7 +122,19 @@ func (s *Server) buildDictionaryEntryData(
 	userID, surface, focusChar string,
 	known *dictionary.UserKnownSnapshot,
 ) *templates.DictionaryEntryData {
-	word, hanziList, pos, _ := s.engine.LookupWord(surface, known)
+	var variant *dictionary.ScriptVariantInfo
+	lookupSurface := surface
+	if v := s.engine.AnalyzeScriptVariant(surface); v.Kind != dictionary.VariantNone && v.Simplified != "" {
+		variant = &v
+		lookupSurface = v.Simplified
+	}
+	if focusChar != "" {
+		if fv := s.engine.AnalyzeScriptVariant(focusChar); fv.Kind != dictionary.VariantNone && fv.Simplified != "" {
+			focusChar = fv.Simplified
+		}
+	}
+
+	word, hanziList, pos, _ := s.engine.LookupWord(lookupSurface, known)
 	if focusChar == "" && len(hanziList) > 0 {
 		focusChar = hanziList[0].Literal
 	}
@@ -122,12 +150,13 @@ func (s *Server) buildDictionaryEntryData(
 		family = s.engine.FindWordsContainingHanzi(focusChar, known, 16)
 	}
 
-	examples, _ := s.store.FindIPlusOneSentences(r.Context(), surface, known, 3)
+	examples, _ := s.store.FindIPlusOneSentences(r.Context(), lookupSurface, known, 3)
 	examples = s.normalizeExamples(examples)
-	examples = s.mergeUserWordExamples(r.Context(), userID, surface, examples)
+	examples = s.mergeUserWordExamples(r.Context(), userID, lookupSurface, examples)
 
 	return &templates.DictionaryEntryData{
-		Surface:      surface,
+		Surface:      lookupSurface,
+		Variant:      variant,
 		FocusChar:    focusChar,
 		Word:         word,
 		Hanzi:        hanziList,

@@ -1285,7 +1285,7 @@ export function initCharAIModule({ openPlecoQuery, playAudio, openInReader, getD
         }
       } else if (act === "pleco") {
         const sel = window.getSelection?.()?.toString().trim() || "";
-        const q = sel || firstCJKQuery(msg.content);
+        const q = sel || msg.content || "";
         if (q && typeof openPlecoQuery === "function") openPlecoQuery(q, btn);
       } else if (act === "reader") {
         if (typeof openInReader === "function") await openInReader(msg.content || "");

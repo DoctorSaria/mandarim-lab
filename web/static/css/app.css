@@ -3403,3 +3403,39 @@ th { color: var(--muted); font-size: 12px; text-transform: uppercase; }
   font-size: 11.5px;
   color: #fde68a;
 }
+
+.script-variant-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  background: rgba(251, 191, 36, 0.1);
+  color: #fde68a;
+}
+.script-variant-banner.is-japanese {
+  border-color: rgba(129, 140, 248, 0.55);
+  background: rgba(99, 102, 241, 0.14);
+  color: #c7d2fe;
+}
+.script-variant-banner.is-mixed {
+  border-color: rgba(244, 114, 182, 0.5);
+  background: rgba(217, 70, 239, 0.12);
+  color: #f5d0fe;
+}
+.script-variant-mappings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.script-variant-chip {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 12px;
+  color: #f8fafc;
+}

@@ -61,7 +61,7 @@ function clickedRune(element, event) {
   const point = caret || document.caretRangeFromPoint?.(x, y);
   const node = point?.offsetNode ?? point?.startContainer;
   const offset = point?.offset ?? point?.startOffset;
-  if (node?.nodeType !== Node.TEXT_NODE || !element.contains(node)) return null;
+  if (node?.nodeType !== Node.TEXT_NODE || !element.contains(node)) return 0;
 
   const before = Array.from(node.data.slice(0, offset));
   const chars = Array.from(node.data);
@@ -78,6 +78,12 @@ function clickedRune(element, event) {
       if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
         return hanzi.test(chars[index]) ? base + index : null;
       }
+    }
+  }
+  // Touch fallback: pick the nearest Hanzi rune around the caret boundary.
+  for (const index of [before.length, before.length - 1, before.length + 1]) {
+    if (index >= 0 && index < chars.length && hanzi.test(chars[index])) {
+      return base + index;
     }
   }
   return null;

@@ -45,6 +45,7 @@ import {
   syncPendingMines,
   syncPendingReviews,
 } from "./supabase.js";
+import { analyzeScriptVariant } from "./trad2simp.js";
 import { initDictionaryModule } from "./dictionary.js";
 import { initGamesModule } from "./games.js";
 import { initReaderModule } from "./reader.js";
@@ -76,6 +77,7 @@ let savingReview = false;
 let studyDraft = null;
 let librarySyncTimer = null;
 let plecoOverlayHits = [];
+let plecoOverlayVariant = null;
 let plecoOverlayTimer = null;
 let plecoRevision = 0;
 let plecoTrigger = null;
@@ -198,18 +200,40 @@ function openPlecoContext(context, trigger) {
     $("pwa-pleco-quick-results").replaceChildren();
     plecoOverlayHits = [];
     detail.classList.remove("hidden");
-    detail.textContent = "Carregando verbete…";
+
+    const variant = analyzeScriptVariant(word);
+    const lookupWord = variant.kind ? variant.simplified : word;
+    const vInfo = variant.kind ? variant : null;
+    tutorModule?.setPlecoContext?.({
+      sentence: sentence || "",
+      word: lookupWord,
+      hanzi: Array.from(lookupWord).length === 1 ? lookupWord : "",
+      source: "Pleco Mobile",
+    });
+
     try {
-      const { hits } = await dictModule.search(word, 0);
+      // Fast local-first lookup from in-memory cache (<10ms).
+      const local = await dictModule.lookupLocalExact(word);
       if (revision !== plecoRevision) return;
-      const hit = hits.find((h) => h.simplified === word || h.traditional === word);
-      await dictModule.openEntryInto(detail, hit || { simplified: word, unlisted: true }, "", closePlecoOverlay, sentence);
-      tutorModule?.setPlecoContext?.({
-        sentence: sentence || "",
-        word,
-        hanzi: Array.from(word).length === 1 ? word : "",
-        source: "Pleco Mobile",
-      });
+      if (local?.hit) {
+        await dictModule.openEntryInto(detail, local.hit, "", closePlecoOverlay, sentence, local.variant || vInfo);
+        return;
+      }
+
+      detail.textContent = "Carregando verbete…";
+      const { hits, variant: searchVariant } = await dictModule.search(word, 0);
+      if (revision !== plecoRevision) return;
+      const targetSimp = (searchVariant?.simplified || lookupWord);
+      const exactHits = hits.filter((h) => h.simplified === targetSimp || h.traditional === word || h.simplified === word);
+      const hit = exactHits.find((h) => h.pos_tags?.length) || exactHits[0];
+      await dictModule.openEntryInto(
+        detail,
+        hit || { simplified: targetSimp, unlisted: true },
+        "",
+        closePlecoOverlay,
+        sentence,
+        searchVariant || vInfo
+      );
     } catch {
       if (revision === plecoRevision) detail.textContent = "Não foi possível carregar o verbete.";
     }
@@ -227,31 +251,38 @@ async function runPlecoOverlaySearch() {
   renderPlecoContext($("pwa-pleco-context"), null);
   if (!q) {
     plecoOverlayHits = [];
+    plecoOverlayVariant = null;
     resEl.innerHTML = `<div style="font-size:12.5px; color:var(--muted); text-align:center; padding:12px;">Digite um Hanzi, pinyin ou significado para consultar sem sair desta tela.</div>`;
     return;
   }
-  const { hits } = (await dictModule?.search(q, 0)) || { hits: [] };
+  const { hits, variant } = (await dictModule?.search(q, 0)) || { hits: [], variant: null };
   if (revision !== plecoRevision) return;
   plecoOverlayHits = hits.slice(0, 15);
+  plecoOverlayVariant = variant?.kind ? variant : null;
   if (detEl) detEl.classList.add("hidden");
+  const varBanner = plecoOverlayVariant
+    ? `<div class="script-variant-banner ${plecoOverlayVariant.kind === "japanese" ? "is-japanese" : plecoOverlayVariant.kind === "mixed" ? "is-mixed" : "is-traditional"}" style="margin-bottom:8px;"><strong>${escapeHTML(plecoOverlayVariant.kind === "japanese" ? "🇯🇵 Versão japonesa (Shinjitai)" : plecoOverlayVariant.kind === "mixed" ? "🀄🇯🇵 Versão tradicional e japonesa" : "🀄 Versão tradicional")}</strong><span>${escapeHTML(plecoOverlayVariant.original)} → ${escapeHTML(plecoOverlayVariant.simplified)}</span></div>`
+    : "";
   if (!plecoOverlayHits.length) {
-    resEl.innerHTML = `<div style="font-size:12.5px; color:var(--muted); text-align:center; padding:12px;">Nenhum resultado para "${escapeHTML(q)}".</div>`;
+    resEl.innerHTML = `${varBanner}<div style="font-size:12.5px; color:var(--muted); text-align:center; padding:12px;">Nenhum resultado para "${escapeHTML(q)}".</div>`;
     return;
   }
-  resEl.innerHTML = plecoOverlayHits
-    .map((h, i) => {
-      const defs = (h.meanings_pt?.length ? h.meanings_pt : h.meanings_en || []).slice(0, 2).join("; ");
-      return `
-        <button type="button" class="pwa-pleco-hit" data-pwa-ov-hit="${i}">
-          <div>
-            <strong>${escapeHTML(h.simplified)}</strong>
-            <span class="pwa-pleco-py">${escapeHTML(h.pinyin || "")}</span>
-          </div>
-          ${defs ? `<small>${escapeHTML(defs)}</small>` : ""}
-        </button>
-      `;
-    })
-    .join("");
+  resEl.innerHTML =
+    varBanner +
+    plecoOverlayHits
+      .map((h, i) => {
+        const defs = (h.meanings_pt?.length ? h.meanings_pt : h.meanings_en || []).slice(0, 2).join("; ");
+        return `
+          <button type="button" class="pwa-pleco-hit" data-pwa-ov-hit="${i}">
+            <div>
+              <strong>${escapeHTML(h.simplified)}</strong>
+              <span class="pwa-pleco-py">${escapeHTML(h.pinyin || "")}</span>
+            </div>
+            ${defs ? `<small>${escapeHTML(defs)}</small>` : ""}
+          </button>
+        `;
+      })
+      .join("");
 }
 
 function setBanner(el, msg, kind) {
@@ -1383,9 +1414,16 @@ async function init() {
     if (imeModule?.isComposing?.()) return;
     if (e.key === "Enter" && plecoOverlayHits[0]) {
       e.preventDefault();
-      dictModule?.openEntryInto($("pwa-pleco-overlay-detail"), plecoOverlayHits[0], "", () => {
-        $("pwa-pleco-overlay-detail")?.classList.add("hidden");
-      });
+      dictModule?.openEntryInto(
+        $("pwa-pleco-overlay-detail"),
+        plecoOverlayHits[0],
+        "",
+        () => {
+          $("pwa-pleco-overlay-detail")?.classList.add("hidden");
+        },
+        "",
+        plecoOverlayVariant
+      );
     }
   });
   $("pwa-pleco-quick-results")?.addEventListener("click", (e) => {
@@ -1393,9 +1431,16 @@ async function init() {
     if (!btn) return;
     const hit = plecoOverlayHits[Number(btn.dataset.pwaOvHit)];
     if (hit) {
-      dictModule?.openEntryInto($("pwa-pleco-overlay-detail"), hit, "", () => {
-        $("pwa-pleco-overlay-detail")?.classList.add("hidden");
-      });
+      dictModule?.openEntryInto(
+        $("pwa-pleco-overlay-detail"),
+        hit,
+        "",
+        () => {
+          $("pwa-pleco-overlay-detail")?.classList.add("hidden");
+        },
+        "",
+        plecoOverlayVariant
+      );
     }
   });
   syncPlecoModeUI();
@@ -1521,6 +1566,7 @@ async function init() {
     try {
       const hskMax = Number($("sel-pack-hsk")?.value || 3);
       await downloadOfflineDictionaryPack({ hskMax, onProgress: showProgress });
+      dictModule?.invalidateCache?.();
       setTimeout(hideProgress, 2000);
       await refreshOfflineModules();
       await updateSyncPanel();

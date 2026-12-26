@@ -1133,7 +1133,7 @@
         }
       } else if (act === "pleco") {
         const sel = window.getSelection?.()?.toString().trim() || "";
-        const query = sel || firstCJKQuery(msg.content);
+        const query = sel || msg.content || "";
         if (query) {
           window.MandarimPleco?.openText(query, actBtn);
         }

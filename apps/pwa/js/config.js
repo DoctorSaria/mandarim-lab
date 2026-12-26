@@ -15,11 +15,16 @@ export const POS_LABELS = {
   "助": "Partícula",
   "叹": "Interjeição",
   "拟声": "Onomatopeia",
+  "前缀": "Prefixo",
+  "后缀": "Sufixo",
   "专": "Nome Próprio",
-  "时": "Tempo",
-  "方": "Lugar/Direção",
+  "成": "Expressão (Chengyu)",
+  "短语": "Locução",
+  "趋": "Direcional",
   "能愿": "Verbo Modal",
-  "趋": "Verbo Direcional",
+  "方": "Locativo",
+  "时": "Temporal",
+  "语素": "Morfema",
 };
 
 export const $ = (id) => document.getElementById(id);

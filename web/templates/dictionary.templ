@@ -12,6 +12,7 @@ import (
 // DictionaryEntryData bundles 3-layer detail, writing pad SVG strokes, confusables, compound words, and Tatoeba i+1 sentences.
 type DictionaryEntryData struct {
 	Surface      string
+	Variant      *dictionary.ScriptVariantInfo
 	Sentence     string
 	FocusChar    string
 	TargetID     string
@@ -23,6 +24,43 @@ type DictionaryEntryData struct {
 	Confusables  []dictionary.ConfusableHint
 	FamilyWords  []dictionary.SearchHit
 	Examples     []supabase.ExampleSentence
+}
+
+func variantBadgeText(v *dictionary.ScriptVariantInfo) string {
+	if v == nil {
+		return ""
+	}
+	switch v.Kind {
+	case dictionary.VariantJapanese:
+		return "🇯🇵 Versão japonesa (Shinjitai)"
+	case dictionary.VariantMixed:
+		return "🀄🇯🇵 Versão tradicional e japonesa"
+	case dictionary.VariantTraditional:
+		return "🀄 Versão tradicional"
+	default:
+		return ""
+	}
+}
+
+func variantBannerClass(v *dictionary.ScriptVariantInfo) string {
+	if v == nil {
+		return "script-variant-banner"
+	}
+	switch v.Kind {
+	case dictionary.VariantJapanese:
+		return "script-variant-banner is-japanese"
+	case dictionary.VariantMixed:
+		return "script-variant-banner is-mixed"
+	default:
+		return "script-variant-banner is-traditional"
+	}
+}
+
+func variantMappingText(m dictionary.CharVariantMapping) string {
+	if m.Kind == dictionary.VariantJapanese && m.Traditional != "" {
+		return fmt.Sprintf("%s → %s (Tradicional: %s)", m.Original, m.Simplified, m.Traditional)
+	}
+	return fmt.Sprintf("%s → %s", m.Original, m.Simplified)
 }
 
 func dictionarySentenceQuery(d DictionaryEntryData) string {
@@ -57,11 +95,11 @@ func entryTargetQuery(d DictionaryEntryData) string {
 	return "&target=" + url.QueryEscape(d.TargetID)
 }
 
-templ DictionaryPage(query, radical string, strokes, hsk int, hits []dictionary.SearchHit, entry *DictionaryEntryData) {
-	@Layout("Dicionário Pleco", "dictionary", dictionaryBody(query, radical, strokes, hsk, hits, entry))
+templ DictionaryPage(query, radical string, strokes, hsk int, hits []dictionary.SearchHit, entry *DictionaryEntryData, variant *dictionary.ScriptVariantInfo) {
+	@Layout("Dicionário Pleco", "dictionary", dictionaryBody(query, radical, strokes, hsk, hits, entry, variant))
 }
 
-templ dictionaryBody(query, radical string, strokes, hsk int, hits []dictionary.SearchHit, entry *DictionaryEntryData) {
+templ dictionaryBody(query, radical string, strokes, hsk int, hits []dictionary.SearchHit, entry *DictionaryEntryData, variant *dictionary.ScriptVariantInfo) {
 	<div class="card" style="margin-bottom: 16px;">
 		<div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;">
 			<div>
@@ -121,7 +159,7 @@ templ dictionaryBody(query, radical string, strokes, hsk int, hits []dictionary.
 
 	<div class="dict-layout">
 		<div>
-			@DictionaryResults(hits, query)
+			@DictionaryResults(hits, query, variant)
 		</div>
 		<div id="dict-detail">
 			if entry != nil {
@@ -135,8 +173,14 @@ templ dictionaryBody(query, radical string, strokes, hsk int, hits []dictionary.
 	</div>
 }
 
-templ DictionaryResults(hits []dictionary.SearchHit, query string) {
+templ DictionaryResults(hits []dictionary.SearchHit, query string, variant *dictionary.ScriptVariantInfo) {
 	<div id="dict-results" class="dict-results-col">
+		if variant != nil && variant.Kind != dictionary.VariantNone {
+			<div class={ variantBannerClass(variant) } style="margin-bottom: 8px;">
+				<strong>{ variantBadgeText(variant) }</strong>
+				<span>Exibindo simplificado: <strong>{ variant.Original }</strong> → <strong>{ variant.Simplified }</strong></span>
+			</div>
+		}
 		if len(hits) == 0 {
 			<div class="card" style="color: var(--muted); font-size: 13px; text-align: center; padding: 24px 16px;">
 				if strings.TrimSpace(query) == "" {
@@ -180,6 +224,20 @@ templ DictionaryResults(hits []dictionary.SearchHit, query string) {
 
 templ DictionaryEntryDetail(d DictionaryEntryData) {
 	<div class="card">
+		if d.Variant != nil && d.Variant.Kind != dictionary.VariantNone {
+			<div class={ variantBannerClass(d.Variant) } style="margin-bottom: 12px;">
+				<strong>{ variantBadgeText(d.Variant) }</strong>
+				<div class="script-variant-mappings">
+					if len(d.Variant.Mappings) > 0 {
+						for _, m := range d.Variant.Mappings {
+							<span class="script-variant-chip">{ variantMappingText(m) }</span>
+						}
+					} else {
+						<span>{ d.Variant.Original } → { d.Variant.Simplified } (Simplificado)</span>
+					}
+				</div>
+			</div>
+		}
 		<div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;">
 			<div>
 				<div style="display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;">

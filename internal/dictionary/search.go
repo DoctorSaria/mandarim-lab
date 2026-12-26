@@ -79,6 +79,13 @@ func (e *Engine) Search(q SearchQuery, known *UserKnownSnapshot) []SearchHit {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
 
+	searchQ := rawQ
+	if hasCJKQuery {
+		if variant := e.analyzeScriptVariantLocked(rawQ); variant.Kind != VariantNone && variant.Simplified != "" {
+			searchQ = variant.Simplified
+		}
+	}
+
 	var hits []SearchHit
 
 	// 1. Radical / Stroke-count structural search over Hanzi
@@ -95,7 +102,10 @@ func (e *Engine) Search(q SearchQuery, known *UserKnownSnapshot) []SearchHit {
 			}
 			score := 700
 			if rawQ != "" {
-				s := scoreHanziMatch(h, rawQ, qLower, qPinyin, isPinyinQuery)
+				s := scoreHanziMatch(h, searchQ, qLower, qPinyin, isPinyinQuery)
+				if s == 0 && searchQ != rawQ {
+					s = scoreHanziMatch(h, rawQ, qLower, qPinyin, isPinyinQuery)
+				}
 				if s == 0 {
 					continue
 				}
@@ -117,7 +127,10 @@ func (e *Engine) Search(q SearchQuery, known *UserKnownSnapshot) []SearchHit {
 		}
 		score := 500
 		if rawQ != "" {
-			score = scoreHanziMatch(h, rawQ, qLower, qPinyin, isPinyinQuery)
+			score = scoreHanziMatch(h, searchQ, qLower, qPinyin, isPinyinQuery)
+			if score == 0 && searchQ != rawQ {
+				score = scoreHanziMatch(h, rawQ, qLower, qPinyin, isPinyinQuery)
+			}
 			if score == 0 {
 				continue
 			}
@@ -138,7 +151,10 @@ func (e *Engine) Search(q SearchQuery, known *UserKnownSnapshot) []SearchHit {
 			}
 			score := 600
 			if rawQ != "" {
-				score = scoreVocabMatch(v, rawQ, qLower, qPinyin, isPinyinQuery)
+				score = scoreVocabMatch(v, searchQ, qLower, qPinyin, isPinyinQuery)
+				if score == 0 && searchQ != rawQ {
+					score = scoreVocabMatch(v, rawQ, qLower, qPinyin, isPinyinQuery)
+				}
 				if score == 0 {
 					continue
 				}
@@ -157,7 +173,10 @@ func (e *Engine) Search(q SearchQuery, known *UserKnownSnapshot) []SearchHit {
 					continue
 				}
 				seenCedict[key] = struct{}{}
-				score := scoreCedictMatch(c, rawQ, qLower, qPinyin, isPinyinQuery)
+				score := scoreCedictMatch(c, searchQ, qLower, qPinyin, isPinyinQuery)
+				if score == 0 && searchQ != rawQ {
+					score = scoreCedictMatch(c, rawQ, qLower, qPinyin, isPinyinQuery)
+				}
 				if score == 0 {
 					continue
 				}

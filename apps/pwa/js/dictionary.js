@@ -1,11 +1,12 @@
 import { $, POS_LABELS, escapeHTML } from "./config.js";
 import { renderColoredPinyin } from "./fsrs.js";
-import { idbGet, idbGetAll } from "./idb.js";
+import { idbGetAll } from "./idb.js";
 import {
   fetchOnlineHanziDetail,
   searchOnlineDictionary,
   storageAudioURL,
 } from "./supabase.js";
+import { analyzeScriptVariant, hydrateTradConverter } from "./trad2simp.js";
 import { mountWritingPad } from "./writing.js";
 import { listSavedWordExamples } from "./tutor.js";
 
@@ -22,22 +23,127 @@ function isCJKChar(ch) {
   return /[\u4E00-\u9FFF]/.test(ch);
 }
 
+function hasCJK(str) {
+  return /[\u4E00-\u9FFF]/.test(String(str || ""));
+}
+
+function variantBadgeText(variant) {
+  if (!variant || !variant.kind) return "";
+  if (variant.kind === "japanese") return "🇯🇵 Versão japonesa (Shinjitai)";
+  if (variant.kind === "mixed") return "🀄🇯🇵 Versão tradicional e japonesa";
+  return "🀄 Versão tradicional";
+}
+
+function variantBannerClass(variant) {
+  if (!variant || !variant.kind) return "script-variant-banner";
+  if (variant.kind === "japanese") return "script-variant-banner is-japanese";
+  if (variant.kind === "mixed") return "script-variant-banner is-mixed";
+  return "script-variant-banner is-traditional";
+}
+
+function renderVariantBannerHTML(variant, extraStyle = "") {
+  if (!variant || !variant.kind) return "";
+  const mappings = Array.isArray(variant.mappings) ? variant.mappings : [];
+  const chips = mappings.length
+    ? mappings
+        .map((m) => {
+          const txt = m.kind === "japanese" && m.traditional
+            ? `${m.original} → ${m.simplified} (Tradicional: ${m.traditional})`
+            : `${m.original} → ${m.simplified}`;
+          return `<span class="script-variant-chip">${escapeHTML(txt)}</span>`;
+        })
+        .join("")
+    : `<span>${escapeHTML(variant.original)} → ${escapeHTML(variant.simplified)} (Simplificado)</span>`;
+  return `
+    <div class="${variantBannerClass(variant)}" style="${extraStyle}">
+      <strong>${escapeHTML(variantBadgeText(variant))}</strong>
+      <div class="script-variant-mappings">${chips}</div>
+    </div>
+  `;
+}
+
 export function initDictionaryModule({ getCards, playAudio, mineHanzi, mineVocab }) {
   let lastHits = [];
-  let selectedHit = null;
+  let lastVariant = null;
   let searchTimer = null;
+  let searchSeq = 0;
   const entryRequests = new WeakMap();
 
-  async function searchLocal(query, hskFilter) {
-    const q = String(query || "").trim();
-    const qLow = q.toLowerCase();
-    const qPy = stripPinyin(q);
+  // In-memory index cache for sub-millisecond mobile Pleco lookups.
+  let memCache = null;
+  let memPromise = null;
+  const onlineSearchCache = new Map();
+  const onlineHanziCache = new Map();
 
-    const [hanziList, vocabList] = await Promise.all([
-      idbGetAll("dict_hanzi"),
-      idbGetAll("dict_vocab"),
-    ]);
+  function invalidateCache() {
+    memCache = null;
+    memPromise = null;
+    onlineSearchCache.clear();
+    onlineHanziCache.clear();
+  }
 
+  async function ensureCache() {
+    if (memCache) return memCache;
+    if (memPromise) return memPromise;
+    memPromise = (async () => {
+      const [hanziList, vocabList, confList, sentenceList] = await Promise.all([
+        idbGetAll("dict_hanzi"),
+        idbGetAll("dict_vocab"),
+        idbGetAll("confusables"),
+        idbGetAll("game_sentences"),
+      ]);
+      hydrateTradConverter(hanziList, vocabList);
+
+      const hanziByLit = new Map();
+      const hanziByTrad = new Map();
+      for (const h of hanziList) {
+        if (!h?.literal) continue;
+        hanziByLit.set(h.literal, h);
+        if (h.traditional && h.traditional !== h.literal && !hanziByTrad.has(h.traditional)) {
+          hanziByTrad.set(h.traditional, h);
+        }
+      }
+
+      const vocabBySimp = new Map();
+      const vocabByTrad = new Map();
+      for (const v of vocabList) {
+        if (!v?.simplified) continue;
+        if (!vocabBySimp.has(v.simplified)) vocabBySimp.set(v.simplified, []);
+        vocabBySimp.get(v.simplified).push(v);
+        if (v.traditional && v.traditional !== v.simplified) {
+          if (!vocabByTrad.has(v.traditional)) vocabByTrad.set(v.traditional, []);
+          vocabByTrad.get(v.traditional).push(v);
+        }
+      }
+
+      const confsByA = new Map();
+      for (const c of confList) {
+        if (!c?.hanzi_a) continue;
+        if (!confsByA.has(c.hanzi_a)) confsByA.set(c.hanzi_a, []);
+        confsByA.get(c.hanzi_a).push(c);
+      }
+
+      const built = {
+        hanziList,
+        vocabList,
+        sentenceList,
+        hanziByLit,
+        hanziByTrad,
+        vocabBySimp,
+        vocabByTrad,
+        confsByA,
+      };
+      memCache = built;
+      memPromise = null;
+      return built;
+    })().catch((err) => {
+      memPromise = null;
+      throw err;
+    });
+    return memPromise;
+  }
+
+  function buildCardStatusMaps() {
     const cardStatusByHanzi = new Map();
     const cardStatusByVocab = new Map();
     for (const sc of getCards() || []) {
@@ -47,15 +153,143 @@ export function initDictionaryModule({ getCards, playAudio, mineHanzi, mineVocab
         cardStatusByVocab.set(sc.Vocab.Simplified, sc.Card.State);
       }
     }
+    return { cardStatusByHanzi, cardStatusByVocab };
+  }
+
+  function vocabToHit(v, cardStatusByVocab, score = 1000) {
+    return {
+      kind: "vocab",
+      simplified: v.simplified,
+      traditional: v.traditional,
+      pinyin: v.pinyin,
+      meanings_en: v.meanings_en || [],
+      meanings_pt: v.meanings_pt || [],
+      pos_tags: v.pos_tags || [],
+      hsk_level_min: v.hsk_level_min || 0,
+      audio_storage_key: v.audio_storage_key || "",
+      card_status: cardStatusByVocab.get(v.simplified) || "none",
+      _score: score,
+    };
+  }
+
+  function hanziToHit(h, cardStatusByHanzi, score = 950) {
+    return {
+      kind: "hanzi",
+      literal: h.literal,
+      simplified: h.literal,
+      traditional: h.traditional || h.literal,
+      pinyin: h.pinyin_readings?.[0] || "",
+      meanings_en: h.meanings_en || [],
+      meanings_pt: h.meanings_pt || [],
+      pos_tags: h.pos_tags || [],
+      radical: h.radical || "",
+      stroke_count: h.stroke_count || 0,
+      decomposition: h.decomposition || "",
+      strokes: h.strokes || [],
+      hsk_level_min: h.hsk_level_min || 0,
+      audio_storage_key: h.audio_storage_key || "",
+      card_status: cardStatusByHanzi.get(h.literal) || "none",
+      _score: score,
+    };
+  }
+
+  function mergeHitPoS(hit, hz, cache) {
+    const out = [];
+    const seen = new Set();
+    const pushTags = (tags) => {
+      if (!Array.isArray(tags)) return;
+      for (const raw of tags) {
+        const code = String(raw || "").trim();
+        if (!code || seen.has(code)) continue;
+        seen.add(code);
+        out.push(code);
+      }
+    };
+    pushTags(hit?.pos_tags);
+    const simp = hit?.simplified || "";
+    if (simp && cache) {
+      const vocs = cache.vocabBySimp.get(simp);
+      if (vocs?.length) {
+        for (const v of vocs) pushTags(v.pos_tags);
+      }
+      if (Array.from(simp).length === 1) {
+        const hLoc = cache.hanziByLit.get(simp) || cache.hanziByTrad.get(simp);
+        pushTags(hLoc?.pos_tags);
+      }
+    }
+    pushTags(hz?.pos_tags);
+    return out;
+  }
+
+  function buildLocalHanziDetail(activeChar, cache) {
+    if (!activeChar || !cache) return null;
+    const localHz = cache.hanziByLit.get(activeChar) || cache.hanziByTrad.get(activeChar);
+    if (!localHz) return null;
+    const related = [];
+    for (const v of cache.vocabList) {
+      if ((v.simplified || "").includes(activeChar)) {
+        related.push(v);
+        if (related.length >= 8) break;
+      }
+    }
+    const examples = [];
+    for (const s of cache.sentenceList) {
+      if ((s.chinese_text || "").includes(activeChar)) {
+        examples.push(s);
+        if (examples.length >= 2) break;
+      }
+    }
+    return {
+      hanzi: localHz,
+      confusables: (cache.confsByA.get(activeChar) || []).slice(0, 4),
+      related_words: related,
+      examples,
+    };
+  }
+
+  async function lookupLocalExact(word) {
+    const raw = String(word || "").trim();
+    if (!raw) return null;
+    const cache = await ensureCache();
+    const variant = analyzeScriptVariant(raw);
+    const target = variant.kind ? variant.simplified : raw;
+    const { cardStatusByHanzi, cardStatusByVocab } = buildCardStatusMaps();
+
+    const vocabMatches = cache.vocabBySimp.get(target) || cache.vocabByTrad.get(raw) || null;
+    const hanziMatch = Array.from(target).length === 1
+      ? cache.hanziByLit.get(target) || cache.hanziByTrad.get(raw) || null
+      : null;
+
+    if (vocabMatches?.length) {
+      const hit = vocabToHit(vocabMatches[0], cardStatusByVocab, 1000);
+      if (hanziMatch?.pos_tags?.length) {
+        hit.pos_tags = mergeHitPoS(hit, hanziMatch, cache);
+      }
+      return { hit, variant: variant.kind ? variant : null };
+    }
+    if (hanziMatch) {
+      return { hit: hanziToHit(hanziMatch, cardStatusByHanzi, 950), variant: variant.kind ? variant : null };
+    }
+    return null;
+  }
+
+  async function searchLocal(query, hskFilter) {
+    const q = String(query || "").trim();
+    const cache = await ensureCache();
+    const variant = q && hasCJK(q) ? analyzeScriptVariant(q) : null;
+    const searchQ = variant?.kind && variant.simplified ? variant.simplified : q;
+    const qLow = searchQ.toLowerCase();
+    const qPy = stripPinyin(searchQ);
+    const { cardStatusByHanzi, cardStatusByVocab } = buildCardStatusMaps();
 
     const hits = [];
-    for (const v of vocabList) {
+    for (const v of cache.vocabList) {
       if (hskFilter > 0 && v.hsk_level_min !== hskFilter) continue;
-      let score = hskFilter > 0 && !q ? 600 : 0;
-      if (q) {
-        if (v.simplified === q || v.traditional === q) score = 1000;
-        else if (v.simplified?.startsWith(q)) score = 880;
-        else if (v.simplified?.includes(q)) score = 740;
+      let score = hskFilter > 0 && !searchQ ? 600 : 0;
+      if (searchQ) {
+        if (v.simplified === searchQ || v.traditional === searchQ || v.traditional === q) score = 1000;
+        else if (v.simplified?.startsWith(searchQ)) score = 880;
+        else if (v.simplified?.includes(searchQ)) score = 740;
         else if (qPy && stripPinyin(v.pinyin) === qPy) score = 840;
         else if (qPy && stripPinyin(v.pinyin).startsWith(qPy)) score = 680;
         else if (
@@ -65,28 +299,14 @@ export function initDictionaryModule({ getCards, playAudio, mineHanzi, mineVocab
           score = 560;
         }
       }
-      if (score > 0) {
-        hits.push({
-          kind: "vocab",
-          simplified: v.simplified,
-          traditional: v.traditional,
-          pinyin: v.pinyin,
-          meanings_en: v.meanings_en || [],
-          meanings_pt: v.meanings_pt || [],
-          pos_tags: v.pos_tags || [],
-          hsk_level_min: v.hsk_level_min || 0,
-          audio_storage_key: v.audio_storage_key || "",
-          card_status: cardStatusByVocab.get(v.simplified) || "none",
-          _score: score,
-        });
-      }
+      if (score > 0) hits.push(vocabToHit(v, cardStatusByVocab, score));
     }
 
-    for (const h of hanziList) {
+    for (const h of cache.hanziList) {
       if (hskFilter > 0 && h.hsk_level_min !== hskFilter) continue;
-      let score = hskFilter > 0 && !q ? 520 : 0;
-      if (q) {
-        if (h.literal === q || h.traditional === q) score = 950;
+      let score = hskFilter > 0 && !searchQ ? 520 : 0;
+      if (searchQ) {
+        if (h.literal === searchQ || h.traditional === searchQ || h.traditional === q) score = 950;
         else if (qPy && (h.pinyin_readings || []).some((p) => stripPinyin(p) === qPy)) score = 780;
         else if (qPy && (h.pinyin_readings || []).some((p) => stripPinyin(p).startsWith(qPy))) score = 630;
         else if (
@@ -96,142 +316,135 @@ export function initDictionaryModule({ getCards, playAudio, mineHanzi, mineVocab
           score = 520;
         }
       }
-      if (score > 0) {
-        hits.push({
-          kind: "hanzi",
-          literal: h.literal,
-          simplified: h.literal,
-          traditional: h.traditional || h.literal,
-          pinyin: h.pinyin_readings?.[0] || "",
-          meanings_en: h.meanings_en || [],
-          meanings_pt: h.meanings_pt || [],
-          radical: h.radical || "",
-          stroke_count: h.stroke_count || 0,
-          decomposition: h.decomposition || "",
-          strokes: h.strokes || [],
-          hsk_level_min: h.hsk_level_min || 0,
-          audio_storage_key: h.audio_storage_key || "",
-          card_status: cardStatusByHanzi.get(h.literal) || "none",
-          _score: score,
-        });
-      }
+      if (score > 0) hits.push(hanziToHit(h, cardStatusByHanzi, score));
     }
 
     hits.sort((a, b) => (b._score - a._score) || ((a.hsk_level_min || 99) - (b.hsk_level_min || 99)));
-    return hits.slice(0, 30);
+    return { hits: hits.slice(0, 30), variant: variant?.kind ? variant : null };
+  }
+
+  function mergeOnlineAndLocal(onlineHits, localHits) {
+    const seen = new Set(onlineHits.map((h) => `${h.kind}:${h.simplified}:${h.pinyin}`));
+    return [...onlineHits, ...localHits.filter((l) => !seen.has(`${l.kind}:${l.simplified}:${l.pinyin}`))].slice(0, 35);
+  }
+
+  async function fetchOnlineSearchCached(query) {
+    if (onlineSearchCache.has(query)) return onlineSearchCache.get(query);
+    const res = await searchOnlineDictionary(query, 25);
+    const hits = Array.isArray(res?.hits) ? res.hits : [];
+    onlineSearchCache.set(query, hits);
+    return hits;
+  }
+
+  async function fetchOnlineHanziCached(literal) {
+    if (onlineHanziCache.has(literal)) return onlineHanziCache.get(literal);
+    const res = await fetchOnlineHanziDetail(literal);
+    if (res?.found) onlineHanziCache.set(literal, res);
+    return res;
   }
 
   async function searchEntries(query, hskFilter = 0) {
     const q = String(query || "").trim();
-    const localHits = await searchLocal(q, hskFilter);
+    const { hits: localHits, variant } = await searchLocal(q, hskFilter);
+    const searchQ = variant?.simplified || q;
     let merged = localHits;
     let srcLabel = "Offline · Pacote local";
 
-    if (navigator.onLine && q && hskFilter === 0) {
+    if (navigator.onLine && searchQ && hskFilter === 0) {
       try {
-        const res = await searchOnlineDictionary(q, 25);
-        const onlineHits = Array.isArray(res?.hits) ? res.hits : [];
+        const onlineHits = await fetchOnlineSearchCached(searchQ);
         if (onlineHits.length > 0) {
-          const seen = new Set(onlineHits.map((h) => `${h.kind}:${h.simplified}:${h.pinyin}`));
-          merged = [...onlineHits, ...localHits.filter((l) => !seen.has(`${l.kind}:${l.simplified}:${l.pinyin}`))].slice(0, 35);
+          merged = mergeOnlineAndLocal(onlineHits, localHits);
           srcLabel = "Online · 125k+ CEDICT";
         }
       } catch {
         srcLabel = "Offline · Cache local";
       }
     }
-    return { hits: merged, srcLabel };
+    return { hits: merged, srcLabel, variant };
   }
 
   async function runSearch() {
+    const seq = ++searchSeq;
     const q = ($("dict-pwa-q")?.value || "").trim();
     const hskFilter = Number($("dict-pwa-hsk")?.value || 0);
     const modeBadge = $("dict-pwa-src");
     const listEl = $("dict-pwa-results");
     if (!listEl) return;
 
-    const { hits: merged, srcLabel } = await searchEntries(q, hskFilter);
-    if (modeBadge) modeBadge.textContent = srcLabel;
-    lastHits = merged;
+    const { hits: localHits, variant } = await searchLocal(q, hskFilter);
+    if (seq !== searchSeq) return;
+    lastHits = localHits;
+    lastVariant = variant;
+    if (modeBadge) modeBadge.textContent = navigator.onLine && q && hskFilter === 0 ? "Local · buscando online…" : "Offline · Pacote local";
     renderResults();
+
+    const searchQ = variant?.simplified || q;
+    if (navigator.onLine && searchQ && hskFilter === 0) {
+      try {
+        const onlineHits = await fetchOnlineSearchCached(searchQ);
+        if (seq !== searchSeq) return;
+        if (onlineHits.length > 0) {
+          lastHits = mergeOnlineAndLocal(onlineHits, localHits);
+          if (modeBadge) modeBadge.textContent = "Online · 125k+ CEDICT";
+          renderResults();
+        } else if (modeBadge) {
+          modeBadge.textContent = "Offline · Pacote local";
+        }
+      } catch {
+        if (seq === searchSeq && modeBadge) modeBadge.textContent = "Offline · Cache local";
+      }
+    }
   }
 
   function renderResults() {
     const listEl = $("dict-pwa-results");
     if (!listEl) return;
+    const banner = renderVariantBannerHTML(lastVariant, "margin-bottom:8px;");
     if (!lastHits.length) {
-      listEl.innerHTML = `<div class="card" style="text-align:center; color:var(--muted); font-size:13px;">Nenhum resultado encontrado. Use a busca acima ou baixe o pacote offline na aba Sync.</div>`;
+      listEl.innerHTML = `${banner}<div class="card" style="text-align:center; color:var(--muted); font-size:13px;">Nenhum resultado encontrado. Use a busca acima ou baixe o pacote offline na aba Sync.</div>`;
       return;
     }
-    listEl.innerHTML = lastHits
-      .map((h, i) => {
-        const hskTxt = h.hsk_level_min ? `<span class="badge">HSK ${h.hsk_level_min === 7 ? "7-9" : h.hsk_level_min}</span>` : "";
-        const stTxt = h.card_status && h.card_status !== "none" ? `<span class="badge" style="color:#93c5fd;">${escapeHTML(h.card_status)}</span>` : "";
-        const defs = (h.meanings_pt?.length ? h.meanings_pt : h.meanings_en || []).slice(0, 2).join("; ");
-        return `
-          <button type="button" class="card pwa-dict-hit" data-hit-idx="${i}">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-              <div>
-                <strong style="font-size:20px; color:#fff;">${escapeHTML(h.simplified)}</strong>
-                ${h.traditional && h.traditional !== h.simplified ? `<span style="font-size:13px; color:var(--muted);">[${escapeHTML(h.traditional)}]</span>` : ""}
-                <span style="font-size:13px; color:#93c5fd; margin-left:6px;">${escapeHTML(h.pinyin)}</span>
+    listEl.innerHTML =
+      banner +
+      lastHits
+        .map((h, i) => {
+          const hskTxt = h.hsk_level_min ? `<span class="badge">HSK ${h.hsk_level_min === 7 ? "7-9" : h.hsk_level_min}</span>` : "";
+          const stTxt = h.card_status && h.card_status !== "none" ? `<span class="badge" style="color:#93c5fd;">${escapeHTML(h.card_status)}</span>` : "";
+          const defs = (h.meanings_pt?.length ? h.meanings_pt : h.meanings_en || []).slice(0, 2).join("; ");
+          return `
+            <button type="button" class="card pwa-dict-hit" data-hit-idx="${i}">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                <div>
+                  <strong style="font-size:20px; color:#fff;">${escapeHTML(h.simplified)}</strong>
+                  ${h.traditional && h.traditional !== h.simplified ? `<span style="font-size:13px; color:var(--muted);">[${escapeHTML(h.traditional)}]</span>` : ""}
+                  <span style="font-size:13px; color:#93c5fd; margin-left:6px;">${escapeHTML(h.pinyin)}</span>
+                </div>
+                <div style="display:flex; gap:4px;">${hskTxt}${stTxt}</div>
               </div>
-              <div style="display:flex; gap:4px;">${hskTxt}${stTxt}</div>
-            </div>
-            <div style="font-size:12.5px; color:var(--muted); margin-top:3px; text-align:left;">${escapeHTML(defs)}</div>
-          </button>
-        `;
-      })
-      .join("");
+              <div style="font-size:12.5px; color:var(--muted); margin-top:3px; text-align:left;">${escapeHTML(defs)}</div>
+            </button>
+          `;
+        })
+        .join("");
   }
 
-  async function openEntry(hit, focusChar = "", targetEl = null, onClose = null, sentence = "") {
-    selectedHit = hit;
-    const isOverlay = Boolean(targetEl);
-    const sheet = targetEl || $("dict-pwa-detail");
-    if (!sheet) return;
-    const request = {};
-    entryRequests.set(sheet, request);
-    sheet.classList.remove("hidden");
-
-    const chars = Array.from(hit.simplified || "").filter(isCJKChar);
-    const activeChar = focusChar || hit.literal || chars[0] || "";
-
-    let detail = null;
-    if (activeChar) {
-      const localHz = await idbGet("dict_hanzi", activeChar);
-      if (localHz) {
-        detail = {
-          hanzi: localHz,
-          confusables: (await idbGetAll("confusables")).filter((c) => c.hanzi_a === activeChar).slice(0, 4),
-          related_words: (await idbGetAll("dict_vocab")).filter((v) => (v.simplified || "").includes(activeChar)).slice(0, 8),
-          examples: (await idbGetAll("game_sentences")).filter((s) => (s.chinese_text || "").includes(activeChar)).slice(0, 2),
-        };
-      }
-      if (navigator.onLine) {
-        try {
-          const online = await fetchOnlineHanziDetail(activeChar);
-          if (online?.found) detail = online;
-        } catch {
-          // Keep offline detail fallback
-        }
-      }
-    }
-
-    if (entryRequests.get(sheet) !== request) return;
+  function renderEntrySheet(sheet, hit, activeChar, chars, detail, savedExamples, variant, cache, { isOverlay, targetEl, onClose, sentence }) {
     const hz = detail?.hanzi || null;
-    const posHTML = (hit.pos_tags || [])
-      .map((c) => `<span class="badge">${escapeHTML(c)} · ${escapeHTML(POS_LABELS[c] || c)}</span>`)
+    const posTags = mergeHitPoS(hit, hz, cache);
+    const posHTML = posTags
+      .map((c) => `<span class="pos-chip">${escapeHTML(c)} · ${escapeHTML(POS_LABELS[c] || c)}</span>`)
       .join(" ");
     const wordAudioURL = hit.audio_storage_key ? storageAudioURL(hit.audio_storage_key) : "";
     const meanings = hit.meanings_pt?.length ? hit.meanings_pt : hit.meanings_en || [];
     const defsHTML = meanings.slice(0, 4).map((d) => `<li>${escapeHTML(d)}</li>`).join("");
-    const savedExamples = await listSavedWordExamples(hit.simplified);
     const mergedExamples = [
-      ...savedExamples.map((ex) => ({ ...ex, source: ex.source || "tutor_ai" })),
+      ...(savedExamples || []).map((ex) => ({ ...ex, source: ex.source || "tutor_ai" })),
       ...(detail?.examples || []),
     ];
-    const examplesHTML = mergedExamples.map((example) => `
+    const examplesHTML = mergedExamples
+      .map(
+        (example) => `
       <div class="example-item">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
           <span class="example-zh" data-pleco-text tabindex="0">${escapeHTML(example.chinese_text || "")}</span>
@@ -240,7 +453,9 @@ export function initDictionaryModule({ getCards, playAudio, mineHanzi, mineVocab
         ${example.pinyin_text ? `<div class="example-py">${escapeHTML(example.pinyin_text)}</div>` : ""}
         <div class="example-tr">${escapeHTML(example.translation_pt || example.translation_en || "")}</div>
       </div>
-    `).join("");
+    `
+      )
+      .join("");
 
     const tilesHTML = chars
       .map(
@@ -266,6 +481,7 @@ export function initDictionaryModule({ getCards, playAudio, mineHanzi, mineVocab
 
     sheet.innerHTML = `
       <div class="card">
+        ${renderVariantBannerHTML(variant, "margin-bottom:10px;")}
         <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
           <div>
             <div style="font-size:34px; font-weight:800; color:#fff;">${escapeHTML(hit.simplified)}</div>
@@ -329,17 +545,17 @@ export function initDictionaryModule({ getCards, playAudio, mineHanzi, mineVocab
     sheet.querySelector("[data-dict-play]")?.addEventListener("click", () => playAudio(wordAudioURL, hit.simplified));
 
     for (const cBtn of sheet.querySelectorAll("[data-dict-char]")) {
-      cBtn.addEventListener("click", () => openEntry(hit, cBtn.dataset.dictChar, targetEl, onClose, sentence));
+      cBtn.addEventListener("click", () => openEntry(hit, cBtn.dataset.dictChar, targetEl, onClose, sentence, variant));
     }
     for (const wBtn of sheet.querySelectorAll("[data-open-word]")) {
       wBtn.addEventListener("click", async () => {
         const w = wBtn.dataset.openWord;
-        const found = (await idbGetAll("dict_vocab")).find((v) => v.simplified === w);
-        if (found) {
-          openEntry(found, "", targetEl, onClose);
+        const exact = await lookupLocalExact(w);
+        if (exact?.hit) {
+          openEntry(exact.hit, "", targetEl, onClose, sentence, exact.variant);
         } else if (isOverlay) {
-          const { hits } = await searchEntries(w, 0);
-          if (hits[0]) openEntry(hits[0], "", targetEl, onClose);
+          const { hits, variant: vInfo } = await searchEntries(w, 0);
+          if (hits[0]) openEntry(hits[0], "", targetEl, onClose, sentence, vInfo);
         } else {
           $("dict-pwa-q").value = w;
           await runSearch();
@@ -364,20 +580,70 @@ export function initDictionaryModule({ getCards, playAudio, mineHanzi, mineVocab
       mineEntry(e.currentTarget, () => mineHanzi(activeChar, sentence || hit.simplified));
     });
     sheet.querySelector("[data-dict-mine-vocab]")?.addEventListener("click", (e) => {
-      mineEntry(e.currentTarget, () => mineVocab({
-        simplified: hit.simplified,
-        traditional: hit.traditional || hit.simplified,
-        pinyin: hit.pinyin || "",
-        pos_tags: hit.pos_tags || [],
-        meanings_en: hit.meanings_en || [],
-        sentence: sentence || hit.simplified,
-      }));
+      mineEntry(e.currentTarget, () =>
+        mineVocab({
+          simplified: hit.simplified,
+          traditional: hit.traditional || hit.simplified,
+          pinyin: hit.pinyin || "",
+          pos_tags: posTags,
+          meanings_en: hit.meanings_en || [],
+          sentence: sentence || hit.simplified,
+        })
+      );
     });
+  }
+
+  async function openEntry(hit, focusChar = "", targetEl = null, onClose = null, sentence = "", variantInfo = null) {
+    const isOverlay = Boolean(targetEl);
+    const sheet = targetEl || $("dict-pwa-detail");
+    if (!sheet) return;
+    const request = {};
+    entryRequests.set(sheet, request);
+    sheet.classList.remove("hidden");
+
+    const cache = await ensureCache();
+    if (entryRequests.get(sheet) !== request) return;
+
+    const autoVar = variantInfo || analyzeScriptVariant(hit.simplified || "");
+    const variant = autoVar?.kind ? autoVar : null;
+    const chars = Array.from(hit.simplified || "").filter(isCJKChar);
+    const activeChar = focusChar || hit.literal || chars[0] || "";
+
+    const localDetail = activeChar ? buildLocalHanziDetail(activeChar, cache) : null;
+    const cachedOnline = activeChar ? onlineHanziCache.get(activeChar) || null : null;
+    const initialDetail = cachedOnline || localDetail;
+    const savedExamples = await listSavedWordExamples(hit.simplified).catch(() => []);
+    if (entryRequests.get(sheet) !== request) return;
+
+    // Instant first paint using memory cache / cached online detail (no network stall).
+    renderEntrySheet(sheet, hit, activeChar, chars, initialDetail, savedExamples, variant, cache, {
+      isOverlay,
+      targetEl,
+      onClose,
+      sentence,
+    });
+
+    // Background enrichment when online and not yet cached.
+    if (activeChar && navigator.onLine && !cachedOnline) {
+      fetchOnlineHanziCached(activeChar)
+        .then((online) => {
+          if (!online?.found || entryRequests.get(sheet) !== request) return;
+          renderEntrySheet(sheet, hit, activeChar, chars, online, savedExamples, variant, cache, {
+            isOverlay,
+            targetEl,
+            onClose,
+            sentence,
+          });
+        })
+        .catch(() => {
+          // Keep instant local detail fallback
+        });
+    }
   }
 
   $("dict-pwa-q")?.addEventListener("input", () => {
     clearTimeout(searchTimer);
-    searchTimer = setTimeout(runSearch, 240);
+    searchTimer = setTimeout(runSearch, 180);
   });
   $("dict-pwa-hsk")?.addEventListener("change", runSearch);
   $("dict-pwa-search-btn")?.addEventListener("click", runSearch);
@@ -385,13 +651,21 @@ export function initDictionaryModule({ getCards, playAudio, mineHanzi, mineVocab
     const btn = e.target.closest("[data-hit-idx]");
     if (!btn) return;
     const hit = lastHits[Number(btn.dataset.hitIdx)];
-    if (hit) openEntry(hit);
+    if (hit) openEntry(hit, "", null, null, "", lastVariant);
   });
+
+  // Pre-warm memory index gently after startup when idle.
+  setTimeout(() => {
+    ensureCache().catch(() => {});
+  }, 400);
 
   return {
     refresh: runSearch,
     search: searchEntries,
-    openEntryInto: (el, hit, focusChar = "", onClose = null, sentence = "") => openEntry(hit, focusChar, el, onClose, sentence),
+    lookupLocalExact,
+    invalidateCache,
+    openEntryInto: (el, hit, focusChar = "", onClose = null, sentence = "", variantInfo = null) =>
+      openEntry(hit, focusChar, el, onClose, sentence, variantInfo),
     cancelEntry: (el) => entryRequests.delete(el),
   };
 }

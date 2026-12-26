@@ -568,6 +568,12 @@ func (e *Engine) lookupWordLocked(surface string, known *UserKnownSnapshot) (*Wo
 		}
 	}
 
+	if !found {
+		if variant := e.analyzeScriptVariantLocked(surface); variant.Kind != VariantNone && variant.Simplified != surface {
+			return e.lookupWordLocked(variant.Simplified, known)
+		}
+	}
+
 	// Build Layer 1 (Hanzi constituents)
 	hanziRunes := domain.ExtractHanziRunes(surface)
 	hanziLayers := make([]HanziLayer, 0, len(hanziRunes))
@@ -667,6 +673,14 @@ func (e *Engine) lookupHanziLocked(lit string) (domain.Hanzi, bool) {
 	}
 	if h, ok := e.hanziByTrad[lit]; ok {
 		return h, true
+	}
+	rs := []rune(lit)
+	if len(rs) == 1 {
+		if jp, ok := jpShinjitaiMap[rs[0]]; ok {
+			if h, ok := e.hanziByLit[string(jp.Simp)]; ok {
+				return h, true
+			}
+		}
 	}
 	return domain.Hanzi{}, false
 }

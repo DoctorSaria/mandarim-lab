@@ -278,7 +278,9 @@ func (e *Engine) ToSimplified(text string) string {
 			continue
 		}
 
-		if repl, ok := e.tradCharMap[r]; ok {
+		if jp, ok := jpShinjitaiMap[r]; ok {
+			b.WriteRune(jp.Simp)
+		} else if repl, ok := e.tradCharMap[r]; ok {
 			b.WriteRune(repl)
 		} else {
 			b.WriteRune(r)

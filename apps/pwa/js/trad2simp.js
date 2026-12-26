@@ -90,8 +90,57 @@ const CURATED_CHARS = {
   "夠": "够", "眞": "真", "敎": "教",
 };
 
+const JP_SHINJITAI_MAP = {
+  "亜": ["亚", "亞"], "悪": ["恶", "惡"], "圧": ["压", "壓"], "囲": ["围", "圍"],
+  "為": ["为", "為"], "壱": ["壹", "壹"], "栄": ["荣", "榮"], "円": ["圆", "圓"],
+  "塩": ["盐", "鹽"], "奥": ["奥", "奧"], "応": ["应", "應"], "欧": ["欧", "歐"],
+  "殴": ["殴", "毆"], "穏": ["稳", "穩"], "仮": ["假", "假"], "価": ["价", "價"],
+  "画": ["画", "畫"], "会": ["会", "會"], "絵": ["绘", "繪"], "拡": ["扩", "擴"],
+  "覚": ["觉", "覺"], "楽": ["乐", "樂"], "陥": ["陷", "陷"], "渇": ["渴", "渴"],
+  "巻": ["卷", "卷"], "寛": ["宽", "寬"], "勧": ["劝", "勸"], "歓": ["欢", "歡"],
+  "観": ["观", "觀"], "気": ["气", "氣"], "帰": ["归", "歸"], "犠": ["牺", "犧"],
+  "戯": ["戏", "戲"], "拠": ["据", "據"], "挙": ["举", "舉"], "暁": ["晓", "曉"],
+  "勲": ["勋", "勳"], "薫": ["熏", "薰"], "渓": ["溪", "溪"], "経": ["经", "經"],
+  "軽": ["轻", "輕"], "掲": ["揭", "揭"], "蛍": ["萤", "螢"], "鶏": ["鸡", "雞"],
+  "検": ["检", "檢"], "剣": ["剑", "劍"], "圏": ["圈", "圈"], "権": ["权", "權"],
+  "厳": ["严", "嚴"], "広": ["广", "廣"], "黒": ["黑", "黑"], "歳": ["岁", "歲"],
+  "済": ["济", "濟"], "斎": ["斋", "齋"], "剤": ["剂", "劑"], "雑": ["杂", "雜"],
+  "産": ["产", "產"], "桟": ["栈", "棧"], "残": ["残", "殘"], "歯": ["齿", "齒"],
+  "児": ["儿", "兒"], "辞": ["辞", "辭"], "湿": ["湿", "濕"], "実": ["实", "實"],
+  "釈": ["释", "釋"], "従": ["从", "從"], "渋": ["涩", "澀"], "獣": ["兽", "獸"],
+  "縦": ["纵", "縱"], "処": ["处", "處"], "証": ["证", "證"], "称": ["称", "稱"],
+  "焼": ["烧", "燒"], "乗": ["乘", "乘"], "剰": ["剩", "剩"], "浄": ["净", "淨"],
+  "畳": ["叠", "疊"], "嬢": ["娘", "孃"], "譲": ["让", "讓"], "醸": ["酿", "釀"],
+  "嘱": ["嘱", "囑"], "慎": ["慎", "愼"], "粋": ["粹", "粹"], "酔": ["醉", "醉"],
+  "穂": ["穗", "穗"], "図": ["图", "圖"], "瀬": ["濑", "瀨"], "摂": ["摄", "攝"],
+  "節": ["节", "節"], "銭": ["钱", "錢"], "繊": ["纤", "纖"], "専": ["专", "專"],
+  "戦": ["战", "戰"], "禅": ["禅", "禪"], "挿": ["插", "插"], "巣": ["巢", "巢"],
+  "捜": ["搜", "搜"], "総": ["总", "總"], "騒": ["骚", "騷"], "増": ["增", "增"],
+  "蔵": ["藏", "藏"], "臓": ["脏", "臟"], "続": ["续", "續"], "荘": ["庄", "莊"],
+  "対": ["对", "對"], "帯": ["带", "帶"], "滝": ["泷", "瀧"], "択": ["择", "擇"],
+  "沢": ["泽", "澤"], "単": ["单", "單"], "弾": ["弹", "彈"], "団": ["团", "團"],
+  "鋳": ["铸", "鑄"], "庁": ["厅", "廳"], "徴": ["征", "徵"], "聴": ["听", "聽"],
+  "鎮": ["镇", "鎮"], "逓": ["递", "遞"], "鉄": ["铁", "鐵"], "転": ["转", "轉"],
+  "伝": ["传", "傳"], "闘": ["斗", "鬥"], "徳": ["德", "德"], "読": ["读", "讀"],
+  "呑": ["吞", "吞"], "縄": ["绳", "繩"], "弐": ["贰", "貳"], "悩": ["恼", "惱"],
+  "脳": ["脑", "腦"], "廃": ["废", "廢"], "拝": ["拜", "拜"], "売": ["卖", "賣"],
+  "抜": ["拔", "拔"], "発": ["发", "發"], "髪": ["发", "髮"], "払": ["拂", "拂"],
+  "仏": ["佛", "佛"], "変": ["变", "變"], "辺": ["边", "邊"], "歩": ["步", "步"],
+  "舗": ["铺", "鋪"], "毎": ["每", "每"], "満": ["满", "滿"], "麺": ["面", "麵"],
+  "黙": ["默", "默"], "戻": ["戾", "戾"], "訳": ["译", "譯"], "薬": ["药", "藥"],
+  "揺": ["摇", "搖"], "様": ["样", "樣"], "謡": ["谣", "謠"], "頼": ["赖", "賴"],
+  "竜": ["龙", "龍"], "猟": ["猎", "獵"], "緑": ["绿", "綠"], "涙": ["泪", "淚"],
+  "霊": ["灵", "靈"], "暦": ["历", "曆"], "歴": ["历", "歷"], "齢": ["龄", "齡"],
+  "隣": ["邻", "鄰"], "錬": ["炼", "鍊"], "労": ["劳", "勞"], "録": ["录", "錄"],
+  "恵": ["惠", "惠"], "駅": ["驿", "驛"], "桜": ["樱", "櫻"], "氷": ["冰", "冰"],
+};
+for (const [k, [simp, trad]] of Object.entries(JP_SHINJITAI_MAP)) {
+  if (k === simp || (trad && k === trad)) delete JP_SHINJITAI_MAP[k];
+}
+
 const phraseMap = new Map(Object.entries(CURATED_PHRASES));
 const charMap = new Map(Object.entries(CURATED_CHARS));
+const tradHanziMap = new Map();
 let maxPhraseLen = 3;
 
 export function hydrateTradConverter(hanziList = [], vocabList = []) {
@@ -109,8 +158,11 @@ export function hydrateTradConverter(hanziList = [], vocabList = []) {
     if (!h?.literal || !h?.traditional || h.traditional === h.literal) continue;
     const tr = Array.from(h.traditional);
     const sr = Array.from(h.literal);
-    if (tr.length === 1 && sr.length === 1 && !seenSimplified.has(tr[0]) && !charMap.has(tr[0])) {
-      charMap.set(tr[0], sr[0]);
+    if (tr.length === 1 && sr.length === 1) {
+      if (!tradHanziMap.has(tr[0])) tradHanziMap.set(tr[0], sr[0]);
+      if (!seenSimplified.has(tr[0]) && !charMap.has(tr[0])) {
+        charMap.set(tr[0], sr[0]);
+      }
     }
   }
 
@@ -129,6 +181,95 @@ export function hydrateTradConverter(hanziList = [], vocabList = []) {
       }
     }
   }
+}
+
+export function analyzeScriptVariant(text) {
+  const raw = String(text || "");
+  if (!raw) return { original: raw, simplified: raw, kind: "", label_pt: "", mappings: [] };
+  const chars = Array.from(raw);
+  const n = chars.length;
+  const out = [];
+  const mappings = [];
+  const seen = new Set();
+  let hasTrad = false;
+  let hasJP = false;
+
+  const record = (orig, simp, trad, kind) => {
+    if (!orig || !simp || orig === simp) return;
+    if (kind === "japanese") hasJP = true;
+    else if (kind === "traditional") hasTrad = true;
+    if (seen.has(orig)) return;
+    seen.add(orig);
+    mappings.push({
+      original: orig,
+      simplified: simp,
+      traditional: trad && trad !== orig && trad !== simp ? trad : "",
+      kind,
+    });
+  };
+
+  for (let i = 0; i < n; ) {
+    const ch = chars[i];
+    if (!/[\u4E00-\u9FFF]/.test(ch)) {
+      out.push(ch);
+      i++;
+      continue;
+    }
+
+    let matched = false;
+    const lim = Math.min(maxPhraseLen, n - i);
+    for (let l = lim; l >= 2; l--) {
+      const sub = chars.slice(i, i + l).join("");
+      const repl = phraseMap.get(sub);
+      if (repl) {
+        out.push(repl);
+        const rr = Array.from(repl);
+        if (rr.length === l) {
+          for (let k = 0; k < l; k++) {
+            if (chars[i + k] !== rr[k]) record(chars[i + k], rr[k], chars[i + k], "traditional");
+          }
+        }
+        i += l;
+        matched = true;
+        break;
+      }
+    }
+    if (matched) continue;
+
+    const jp = Object.prototype.hasOwnProperty.call(JP_SHINJITAI_MAP, ch) ? JP_SHINJITAI_MAP[ch] : null;
+    if (jp) {
+      out.push(jp[0]);
+      record(ch, jp[0], jp[1], "japanese");
+      i++;
+      continue;
+    }
+
+    const trRepl = charMap.get(ch) || tradHanziMap.get(ch);
+    if (trRepl && trRepl !== ch) {
+      out.push(trRepl);
+      record(ch, trRepl, ch, "traditional");
+      i++;
+      continue;
+    }
+
+    out.push(ch);
+    i++;
+  }
+
+  let kind = "";
+  let label_pt = "";
+  if (hasTrad && hasJP) {
+    kind = "mixed";
+    label_pt = "Versão tradicional e japonesa";
+  } else if (hasJP) {
+    kind = "japanese";
+    label_pt = "Versão japonesa (Shinjitai)";
+  } else if (hasTrad) {
+    kind = "traditional";
+    label_pt = "Versão tradicional";
+  }
+
+  return { original: raw, simplified: out.join(""), kind, label_pt, mappings };
 }
 
 export function toSimplified(text) {
@@ -160,7 +301,12 @@ export function toSimplified(text) {
     }
     if (matched) continue;
 
-    out.push(charMap.get(ch) || ch);
+    const jp = Object.prototype.hasOwnProperty.call(JP_SHINJITAI_MAP, ch) ? JP_SHINJITAI_MAP[ch] : null;
+    if (jp) {
+      out.push(jp[0]);
+    } else {
+      out.push(charMap.get(ch) || ch);
+    }
     i++;
   }
   return out.join("");
