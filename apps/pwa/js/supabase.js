@@ -71,14 +71,17 @@ export async function requestPasswordReset(email) {
     throw new Error("Informe o e-mail da sua conta.");
   }
   const redirectTo = `${location.origin}${location.pathname}`;
-  const resp = await fetch(`${cfg.supabaseUrl}/auth/v1/recover`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      apikey: cfg.supabaseAnonKey,
-    },
-    body: JSON.stringify({ email: cleanEmail, redirect_to: redirectTo }),
-  });
+  const resp = await fetch(
+    `${cfg.supabaseUrl}/auth/v1/recover?redirect_to=${encodeURIComponent(redirectTo)}`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        apikey: cfg.supabaseAnonKey,
+      },
+      body: JSON.stringify({ email: cleanEmail }),
+    }
+  );
   if (!resp.ok) {
     const data = await resp.json().catch(() => ({}));
     throw new Error(data.error_description || data.msg || data.error || `HTTP ${resp.status}`);
