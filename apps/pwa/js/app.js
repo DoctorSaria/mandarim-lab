@@ -4,6 +4,7 @@ import { bindPlecoContext, plecoContext, renderPlecoContext } from "./pleco_cont
 import {
   $,
   POS_LABELS,
+  consumeAuthRecoveryHash,
   escapeHTML,
   getSession,
   loadConfig,
@@ -40,10 +41,13 @@ import {
   fetchOfflineBundle,
   mineHanziOnline,
   mineVocabOnline,
+  requestPasswordReset,
   signInPassword,
+  signOutSession,
   storageAudioURL,
   syncPendingMines,
   syncPendingReviews,
+  updatePasswordWithToken,
 } from "./supabase.js";
 import { analyzeScriptVariant } from "./trad2simp.js";
 import { initDictionaryModule } from "./dictionary.js";
@@ -81,6 +85,7 @@ let plecoOverlayVariant = null;
 let plecoOverlayTimer = null;
 let plecoRevision = 0;
 let plecoTrigger = null;
+let recoveryToken = "";
 const PLECO_MODE_KEY = "mlab_pwa_pleco_mode";
 
 function serializeTasks() {
@@ -564,6 +569,30 @@ function showView(isLoggedIn) {
   $("pwa-bottom-nav")?.classList.toggle("hidden", !isLoggedIn);
   $("btn-pwa-menu")?.classList.toggle("hidden", !isLoggedIn);
   $("btn-pwa-pleco-search")?.classList.toggle("hidden", !isLoggedIn);
+}
+
+function showLoginMode(mode = "login") {
+  $("login-form")?.classList.toggle("hidden", mode !== "login");
+  $("forgot-form")?.classList.toggle("hidden", mode !== "forgot");
+  $("reset-password-form")?.classList.toggle("hidden", mode !== "reset");
+}
+
+async function performLogout(scope = "local") {
+  clearTimeout(librarySyncTimer);
+  closeDrawer();
+  const res = await signOutSession(scope);
+  recoveryToken = "";
+  showLoginMode("login");
+  showView(false);
+  if (scope === "global") {
+    if (res.remoteRevoked) {
+      setBanner($("login-msg"), "Sessão encerrada em todos os dispositivos.", "ok");
+    } else {
+      setBanner($("login-msg"), "Sessão removida deste aparelho. Conecte-se para revogar nos demais.", "");
+    }
+  } else {
+    setBanner($("login-msg"), "Sessão encerrada neste aparelho.", "");
+  }
 }
 
 function showStudyModes(show) {
@@ -1579,10 +1608,78 @@ async function init() {
     }
   });
 
-  $("btn-logout").addEventListener("click", () => {
-    clearTimeout(librarySyncTimer);
-    saveSession(null);
-    showView(false);
+  $("btn-logout").addEventListener("click", () => performLogout("local"));
+  $("btn-logout-all")?.addEventListener("click", () => performLogout("global"));
+  $("btn-drawer-logout")?.addEventListener("click", () => performLogout("global"));
+
+  $("btn-show-forgot")?.addEventListener("click", () => {
+    const emailVal = $("inp-email")?.value?.trim() || "";
+    if (emailVal && $("inp-forgot-email")) $("inp-forgot-email").value = emailVal;
+    setBanner($("forgot-msg"), "", "");
+    setBanner($("login-msg"), "", "");
+    showLoginMode("forgot");
+    $("inp-forgot-email")?.focus();
+  });
+
+  $("btn-back-login")?.addEventListener("click", () => {
+    setBanner($("forgot-msg"), "", "");
+    showLoginMode("login");
+    $("inp-email")?.focus();
+  });
+
+  $("btn-cancel-reset")?.addEventListener("click", () => {
+    recoveryToken = "";
+    setBanner($("reset-msg"), "", "");
+    showLoginMode("login");
+  });
+
+  $("forgot-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    saveConfig({
+      supabaseUrl: $("inp-sb-url").value,
+      supabaseAnonKey: $("inp-sb-key").value,
+      audioBucket: $("inp-sb-bucket").value,
+    });
+    const btn = $("btn-send-reset");
+    btn.disabled = true;
+    setBanner($("forgot-msg"), "", "");
+    try {
+      await requestPasswordReset($("inp-forgot-email").value);
+      setBanner($("forgot-msg"), "Se este e-mail estiver cadastrado, enviamos um link de recuperação. Confira sua caixa de entrada e spam.", "ok");
+    } catch (err) {
+      setBanner($("forgot-msg"), err.message, "err");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $("reset-password-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const p1 = $("inp-new-password").value;
+    const p2 = $("inp-new-password-confirm").value;
+    if (p1.length < 6) {
+      setBanner($("reset-msg"), "A nova senha deve ter pelo menos 6 caracteres.", "err");
+      return;
+    }
+    if (p1 !== p2) {
+      setBanner($("reset-msg"), "As senhas não coincidem.", "err");
+      return;
+    }
+    const btn = $("btn-save-new-password");
+    btn.disabled = true;
+    setBanner($("reset-msg"), "", "");
+    try {
+      await updatePasswordWithToken(recoveryToken, p1);
+      recoveryToken = "";
+      $("inp-new-password").value = "";
+      $("inp-new-password-confirm").value = "";
+      showLoginMode("login");
+      setBanner($("login-msg"), "Senha atualizada! Entre com sua nova senha.", "ok");
+    } catch (err) {
+      setBanner($("reset-msg"), err.message, "err");
+    } finally {
+      btn.disabled = false;
+    }
   });
 
   imeModule = initOfflineIME({ getCards: () => cards });
@@ -1636,7 +1733,21 @@ async function init() {
   await loadCachedStudy();
   await refreshOfflineModules();
 
+  const recovery = consumeAuthRecoveryHash();
+  if (recovery) {
+    showView(false);
+    if (recovery.error) {
+      showLoginMode("forgot");
+      setBanner($("forgot-msg"), recovery.error, "err");
+    } else {
+      recoveryToken = recovery.accessToken;
+      showLoginMode("reset");
+    }
+    return;
+  }
+
   if (!getSession()) {
+    showLoginMode("login");
     showView(false);
     return;
   }

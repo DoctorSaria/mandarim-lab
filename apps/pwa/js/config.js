@@ -99,6 +99,25 @@ export function saveConfig(next) {
   return cfg;
 }
 
+export function consumeAuthRecoveryHash() {
+  if (!location.hash || location.hash.startsWith("#setup=")) return null;
+  const raw = location.hash.slice(1);
+  if (!raw.includes("type=recovery") && !raw.includes("error_description=") && !raw.includes("error=")) {
+    return null;
+  }
+  const params = new URLSearchParams(raw);
+  const type = params.get("type") || "";
+  const accessToken = params.get("access_token") || "";
+  const errorDesc = params.get("error_description") || params.get("error") || "";
+  if (type !== "recovery" && !errorDesc) return null;
+  history.replaceState(null, "", location.pathname + location.search);
+  return {
+    type,
+    accessToken,
+    error: errorDesc ? decodeURIComponent(errorDesc.replace(/\+/g, " ")) : "",
+  };
+}
+
 export function loadSession() {
   try {
     const s = JSON.parse(localStorage.getItem(LS_SESSION_KEY) || "null");

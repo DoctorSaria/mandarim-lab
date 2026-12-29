@@ -35,6 +35,81 @@ export async function signInPassword(email, password) {
   return sess;
 }
 
+export async function signOutSession(scope = "local") {
+  const cfg = getConfig();
+  const sess = getSession();
+  const normalizedScope = scope === "global" ? "global" : "local";
+  let remoteErr = null;
+  if (navigator.onLine && cfg.supabaseUrl && cfg.supabaseAnonKey && sess?.access_token) {
+    try {
+      const resp = await fetch(`${cfg.supabaseUrl}/auth/v1/logout?scope=${normalizedScope}`, {
+        method: "POST",
+        headers: {
+          apikey: cfg.supabaseAnonKey,
+          Authorization: `Bearer ${sess.access_token}`,
+        },
+      });
+      if (!resp.ok && resp.status !== 401 && resp.status !== 403 && resp.status !== 404) {
+        const data = await resp.json().catch(() => ({}));
+        remoteErr = new Error(data.error_description || data.msg || data.error || `HTTP ${resp.status}`);
+      }
+    } catch (err) {
+      remoteErr = err;
+    }
+  }
+  saveSession(null);
+  return { remoteRevoked: !remoteErr, error: remoteErr };
+}
+
+export async function requestPasswordReset(email) {
+  const cfg = getConfig();
+  if (!cfg.supabaseUrl || !cfg.supabaseAnonKey) {
+    throw new Error("Configure SUPABASE_URL e SUPABASE_ANON_KEY nas configurações abaixo.");
+  }
+  const cleanEmail = String(email || "").trim();
+  if (!cleanEmail) {
+    throw new Error("Informe o e-mail da sua conta.");
+  }
+  const redirectTo = `${location.origin}${location.pathname}`;
+  const resp = await fetch(`${cfg.supabaseUrl}/auth/v1/recover`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      apikey: cfg.supabaseAnonKey,
+    },
+    body: JSON.stringify({ email: cleanEmail, redirect_to: redirectTo }),
+  });
+  if (!resp.ok) {
+    const data = await resp.json().catch(() => ({}));
+    throw new Error(data.error_description || data.msg || data.error || `HTTP ${resp.status}`);
+  }
+  return true;
+}
+
+export async function updatePasswordWithToken(accessToken, newPassword) {
+  const cfg = getConfig();
+  if (!cfg.supabaseUrl || !cfg.supabaseAnonKey) {
+    throw new Error("Configure SUPABASE_URL e SUPABASE_ANON_KEY antes de redefinir a senha.");
+  }
+  if (!accessToken) {
+    throw new Error("Link de recuperação inválido ou expirado. Solicite um novo link.");
+  }
+  const resp = await fetch(`${cfg.supabaseUrl}/auth/v1/user`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      apikey: cfg.supabaseAnonKey,
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({ password: newPassword }),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error(data.error_description || data.msg || data.error || `HTTP ${resp.status}`);
+  }
+  return data;
+}
+
 export async function ensureValidSession() {
   const cfg = getConfig();
   const session = getSession();
