@@ -20,6 +20,7 @@ templ Layout(title, activeNav string, body templ.Component) {
 			<script src="/static/js/charai.js" defer></script>
 			<script src="/static/js/tutor_inline.js" defer></script>
 			<script src="/static/js/tutor.js" defer></script>
+			<script src="/static/js/grammar.js" defer></script>
 		</head>
 		<body>
 			<header class="topbar">
@@ -166,6 +167,20 @@ templ Layout(title, activeNav string, body templ.Component) {
 								<small>Metas diárias, FSRS &amp; destrave</small>
 							</span>
 						</a>
+						<a class={ "app-menu-item", templ.KV("active", activeNav == "coverage") } href="/coverage">
+							<span class="app-menu-ico">📊</span>
+							<span>
+								<strong>Cobertura do Mandarim</strong>
+								<small>Frequência real &amp; curva rumo aos 100%</small>
+							</span>
+						</a>
+						<a class={ "app-menu-item", templ.KV("active", activeNav == "grammar") } href="/grammar">
+							<span class="app-menu-ico">🎓</span>
+							<span>
+								<strong>Curso &amp; Gramática</strong>
+								<small>28 aulas, pegadinhas &amp; criador Gemini</small>
+							</span>
+						</a>
 						<a class={ "app-menu-item", templ.KV("active", activeNav == "study") } href="/study">
 							<span class="app-menu-ico">▶</span>
 							<span>
@@ -286,6 +301,8 @@ templ Layout(title, activeNav string, body templ.Component) {
 				<h2 id="gamepad-menu-title" class="card-title">Menu rápido</h2>
 				<nav aria-label="Atalhos do controle">
 					<a class="btn btn-ghost" href="/">Início</a>
+					<a class="btn btn-ghost" href="/coverage">Cobertura</a>
+					<a class="btn btn-ghost" href="/grammar">Curso</a>
 					<a class="btn btn-ghost" href="/study" autofocus>Cards</a>
 					<a class="btn btn-ghost" href="/study?mode=audio">Escuta</a>
 					<a class="btn btn-ghost" href="/dictionary">Pleco</a>

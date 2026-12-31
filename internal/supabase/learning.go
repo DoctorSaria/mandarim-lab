@@ -16,9 +16,11 @@ import (
 )
 
 const (
-	LearningReaderText     = "reader_text"
-	LearningCustomSentence = "custom_sentence"
-	LearningGameProgress   = "game_progress"
+	LearningReaderText      = "reader_text"
+	LearningCustomSentence  = "custom_sentence"
+	LearningGameProgress    = "game_progress"
+	LearningGrammarLesson   = "grammar_lesson"
+	LearningGrammarProgress = "grammar_progress"
 )
 
 // LearningItem is the wire format shared by the desktop outbox and the PWA.

@@ -265,6 +265,7 @@
                 ${activeHanzi.stroke_count ? `<span>${activeHanzi.stroke_count} traços</span>` : ""}
                 ${activeHanzi.decomposition ? `<span>IDS ${escapeHTML(activeHanzi.decomposition)}</span>` : ""}
                 ${activeHanzi.hsk_level_min ? `<span class="mlab-hsk-mini">HSK ${activeHanzi.hsk_level_min === 7 ? "7-9" : activeHanzi.hsk_level_min}</span>` : ""}
+                ${activeHanzi.freq_rank ? `<span class="mlab-hsk-mini" style="background:rgba(251,191,36,0.16); color:#fde68a; border:1px solid rgba(251,191,36,0.4);">📊 #${activeHanzi.freq_rank}${activeHanzi.freq_share_pct ? ` · ${Number(activeHanzi.freq_share_pct).toFixed(2).replace(".", ",")}%` : ""}</span>` : ""}
               </div>
               <div class="mlab-hanzi-def">${escapeHTML(hMeanings)}</div>
             </div>
@@ -304,6 +305,9 @@
       const hskBadge = word.hsk_level_min
         ? `<span class="mlab-chip hsk">HSK ${word.hsk_level_min === 7 ? "7-9" : word.hsk_level_min}</span>`
         : `<span class="mlab-chip src">${escapeHTML((word.source || "cedict").toUpperCase())}</span>`;
+      const freqBadge = word.freq_rank
+        ? `<span class="mlab-chip" style="background:rgba(251,191,36,0.16); color:#fde68a; border:1px solid rgba(251,191,36,0.4);">📊 #${word.freq_rank}${word.freq_share_pct ? ` · ${Number(word.freq_share_pct).toFixed(2).replace(".", ",")}%` : ""}</span>`
+        : "";
 
       const altList = (word.alternate_readings || []).slice(0, 2);
       const altHTML = altList.length
@@ -323,6 +327,7 @@
             <div class="mlab-word-tools">
               <button class="mlab-audio-btn" data-action="play-audio" data-audio="${escapeHTML(word.audio_url || "")}" data-tts="${escapeHTML(word.simplified)}" title="Ouvir pronúncia (com fallback TTS)">🔊</button>
               ${hskBadge}
+              ${freqBadge}
             </div>
           </div>
           <div class="mlab-word-status-row">

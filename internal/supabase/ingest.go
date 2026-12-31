@@ -189,6 +189,33 @@ func upsertHanziBatch(ctx context.Context, pool *pgxpool.Pool, batch []domain.Ha
 	return tx.Commit(ctx)
 }
 
+// UpdateHanziFrequencyRanks bulk-updates public.hanzi.frequency_rank using unnest arrays.
+func UpdateHanziFrequencyRanks(ctx context.Context, pool *pgxpool.Pool, ranks map[string]int) (int64, error) {
+	if len(ranks) == 0 {
+		return 0, nil
+	}
+	lits := make([]string, 0, len(ranks))
+	vals := make([]int32, 0, len(ranks))
+	for lit, rank := range ranks {
+		if rank <= 0 || lit == "" {
+			continue
+		}
+		lits = append(lits, lit)
+		vals = append(vals, int32(rank))
+	}
+	tag, err := pool.Exec(ctx, `
+		UPDATE public.hanzi AS h
+		SET frequency_rank = u.rank_val,
+		    updated_at     = now()
+		FROM unnest($1::text[], $2::int[]) AS u(literal, rank_val)
+		WHERE h.literal = u.literal
+	`, lits, vals)
+	if err != nil {
+		return 0, fmt.Errorf("atualizar frequency_rank no Postgres: %w", err)
+	}
+	return tag.RowsAffected(), nil
+}
+
 // UpsertVocabAndSyllabus bulk-upserts vocab_items, vocab_hanzi_map, and hsk_syllabus_entries.
 func UpsertVocabAndSyllabus(ctx context.Context, pool *pgxpool.Pool, vocabs []domain.VocabItem, syllabus []domain.HSKSyllabusEntry) (int, int, int, error) {
 	if len(vocabs) == 0 {

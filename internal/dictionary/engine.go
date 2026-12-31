@@ -50,6 +50,8 @@ type HanziLayer struct {
 	StrokeCount      int16            `json:"stroke_count,omitempty"`
 	Decomposition    string           `json:"decomposition,omitempty"`
 	HSKLevelMin      int16            `json:"hsk_level_min,omitempty"`
+	FreqRank         int              `json:"freq_rank,omitempty"`
+	FreqSharePct     float64          `json:"freq_share_pct,omitempty"`
 	AudioURL         string           `json:"audio_url,omitempty"`
 	IsStandaloneWord bool             `json:"is_standalone_word"`
 	IsHovered        bool             `json:"is_hovered"`
@@ -84,6 +86,8 @@ type WordLayer struct {
 	MeaningsPT        []string           `json:"meanings_pt,omitempty"`
 	HSKLevelMin       int16              `json:"hsk_level_min,omitempty"`
 	HSKLevels         []int16            `json:"hsk_levels,omitempty"`
+	FreqRank          int                `json:"freq_rank,omitempty"`
+	FreqSharePct      float64            `json:"freq_share_pct,omitempty"`
 	AudioURL          string             `json:"audio_url,omitempty"`
 	Source            string             `json:"source"`
 	AlternateReadings []AlternateReading `json:"alternate_readings,omitempty"`

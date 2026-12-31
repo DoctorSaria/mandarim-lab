@@ -9,6 +9,7 @@ import {
 import { analyzeScriptVariant, hydrateTradConverter } from "./trad2simp.js";
 import { mountWritingPad } from "./writing.js";
 import { listSavedWordExamples } from "./tutor.js";
+import { formatFreqBadgeHTML, getHanziFreq, getWordFreq, loadFrequencyCorpus } from "./coverage.js";
 
 function stripPinyin(s) {
   return String(s || "")
@@ -63,6 +64,7 @@ function renderVariantBannerHTML(variant, extraStyle = "") {
 }
 
 export function initDictionaryModule({ getCards, playAudio, mineHanzi, mineVocab }) {
+  loadFrequencyCorpus().catch(() => {});
   let lastHits = [];
   let lastVariant = null;
   let searchTimer = null;
@@ -484,7 +486,10 @@ export function initDictionaryModule({ getCards, playAudio, mineHanzi, mineVocab
         ${renderVariantBannerHTML(variant, "margin-bottom:10px;")}
         <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
           <div>
-            <div style="font-size:34px; font-weight:800; color:#fff;">${escapeHTML(hit.simplified)}</div>
+            <div style="font-size:34px; font-weight:800; color:#fff; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <span>${escapeHTML(hit.simplified)}</span>
+              ${formatFreqBadgeHTML(getWordFreq(hit.simplified))}
+            </div>
             <div style="font-size:16px;">${renderColoredPinyin(hit.pinyin)}</div>
           </div>
           <div style="display:flex; gap:6px;">
@@ -522,6 +527,7 @@ export function initDictionaryModule({ getCards, playAudio, mineHanzi, mineVocab
                    ${hz?.radical ? `<span class="badge">Radical ${escapeHTML(hz.radical)}</span>` : ""}
                    ${hz?.stroke_count ? `<span class="badge">${hz.stroke_count} traços</span>` : ""}
                    ${hz?.decomposition ? `<span class="badge">IDS ${escapeHTML(hz.decomposition)}</span>` : ""}
+                   ${formatFreqBadgeHTML(getHanziFreq(activeChar))}
                  </div>
                  <div data-dict-pad-host="1"></div>
                  ${confHTML}

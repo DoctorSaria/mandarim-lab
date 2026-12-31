@@ -1647,3 +1647,240 @@ body {
   font-size: 12px;
   color: #f8fafc;
 }
+
+/* Radar de Cobertura do Mandarim (PWA) */
+.cov-mini-card {
+  border-color: rgba(251, 191, 36, 0.28);
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.96), rgba(30, 41, 59, 0.9));
+}
+.cov-mini-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.cov-mini-meters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.cov-mini-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  margin-bottom: 4px;
+  color: #cbd5e1;
+}
+.cov-mini-foot {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.cov-meter-track {
+  position: relative;
+  width: 100%;
+  height: 9px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.cov-meter-track.is-lg { height: 12px; }
+.cov-meter-track.is-sm { height: 6px; }
+.cov-meter-learning {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: rgba(251, 191, 36, 0.28);
+  border-radius: 999px;
+}
+.cov-meter-fill {
+  position: relative;
+  height: 100%;
+  border-radius: 999px;
+}
+.cov-meter-fill.is-hanzi { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+.cov-meter-fill.is-word { background: linear-gradient(90deg, #3b82f6, #60a5fa); }
+.cov-meter-fill.is-reached { background: linear-gradient(90deg, #16a34a, #4ade80); }
+.cov-hero-box {
+  padding: 12px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.cov-zipf-svg { width: 100%; height: auto; display: block; }
+.cov-axis { stroke: rgba(148, 163, 184, 0.4); stroke-width: 1; }
+.cov-gridline { stroke: rgba(148, 163, 184, 0.14); stroke-width: 1; stroke-dasharray: 3 3; }
+.cov-gridline-target { stroke: rgba(74, 222, 128, 0.35); stroke-width: 1; stroke-dasharray: 4 3; }
+.cov-axis-lbl { fill: #94a3b8; font-size: 9px; }
+.cov-curve-line-hanzi { stroke: #fbbf24; stroke-width: 2.2; }
+.cov-curve-area-hanzi { fill: rgba(251, 191, 36, 0.14); }
+.cov-curve-line-word { stroke: #60a5fa; stroke-width: 2.2; }
+.cov-curve-area-word { fill: rgba(96, 165, 250, 0.14); }
+.cov-user-dot { fill: #fde047; stroke: #0b1120; stroke-width: 2; }
+.cov-milestones { display: flex; flex-direction: column; gap: 8px; }
+.cov-ms-row { display: flex; flex-direction: column; gap: 3px; }
+.cov-ms-head { display: flex; justify-content: space-between; font-size: 12px; color: #e2e8f0; }
+.cov-bands-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cov-band-card {
+  padding: 9px;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.cov-impact-list { display: flex; flex-direction: column; gap: 6px; }
+.cov-impact-row {
+  display: grid;
+  grid-template-columns: 36px 46px minmax(0, 1fr) 54px auto;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 8px;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+.cov-rank { font-size: 11px; color: var(--muted); font-weight: 700; }
+.cov-glyph-btn {
+  background: transparent;
+  border: none;
+  color: #fef3c7;
+  font-size: 20px;
+  font-weight: 800;
+  padding: 0;
+  cursor: pointer;
+}
+.cov-item-info { min-width: 0; }
+.cov-share-col { text-align: right; display: flex; flex-direction: column; font-size: 11.5px; color: #fde68a; }
+.cov-share-col span { font-size: 9.5px; color: var(--muted); }
+.cov-pillars-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.cov-pillar-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border-radius: 9px;
+  background: rgba(22, 163, 74, 0.1);
+  border: 1px solid rgba(74, 222, 128, 0.28);
+  color: #f8fafc;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.cov-freq-badge {
+  border-color: rgba(251, 191, 36, 0.42);
+  background: rgba(251, 191, 36, 0.1);
+  color: #fde68a;
+  font-weight: 700;
+  font-size: 10.5px;
+}
+.cov-profile-bar {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.cov-sim-card {
+  border-color: rgba(96, 165, 250, 0.25);
+}
+.cov-sim-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+.cov-sim-item {
+  padding: 8px 9px;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.62);
+  border: 1px solid rgba(96, 165, 250, 0.2);
+}
+.cov-sim-target {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.cov-sim-days {
+  font-size: 13px;
+  font-weight: 800;
+  color: #93c5fd;
+  margin: 2px 0 1px;
+}
+.cov-sim-sub {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+/* Curso de Gramática & Dúvidas (PWA) */
+.gram-gen-panel {
+  padding: 10px;
+  border-radius: 10px;
+  background: rgba(91, 33, 182, 0.14);
+  border: 1px solid rgba(167, 139, 250, 0.35);
+}
+.gram-track-pills { display: flex; gap: 5px; flex-wrap: wrap; }
+.gram-lesson-item {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  text-align: left;
+  padding: 8px 9px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: rgba(15, 23, 42, 0.45);
+  color: #e2e8f0;
+  cursor: pointer;
+  font-size: 12.5px;
+}
+.gram-lesson-item.active {
+  border-color: rgba(96, 165, 250, 0.7);
+  background: rgba(37, 99, 235, 0.22);
+}
+.gram-item-status { font-size: 12px; color: var(--muted); flex-shrink: 0; }
+.gram-lesson-item.is-mastered .gram-item-status { color: #4ade80; font-weight: 800; }
+.gram-lesson-item.is-studying .gram-item-status { color: #60a5fa; }
+.gram-item-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.gram-pattern-box {
+  display: inline-block;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.8);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  color: #fde68a;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.badge.is-gram-ok { border-color: rgba(74, 222, 128, 0.55); color: #86efac; }
+.gram-use-card,
+.gram-example-card,
+.gram-quiz-card {
+  padding: 9px 10px;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.gram-use-card strong { display: block; font-size: 12.5px; color: #fef3c7; margin-bottom: 2px; }
+.gram-use-card p { margin: 0; font-size: 12px; color: #cbd5e1; line-height: 1.4; }
+.gram-example-zh { font-weight: 700; color: #fff; cursor: pointer; }
+.gram-example-py { font-size: 12px; color: #93c5fd; margin-top: 2px; }
+.gram-example-pt { font-size: 12.5px; color: #e2e8f0; margin-top: 2px; }
+.gram-example-note { font-size: 11.5px; color: #fde68a; margin-top: 3px; }
+.gram-pitfall-box {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: rgba(244, 63, 94, 0.1);
+  border: 1px solid rgba(251, 113, 133, 0.4);
+}
+.gram-pitfall-box strong { color: #fda4af; font-size: 12.5px; }
+.gram-pitfall-box p { margin: 4px 0 0; font-size: 12px; color: #ffe4e6; line-height: 1.4; }
+.gram-quiz-prompt { font-weight: 700; color: #f8fafc; margin-bottom: 6px; }
+.gram-quiz-opts { display: flex; gap: 6px; flex-wrap: wrap; }
+.pgram-qopt.is-quiz-right { border-color: #4ade80; background: rgba(34, 197, 94, 0.2); color: #86efac; }
+.pgram-qopt.is-quiz-wrong { border-color: #fb7185; background: rgba(244, 63, 94, 0.18); color: #fda4af; }
+.gram-quiz-feedback { margin-top: 6px; font-size: 12px; }
+.gram-quiz-feedback.is-ok { color: #86efac; }
+.gram-quiz-feedback.is-err { color: #fda4af; }
+.tutor-lesson-card {
+  border-color: rgba(167, 139, 250, 0.45);
+  background: rgba(91, 33, 182, 0.14);
+}

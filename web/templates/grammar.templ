@@ -1,0 +1,310 @@
+package templates
+
+import (
+	"fmt"
+	"net/url"
+
+	"github.com/rubuska/mandarim-lab/internal/grammar"
+)
+
+func grammarStatusBadge(status string) string {
+	switch status {
+	case "mastered":
+		return "✓ Dominada"
+	case "studying":
+		return "● Estudando"
+	default:
+		return "Não iniciada"
+	}
+}
+
+templ GrammarPage(view grammar.CourseView, active *grammar.LessonView, trackFilter, query string, hasGeminiKey bool) {
+	@Layout("Curso & Gramática", "grammar", grammarBody(view, active, trackFilter, query, hasGeminiKey))
+}
+
+templ grammarBody(view grammar.CourseView, active *grammar.LessonView, trackFilter, query string, hasGeminiKey bool) {
+	<div id="grammar-root">
+		<section class="card" style="margin-bottom: 16px;">
+			<div class="gram-head">
+				<div>
+					<h1 class="card-title" style="font-size: 20px; margin: 0 0 4px;">🎓 Curso de Gramática, Padrões &amp; Dúvidas</h1>
+					<p class="cov-page-sub">
+						Lições progressivas em PT-BR com foco em dúvidas reais (como <strong>家</strong> fora de "casa" e os 5 usos de <strong>起来</strong>).
+						Peça ao <strong>Gemini</strong> para criar novas aulas sempre que pintar uma dúvida!
+					</p>
+				</div>
+				<div class="gram-prog-box">
+					<div class="gram-prog-num">{ fmt.Sprintf("%d / %d", view.MasteredCount, view.TotalLessons) } <small>dominadas ({ fmt.Sprintf("%d%%", view.CompletionPct) })</small></div>
+					<div class="cov-meter-track is-sm" style="margin-top: 5px;">
+						<div class="cov-meter-fill is-reached" style={ fmt.Sprintf("width: %d%%", view.CompletionPct) }></div>
+					</div>
+				</div>
+			</div>
+
+			<div class="gram-controls">
+				<input
+					id="grammar-search"
+					class="input"
+					type="search"
+					name="q"
+					value={ query }
+					placeholder="Buscar aula, padrão ou dúvida (ex.: 家, 起来, 把, passiva, 就 vs 才)…"
+					hx-get="/grammar"
+					hx-target="#grammar-workspace"
+					hx-swap="outerHTML"
+					hx-trigger="keyup changed delay:220ms"
+					hx-include="#grammar-track-input"
+					style="flex: 1; min-width: 240px;"
+				/>
+				<input id="grammar-track-input" type="hidden" name="track" value={ trackFilter }/>
+				<button id="btn-gram-gen-toggle" type="button" class="btn btn-primary btn-sm">
+					✨ Criar Aula com Gemini
+				</button>
+			</div>
+
+			<div id="gram-gen-panel" class="gram-gen-panel hidden">
+				<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;">
+					<strong style="font-size: 13.5px; color: #ddd6fe;">🤖 Gerador de Aulas (Tutor AI Gemini)</strong>
+					if !hasGeminiKey {
+						<a href="/tutor" class="badge" style="border-color: rgba(251, 191, 36, 0.5); color: #fde68a;">Configure a chave Gemini em Tutor AI →</a>
+					}
+				</div>
+				<form id="gram-gen-form" class="gram-gen-form">
+					<input
+						id="gram-gen-topic"
+						class="input"
+						type="text"
+						required
+						placeholder="Sobre o que você quer uma aula? Ex.: 'diferença entre 刚 e 刚才', 'palavras com 打', 'uso de 才'…"
+						style="flex: 1; min-width: 220px;"
+					/>
+					<select id="gram-gen-track" class="input" style="max-width: 210px;">
+						<option value="traps">⚠️ Pegadinhas &amp; Falsos Amigos</option>
+						<option value="particles">🧩 Partículas &amp; Aspectos</option>
+						<option value="complements">🧭 Complementos</option>
+						<option value="structures">🏗️ Estruturas &amp; Conectivos</option>
+						<option value="pronunciation">🔊 Classificadores &amp; Putonghua</option>
+						<option value="custom" selected>🤖 Aulas Criadas (Livre)</option>
+					</select>
+					<button id="gram-gen-submit" class="btn btn-blue btn-sm" type="submit">✨ Gerar e Salvar Aula</button>
+				</form>
+				<div id="gram-gen-status" class="gram-gen-status" role="status"></div>
+			</div>
+		</section>
+
+		@GrammarCatalogAndDetail(view, active, trackFilter, query)
+	</div>
+}
+
+templ GrammarCatalogAndDetail(view grammar.CourseView, active *grammar.LessonView, trackFilter, query string) {
+	<div id="grammar-workspace">
+		<div class="gram-track-pills" role="tablist" aria-label="Trilhas do curso">
+			<a
+				class={ "btn btn-sm", templ.KV("btn-blue", trackFilter == "" || trackFilter == "all"), templ.KV("btn-ghost", trackFilter != "" && trackFilter != "all") }
+				href="/grammar?track=all"
+				hx-get={ "/grammar?track=all&q=" + url.QueryEscape(query) }
+				hx-target="#grammar-workspace"
+				hx-swap="outerHTML"
+			>Todas ({ fmt.Sprintf("%d", view.TotalLessons) })</a>
+			for _, t := range view.Tracks {
+				if t.TotalLessons > 0 {
+					<a
+						class={ "btn btn-sm", templ.KV("btn-blue", trackFilter == t.ID), templ.KV("btn-ghost", trackFilter != t.ID) }
+						href={ templ.SafeURL("/grammar?track=" + t.ID) }
+						hx-get={ "/grammar?track=" + t.ID + "&q=" + url.QueryEscape(query) }
+						hx-target="#grammar-workspace"
+						hx-swap="outerHTML"
+					>{ t.Icon } { t.Title } ({ fmt.Sprintf("%d/%d", t.MasteredCount, t.TotalLessons) })</a>
+				}
+			}
+			if view.CustomCount > 0 {
+				<a
+					class={ "btn btn-sm", templ.KV("btn-blue", trackFilter == "ai"), templ.KV("btn-ghost", trackFilter != "ai") }
+					href="/grammar?track=ai"
+					hx-get={ "/grammar?track=ai&q=" + url.QueryEscape(query) }
+					hx-target="#grammar-workspace"
+					hx-swap="outerHTML"
+				>🤖 IA / Suas ({ fmt.Sprintf("%d", view.CustomCount) })</a>
+			}
+		</div>
+
+		<div class="gram-grid">
+			<aside class="gram-sidebar card">
+				if len(view.Groups) == 0 {
+					<p style="color: var(--muted); font-size: 13px; margin: 0;">Nenhuma aula encontrada para essa busca. Que tal pedir para o Gemini criar uma agora?</p>
+				} else {
+					for _, g := range view.Groups {
+						<div class="gram-group">
+							<div class="gram-group-title">{ g.Track.Icon } { g.Track.Title }</div>
+							for _, lv := range g.Lessons {
+								<button
+									type="button"
+									class={ "gram-lesson-item", templ.KV("active", active != nil && active.ID == lv.ID), templ.KV("is-mastered", lv.Status == "mastered"), templ.KV("is-studying", lv.Status == "studying") }
+									hx-get={ "/grammar/lesson/" + url.PathEscape(lv.ID) }
+									hx-target="#grammar-detail"
+									hx-swap="outerHTML"
+								>
+									<span class="gram-item-status">
+										if lv.Status == "mastered" {
+											✓
+										} else if lv.Status == "studying" {
+											●
+										} else {
+											○
+										}
+									</span>
+									<span class="gram-item-body">
+										<strong>{ lv.Title }</strong>
+										<span class="gram-item-meta">
+											if lv.HSKLevel > 0 {
+												<span class="badge hsk" style="font-size: 9.5px;">HSK { fmt.Sprintf("%d", lv.HSKLevel) }</span>
+											}
+											if lv.IsCustom {
+												<span class="badge" style="font-size: 9.5px; border-color: rgba(167,139,250,0.5); color: #ddd6fe;">🤖 IA</span>
+											}
+										</span>
+									</span>
+								</button>
+							}
+						</div>
+					}
+				}
+			</aside>
+
+			<div id="grammar-detail-wrap">
+				if active != nil {
+					@GrammarLessonDetail(*active, "")
+				} else {
+					<div id="grammar-detail" class="card">
+						<p style="color: var(--muted); margin: 0;">Selecione uma aula à esquerda ou gere uma nova aula com o Gemini.</p>
+					</div>
+				}
+			</div>
+		</div>
+	</div>
+}
+
+templ GrammarLessonDetail(lv grammar.LessonView, flash string) {
+	<article id="grammar-detail" class="card gram-detail-card" data-lesson-id={ lv.ID }>
+		if flash != "" {
+			<div class="flash" style="margin-bottom: 12px;">{ flash }</div>
+		}
+
+		<div class="gram-detail-head">
+			<div>
+				<div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 6px;">
+					<span class="badge">{ lv.TrackIcon } { lv.TrackTitle }</span>
+					if lv.HSKLevel > 0 {
+						<span class="badge hsk">{ hskTag(int16(lv.HSKLevel)) }</span>
+					}
+					if lv.IsCustom {
+						<span class="badge" style="border-color: rgba(167,139,250,0.55); color: #ddd6fe;">🤖 Criada por Gemini / Você</span>
+					}
+					<span class={ "badge", templ.KV("is-gram-ok", lv.Status == "mastered") }>{ grammarStatusBadge(lv.Status) }</span>
+				</div>
+				<h2 class="gram-detail-title">{ lv.Title }</h2>
+				if lv.Pattern != "" {
+					<div class="gram-pattern-box">{ lv.Pattern }</div>
+				}
+			</div>
+			<div class="gram-status-actions">
+				<form hx-post="/grammar/progress" hx-target="#grammar-detail" hx-swap="outerHTML">
+					<input type="hidden" name="lesson_id" value={ lv.ID }/>
+					<input type="hidden" name="status" value="studying"/>
+					<button class={ "btn btn-sm", templ.KV("btn-blue", lv.Status == "studying"), templ.KV("btn-ghost", lv.Status != "studying") } type="submit">● Estudando</button>
+				</form>
+				<form hx-post="/grammar/progress" hx-target="#grammar-detail" hx-swap="outerHTML">
+					<input type="hidden" name="lesson_id" value={ lv.ID }/>
+					<input type="hidden" name="status" value="mastered"/>
+					<button class={ "btn btn-sm", templ.KV("btn-primary", lv.Status == "mastered"), templ.KV("btn-ghost", lv.Status != "mastered") } type="submit">✓ Dominada</button>
+				</form>
+				if lv.IsCustom {
+					<button
+						type="button"
+						class="btn btn-ghost btn-sm"
+						data-gram-delete={ lv.ID }
+						title="Remover aula criada"
+					>🗑️</button>
+				}
+			</div>
+		</div>
+
+		<p class="gram-summary">{ lv.Summary }</p>
+
+		if len(lv.Uses) > 0 {
+			<section class="gram-section">
+				<h3>Sub-usos &amp; Nuances</h3>
+				<div class="gram-uses-grid">
+					for _, u := range lv.Uses {
+						<div class="gram-use-card">
+							<strong>{ u.Label }</strong>
+							<p>{ u.Detail }</p>
+						</div>
+					}
+				</div>
+			</section>
+		}
+
+		if len(lv.Examples) > 0 {
+			<section class="gram-section">
+				<h3>Exemplos Práticos (clique no chinês para abrir no Pleco)</h3>
+				<div class="gram-examples-list">
+					for _, ex := range lv.Examples {
+						<div class="gram-example-card">
+							<div class="gram-example-top">
+								<span class="gram-example-zh" data-pleco-text tabindex="0">{ ex.ZH }</span>
+								<button type="button" class="btn btn-ghost btn-sm" data-gram-speak={ ex.ZH } title="Ouvir pronúncia">🔊</button>
+							</div>
+							if ex.Pinyin != "" {
+								<div class="gram-example-py">{ ex.Pinyin }</div>
+							}
+							<div class="gram-example-pt">{ ex.PT }</div>
+							if ex.Note != "" {
+								<div class="gram-example-note">💡 { ex.Note }</div>
+							}
+						</div>
+					}
+				</div>
+			</section>
+		}
+
+		if lv.Pitfall != "" {
+			<div class="gram-pitfall-box">
+				<strong>⚠️ Cuidado / Armadilha Comum</strong>
+				<p>{ lv.Pitfall }</p>
+			</div>
+		}
+
+		if len(lv.Quiz) > 0 {
+			<section class="gram-section">
+				<h3>Teste Rápido</h3>
+				<div class="gram-quiz-list">
+					for qi, q := range lv.Quiz {
+						<div class="gram-quiz-card" data-quiz-answer={ fmt.Sprintf("%d", q.Answer) } data-quiz-explain={ q.Explain }>
+							<div class="gram-quiz-prompt">{ fmt.Sprintf("%d. %s", qi+1, q.Prompt) }</div>
+							<div class="gram-quiz-opts">
+								for oi, opt := range q.Options {
+									<button type="button" class="btn btn-ghost btn-sm gram-quiz-opt" data-opt-idx={ fmt.Sprintf("%d", oi) }>
+										{ opt }
+									</button>
+								}
+							</div>
+							<div class="gram-quiz-feedback hidden" role="status"></div>
+						</div>
+					}
+				</div>
+			</section>
+		}
+
+		<div class="gram-footer-bar">
+			if len(lv.Tags) > 0 {
+				<div style="display: flex; gap: 5px; flex-wrap: wrap;">
+					for _, tag := range lv.Tags {
+						<span class="badge">#{ tag }</span>
+					}
+				</div>
+			}
+			<a class="btn btn-ghost btn-sm" href="/tutor">🤖 Tirar dúvida no Tutor AI →</a>
+		</div>
+	</article>
+}

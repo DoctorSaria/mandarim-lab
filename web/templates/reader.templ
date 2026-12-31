@@ -254,6 +254,9 @@ templ ReaderWorkspace(d ReaderPageData) {
 													<span class="badge hsk" style="font-size: 10px;">{ hskTag(item.HSKLevel) }</span>
 												}
 												<span class="badge" style="font-size: 10px;">{ fmt.Sprintf("%d× (%.1f%%)", item.Occurrences, item.SharePct) }</span>
+												if hf, ok := hanziFreqInfo(item.Literal); ok {
+													<span class="badge cov-freq-badge" style="font-size: 10px;" title={ fmt.Sprintf("Rank #%d no Mandarim geral (%s das ocorrências)", hf.Rank, formatSharePct(hf.SharePct)) }>📊 #{ fmt.Sprintf("%d", hf.Rank) }</span>
+												}
 											</div>
 											<div class="reader-plan-mean">{ item.Meaning }</div>
 										</div>

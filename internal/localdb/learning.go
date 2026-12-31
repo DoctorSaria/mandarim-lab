@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/rubuska/mandarim-lab/internal/domain"
+	"github.com/rubuska/mandarim-lab/internal/grammar"
 	"github.com/rubuska/mandarim-lab/internal/supabase"
 )
 
@@ -16,7 +18,7 @@ const learningTimeLayout = "2006-01-02T15:04:05.000Z"
 
 const learningSchema = `CREATE TABLE IF NOT EXISTS learning_items (
 	user_id TEXT NOT NULL,
-	kind TEXT NOT NULL CHECK (kind IN ('reader_text', 'custom_sentence', 'game_progress')),
+	kind TEXT NOT NULL CHECK (kind IN ('reader_text', 'custom_sentence', 'game_progress', 'grammar_lesson', 'grammar_progress')),
 	item_id TEXT NOT NULL,
 	revision TEXT NOT NULL,
 	updated_at TEXT NOT NULL,
@@ -24,6 +26,150 @@ const learningSchema = `CREATE TABLE IF NOT EXISTS learning_items (
 	data TEXT NOT NULL CHECK (json_valid(data)),
 	PRIMARY KEY (user_id, kind, item_id)
 );`
+
+func (s *Store) upgradeLearningItemsSchema(ctx context.Context) error {
+	var sqlDef string
+	err := s.db.QueryRowContext(ctx, `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'learning_items'`).Scan(&sqlDef)
+	if errors.Is(err, sql.ErrNoRows) || err != nil {
+		return err
+	}
+	if strings.Contains(sqlDef, "grammar_lesson") {
+		return nil
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("iniciar upgrade learning_items: %w", err)
+	}
+	defer tx.Rollback()
+	stmts := []string{
+		`CREATE TABLE learning_items_new (
+			user_id TEXT NOT NULL,
+			kind TEXT NOT NULL CHECK (kind IN ('reader_text', 'custom_sentence', 'game_progress', 'grammar_lesson', 'grammar_progress')),
+			item_id TEXT NOT NULL,
+			revision TEXT NOT NULL,
+			updated_at TEXT NOT NULL,
+			deleted INTEGER NOT NULL CHECK (deleted IN (0, 1)),
+			data TEXT NOT NULL CHECK (json_valid(data)),
+			PRIMARY KEY (user_id, kind, item_id)
+		);`,
+		`INSERT INTO learning_items_new (user_id, kind, item_id, revision, updated_at, deleted, data)
+		 SELECT user_id, kind, item_id, revision, updated_at, deleted, data FROM learning_items;`,
+		`DROP TABLE learning_items;`,
+		`ALTER TABLE learning_items_new RENAME TO learning_items;`,
+	}
+	for _, stmt := range stmts {
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
+			return fmt.Errorf("upgrade learning_items falhou: %w", err)
+		}
+	}
+	return tx.Commit()
+}
+
+// ListGrammarLessons returns all non-deleted user/Gemini-created grammar lessons.
+func (s *Store) ListGrammarLessons(ctx context.Context, userID string) ([]grammar.Lesson, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT item_id, data, updated_at
+		FROM learning_items
+		WHERE user_id = ? AND kind = ? AND deleted = 0
+		ORDER BY updated_at DESC
+	`, userID, supabase.LearningGrammarLesson)
+	if err != nil {
+		return nil, fmt.Errorf("listar aulas de gramática: %w", err)
+	}
+	defer rows.Close()
+	var out []grammar.Lesson
+	for rows.Next() {
+		var id, raw, updated string
+		if err := rows.Scan(&id, &raw, &updated); err != nil {
+			return nil, err
+		}
+		var l grammar.Lesson
+		if err := json.Unmarshal([]byte(raw), &l); err != nil {
+			continue
+		}
+		l = grammar.SanitizeCustomLesson(l, id)
+		if l.CreatedAt == "" {
+			l.CreatedAt = updated
+		}
+		out = append(out, l)
+	}
+	return out, rows.Err()
+}
+
+// SaveGrammarLesson persists a user/Gemini-created lesson in learning_items and queues sync.
+func (s *Store) SaveGrammarLesson(ctx context.Context, userID string, lesson grammar.Lesson) (grammar.Lesson, error) {
+	lesson = grammar.SanitizeCustomLesson(lesson, newUUID())
+	raw, err := json.Marshal(lesson)
+	if err != nil {
+		return lesson, fmt.Errorf("serializar aula de gramática: %w", err)
+	}
+	item := supabase.LearningItem{
+		UserID: userID,
+		Kind:   supabase.LearningGrammarLesson,
+		ID:     lesson.ID,
+		Data:   raw,
+	}
+	if _, err := s.saveLearningItem(ctx, item); err != nil {
+		return lesson, err
+	}
+	return lesson, nil
+}
+
+// DeleteGrammarLesson soft-deletes a custom/AI grammar lesson and queues sync.
+func (s *Store) DeleteGrammarLesson(ctx context.Context, userID, id string) error {
+	_, err := s.saveLearningItem(ctx, supabase.LearningItem{
+		UserID:  userID,
+		Kind:    supabase.LearningGrammarLesson,
+		ID:      id,
+		Deleted: true,
+		Data:    json.RawMessage(`{}`),
+	})
+	return err
+}
+
+// ListGrammarProgress returns per-lesson mastery state from learning_items.
+func (s *Store) ListGrammarProgress(ctx context.Context, userID string) (map[string]grammar.Progress, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT item_id, data
+		FROM learning_items
+		WHERE user_id = ? AND kind = ? AND deleted = 0
+	`, userID, supabase.LearningGrammarProgress)
+	if err != nil {
+		return nil, fmt.Errorf("listar progresso de gramática: %w", err)
+	}
+	defer rows.Close()
+	out := make(map[string]grammar.Progress)
+	for rows.Next() {
+		var id, raw string
+		if err := rows.Scan(&id, &raw); err != nil {
+			return nil, err
+		}
+		var p grammar.Progress
+		if err := json.Unmarshal([]byte(raw), &p); err != nil {
+			continue
+		}
+		p.Status = grammar.NormalizeStatus(p.Status)
+		out[id] = p
+	}
+	return out, rows.Err()
+}
+
+// SaveGrammarProgress persists status/quiz_passed for a lesson and queues sync.
+func (s *Store) SaveGrammarProgress(ctx context.Context, userID, lessonID string, p grammar.Progress) error {
+	p.Status = grammar.NormalizeStatus(p.Status)
+	p.UpdatedAt = time.Now().UTC().Format(learningTimeLayout)
+	raw, err := json.Marshal(p)
+	if err != nil {
+		return fmt.Errorf("serializar progresso de gramática: %w", err)
+	}
+	_, err = s.saveLearningItem(ctx, supabase.LearningItem{
+		UserID: userID,
+		Kind:   supabase.LearningGrammarProgress,
+		ID:     lessonID,
+		Data:   raw,
+	})
+	return err
+}
 
 func (s *Store) importLegacyLearning(ctx context.Context) error {
 	tx, err := s.db.BeginTx(ctx, nil)

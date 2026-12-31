@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/rubuska/mandarim-lab/internal/coverage"
 	"github.com/rubuska/mandarim-lab/internal/dictionary"
 	"github.com/rubuska/mandarim-lab/internal/domain"
 	"github.com/rubuska/mandarim-lab/internal/gametranslator"
@@ -37,8 +38,9 @@ type Server struct {
 	translator  *translator.Router
 	ocr         gametranslator.OCRClient
 	charAIStore CharAIStore
-	tutorStore  TutorStore
-	llmSecrets  *llm.SecretStore
+	tutorStore   TutorStore
+	grammarStore GrammarStore
+	llmSecrets   *llm.SecretStore
 	llmClient   *llm.Client
 	authMode    string
 	mediaDir    string
@@ -161,6 +163,11 @@ func (s *Server) Routes() http.Handler {
 	// Web SRS UI (Templ + HTMX) & Android PWA Mobile
 	mux.HandleFunc("GET /{$}", s.handleDashboard)
 	mux.HandleFunc("POST /dashboard/unlock-hsk", s.handleUnlockHSK)
+	mux.HandleFunc("GET /coverage", s.handleCoveragePage)
+	mux.HandleFunc("POST /coverage/unlock-top", s.handleCoverageUnlockTop)
+	mux.HandleFunc("GET /grammar", s.handleGrammarPage)
+	mux.HandleFunc("GET /grammar/lesson/{id}", s.handleGrammarLessonPartial)
+	mux.HandleFunc("POST /grammar/progress", s.handleGrammarProgressPost)
 	mux.HandleFunc("GET /study", s.handleStudyPage)
 	mux.HandleFunc("POST /study/cards/{id}/review", s.handleSubmitReview)
 	mux.HandleFunc("POST /study/cards/{id}/confuse", s.handleAddConfusable)
@@ -224,6 +231,11 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/examples", s.handleExamples)
 	mux.HandleFunc("GET /api/v1/hanzi/{char}", s.handleHanziDetail)
 	mux.HandleFunc("GET /api/v1/user/known-map", s.handleKnownMap)
+	mux.HandleFunc("GET /api/v1/coverage", s.handleCoverageAPI)
+	mux.HandleFunc("GET /api/v1/grammar/lessons", s.handleGrammarLessonsListAPI)
+	mux.HandleFunc("POST /api/v1/grammar/lessons", s.handleGrammarLessonCreateAPI)
+	mux.HandleFunc("DELETE /api/v1/grammar/lessons/{id}", s.handleGrammarLessonDeleteAPI)
+	mux.HandleFunc("POST /api/v1/grammar/generate", s.handleGrammarLessonGenerateAPI)
 	mux.HandleFunc("POST /api/v1/cards/mine-hanzi", s.handleMineHanzi)
 	mux.HandleFunc("POST /api/v1/cards/mine-vocab", s.handleMineVocab)
 	mux.HandleFunc("POST /api/v1/ocr/analyze", s.handleOCRAnalyze)
@@ -296,7 +308,37 @@ func (s *Server) handleAnalyze(w http.ResponseWriter, r *http.Request) {
 	}
 
 	res := s.engine.Analyze(req.Text, req.Cursor, known)
+	enrichAnalyzeFrequency(&res)
 	writeJSON(w, http.StatusOK, res)
+}
+
+func enrichTokenFrequency(tok *dictionary.SegmentToken) {
+	if tok == nil || !tok.IsChinese {
+		return
+	}
+	idx := coverage.Default()
+	for i := range tok.Hanzi {
+		if info, ok := idx.HanziInfo(tok.Hanzi[i].Literal); ok {
+			tok.Hanzi[i].FreqRank = info.Rank
+			tok.Hanzi[i].FreqSharePct = info.SharePct
+		}
+	}
+	if tok.Word != nil {
+		if info, ok := idx.WordInfo(tok.Word.Simplified); ok {
+			tok.Word.FreqRank = info.Rank
+			tok.Word.FreqSharePct = info.SharePct
+		}
+	}
+}
+
+func enrichAnalyzeFrequency(res *dictionary.AnalyzeResult) {
+	if res == nil {
+		return
+	}
+	enrichTokenFrequency(res.ActiveToken)
+	for i := range res.Tokens {
+		enrichTokenFrequency(&res.Tokens[i])
+	}
 }
 
 func (s *Server) handleSegment(w http.ResponseWriter, r *http.Request) {

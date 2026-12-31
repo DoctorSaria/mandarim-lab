@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/rubuska/mandarim-lab/internal/coverage"
 	"github.com/rubuska/mandarim-lab/internal/dictionary"
 	"github.com/rubuska/mandarim-lab/internal/supabase"
 )
@@ -18,7 +19,9 @@ type DictionaryEntryData struct {
 	TargetID     string
 	FeedbackID   string
 	Word         *dictionary.WordLayer
+	WordFreq     *coverage.FreqItem
 	Hanzi        []dictionary.HanziLayer
+	HanziFreq    *coverage.FreqItem
 	PoS          []dictionary.PoSTag
 	ActiveDetail *supabase.HanziDetail
 	Confusables  []dictionary.ConfusableHint
@@ -245,6 +248,11 @@ templ DictionaryEntryDetail(d DictionaryEntryData) {
 					if d.Word != nil && d.Word.Traditional != "" && d.Word.Traditional != d.Surface {
 						<span style="font-size: 20px; color: var(--muted);">[{ d.Word.Traditional }]</span>
 					}
+					if d.WordFreq != nil {
+						<a class="badge cov-freq-badge" href="/coverage?tab=words" title={ fmt.Sprintf("Ranking #%d no corpus · acumula %s das ocorrências", d.WordFreq.Rank, formatCovPct(d.WordFreq.CumPct)) }>
+							📊 #{ fmt.Sprintf("%d", d.WordFreq.Rank) } · { formatSharePct(d.WordFreq.SharePct) }
+						</a>
+					}
 				</div>
 				if d.Word != nil {
 					<div class="pinyin-row" style="justify-content: flex-start; font-size: 20px; margin-top: 2px;">
@@ -375,6 +383,11 @@ templ DictionaryEntryDetail(d DictionaryEntryData) {
 						}
 						if d.ActiveDetail.Decomposition != "" {
 							<span class="badge">IDS { d.ActiveDetail.Decomposition }</span>
+						}
+						if d.HanziFreq != nil {
+							<a class="badge cov-freq-badge" href="/coverage?tab=hanzi" title={ fmt.Sprintf("Ranking #%d no corpus · aparece %s das vezes", d.HanziFreq.Rank, formatSharePct(d.HanziFreq.SharePct)) }>
+								📊 #{ fmt.Sprintf("%d", d.HanziFreq.Rank) } · { formatSharePct(d.HanziFreq.SharePct) }
+							</a>
 						}
 					</div>
 					if len(d.ActiveDetail.MeaningsEN) > 0 {

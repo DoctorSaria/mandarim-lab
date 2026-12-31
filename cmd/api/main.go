@@ -48,9 +48,10 @@ func run() error {
 	var (
 		store    APIStore
 		syncCtrl SyncController
-		charAI   CharAIStore
-		tutor    TutorStore
-		engine   *dictionary.Engine
+		charAI    CharAIStore
+		tutor     TutorStore
+		grammarSt GrammarStore
+		engine    *dictionary.Engine
 		uid      string
 		cleanups []func()
 	)
@@ -148,6 +149,7 @@ func run() error {
 		syncCtrl = worker
 		charAI = lStore
 		tutor = lStore
+		grammarSt = lStore
 		log.Printf("[api] Modo Offline-First ativo · Usuário: %s", uid)
 	}
 
@@ -174,6 +176,7 @@ func run() error {
 		srv.SetCharAI(charAI, llmSecrets, llm.NewClient(nil))
 		srv.SetTutor(tutor)
 	}
+	srv.SetGrammar(grammarSt)
 	if _, err := srv.getUserKnown(bootCtx, uid); err != nil {
 		return fmt.Errorf("falha ao pré-aquecer knownCache: %w", err)
 	}

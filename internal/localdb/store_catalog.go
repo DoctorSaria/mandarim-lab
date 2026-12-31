@@ -354,3 +354,39 @@ func mergeCardSum(dst map[string]dictionary.CardSummary, key string, cand dictio
 	winner.Lapses = maxLapses
 	dst[key] = winner
 }
+
+// UpdateHanziFrequencyRanks bulk-updates hanzi.frequency_rank inside a single SQLite transaction.
+func (s *Store) UpdateHanziFrequencyRanks(ctx context.Context, ranks map[string]int) (int, error) {
+	if len(ranks) == 0 {
+		return 0, nil
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("iniciar tx frequency_rank sqlite: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	stmt, err := tx.PrepareContext(ctx, `UPDATE hanzi SET frequency_rank = ? WHERE literal = ?`)
+	if err != nil {
+		return 0, fmt.Errorf("preparar update frequency_rank sqlite: %w", err)
+	}
+	defer stmt.Close()
+
+	updated := 0
+	for lit, rank := range ranks {
+		if rank <= 0 || lit == "" {
+			continue
+		}
+		res, err := stmt.ExecContext(ctx, rank, lit)
+		if err != nil {
+			return 0, fmt.Errorf("atualizar frequency_rank de %q: %w", lit, err)
+		}
+		if n, err := res.RowsAffected(); err == nil {
+			updated += int(n)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("commit frequency_rank sqlite: %w", err)
+	}
+	return updated, nil
+}

@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/rubuska/mandarim-lab/internal/anki"
+	"github.com/rubuska/mandarim-lab/internal/coverage"
 	"github.com/rubuska/mandarim-lab/internal/dictionary"
 	"github.com/rubuska/mandarim-lab/internal/domain"
 	"github.com/rubuska/mandarim-lab/internal/localdb"
@@ -47,6 +48,8 @@ func run(args []string) error {
 		return runDownload(ctx, subArgs)
 	case "enrich":
 		return runEnrich(ctx, subArgs)
+	case "freq":
+		return runFreq(ctx, subArgs)
 	case "sync-local":
 		return runSyncLocal(ctx, subArgs)
 	case "upload-audio":
@@ -73,6 +76,7 @@ Uso:
 Subcomandos:
   all           (padrão) Migra banco, vincula usuário local, baixa dicionários, extrai áudios e popula Supabase
   enrich        Aplica migração 0002 e importa 214 Radicais PT-BR, Sósias Confundíveis e Frases Tatoeba (PT/EN)
+  freq          Popula hanzi.frequency_rank no SQLite local e no Supabase Cloud com o corpus de frequência
   sync-local    Espelha o banco do Supabase Cloud para o SQLite local offline (data/local/mandarim.db)
   upload-audio  Envia áudios .mp3 para o bucket Supabase Storage (para o App PWA offline no GitHub Pages)
   migrate       Aplica migrações SQL em supabase/migrations/ e vincula LOCAL_USER_ID no .env
@@ -359,6 +363,10 @@ func runEnrich(ctx context.Context, args []string) error {
 	}
 	fmt.Printf("[enrich] corpus_sentences: %d frases gravadas em %v.\n", sCnt, time.Since(tUp).Round(time.Millisecond))
 
+	if err := runFreq(ctx, nil); err != nil {
+		fmt.Printf("[enrich] aviso ao popular frequency_rank: %v\n", err)
+	}
+
 	stats, err := supabase.GetCatalogStats(ctx, pool)
 	if err != nil {
 		return err
@@ -488,6 +496,54 @@ func runUploadAudio(ctx context.Context, args []string) error {
 	fmt.Printf("[upload-audio] Resultado em %v: candidatos=%d enviados=%d já_em_cache=%d falhas=%d\n",
 		time.Since(tStart).Round(time.Millisecond), stats.TotalCandidates, stats.Uploaded, stats.SkippedCached, stats.Failed)
 	return err
+}
+
+func runFreq(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("freq", flag.ContinueOnError)
+	defaultDB := envOrDefault("LOCAL_DB_PATH", filepath.Join("data/local", "mandarim.db"))
+	dbPath := fs.String("db", defaultDB, "Caminho do arquivo SQLite offline local")
+	skipRemote := fs.Bool("local-only", false, "Atualizar apenas o SQLite local, sem conectar no Supabase")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	ranks := coverage.Default().AllHanziRanks()
+	fmt.Printf("[freq] Carregados %d ranks de frequência de Hanzi.\n", len(ranks))
+
+	if _, err := os.Stat(*dbPath); err == nil {
+		lStore, err := localdb.Open(ctx, *dbPath)
+		if err != nil {
+			return fmt.Errorf("abrir SQLite local (%s): %w", *dbPath, err)
+		}
+		updated, uErr := lStore.UpdateHanziFrequencyRanks(ctx, ranks)
+		_ = lStore.Close()
+		if uErr != nil {
+			return uErr
+		}
+		fmt.Printf("[freq] SQLite local (%s): %d Hanzi atualizados com frequency_rank.\n", *dbPath, updated)
+	} else {
+		fmt.Printf("[freq] SQLite local não encontrado em %s (pulando).\n", *dbPath)
+	}
+
+	if *skipRemote || os.Getenv("DATABASE_URL") == "" {
+		if !*skipRemote {
+			fmt.Println("[freq] DATABASE_URL não definida (pulando Supabase Cloud).")
+		}
+		return nil
+	}
+
+	pool, err := supabase.OpenPool(ctx, os.Getenv("DATABASE_URL"))
+	if err != nil {
+		return fmt.Errorf("conectar ao Supabase Cloud: %w", err)
+	}
+	defer pool.Close()
+
+	rows, err := supabase.UpdateHanziFrequencyRanks(ctx, pool, ranks)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("[freq] Supabase Cloud: %d Hanzi atualizados com frequency_rank.\n", rows)
+	return nil
 }
 
 func envOrDefault(key, fallback string) string {

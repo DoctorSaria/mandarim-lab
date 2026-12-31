@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/rubuska/mandarim-lab/internal/coverage"
 	"github.com/rubuska/mandarim-lab/internal/dictionary"
 	"github.com/rubuska/mandarim-lab/internal/domain"
 	"github.com/rubuska/mandarim-lab/internal/supabase"
@@ -154,12 +155,24 @@ func (s *Server) buildDictionaryEntryData(
 	examples = s.normalizeExamples(examples)
 	examples = s.mergeUserWordExamples(r.Context(), userID, lookupSurface, examples)
 
+	var wordFreq, hanziFreq *coverage.FreqItem
+	if wf, ok := coverage.Default().WordInfo(lookupSurface); ok {
+		wordFreq = &wf
+	}
+	if focusChar != "" {
+		if hf, ok := coverage.Default().HanziInfo(focusChar); ok {
+			hanziFreq = &hf
+		}
+	}
+
 	return &templates.DictionaryEntryData{
 		Surface:      lookupSurface,
 		Variant:      variant,
 		FocusChar:    focusChar,
 		Word:         word,
+		WordFreq:     wordFreq,
 		Hanzi:        hanziList,
+		HanziFreq:    hanziFreq,
 		PoS:          pos,
 		ActiveDetail: activeDetail,
 		Confusables:  confs,

@@ -4,6 +4,8 @@ import { callSupabaseRPC } from "./supabase.js";
 
 export const READER_TEXT = "reader_text";
 export const CUSTOM_SENTENCE = "custom_sentence";
+export const GRAMMAR_LESSON = "grammar_lesson";
+export const GRAMMAR_PROGRESS = "grammar_progress";
 const GAME_PROGRESS = "game_progress";
 const STORE = "learning_items";
 const REPLICA_KEY = "learning_replica";

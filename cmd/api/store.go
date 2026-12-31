@@ -9,6 +9,7 @@ import (
 
 	"github.com/rubuska/mandarim-lab/internal/dictionary"
 	"github.com/rubuska/mandarim-lab/internal/domain"
+	"github.com/rubuska/mandarim-lab/internal/grammar"
 	"github.com/rubuska/mandarim-lab/internal/localdb"
 	"github.com/rubuska/mandarim-lab/internal/srs"
 	"github.com/rubuska/mandarim-lab/internal/supabase"
@@ -107,6 +108,15 @@ type TutorStore interface {
 	ListUserWordExamples(ctx context.Context, userID, targetWord string) ([]supabase.UserWordExample, error)
 	SaveUserWordExample(ctx context.Context, userID string, ex supabase.UserWordExample) (supabase.UserWordExample, error)
 	DeleteUserWordExample(ctx context.Context, userID, id string) error
+}
+
+// GrammarStore abstracts AI/user-created grammar lessons and per-lesson mastery progress.
+type GrammarStore interface {
+	ListGrammarLessons(ctx context.Context, userID string) ([]grammar.Lesson, error)
+	SaveGrammarLesson(ctx context.Context, userID string, lesson grammar.Lesson) (grammar.Lesson, error)
+	DeleteGrammarLesson(ctx context.Context, userID, id string) error
+	ListGrammarProgress(ctx context.Context, userID string) (map[string]grammar.Progress, error)
+	SaveGrammarProgress(ctx context.Context, userID, lessonID string, p grammar.Progress) error
 }
 
 // APIStore abstracts SQLite/PostgreSQL queries for HTTP handlers and testability.

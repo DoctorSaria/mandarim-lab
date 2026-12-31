@@ -7,11 +7,11 @@ import (
 	"github.com/rubuska/mandarim-lab/internal/supabase"
 )
 
-templ CollectionPage(items []supabase.CollectionItem, search, filter string) {
-	@Layout("Coleção", "collection", collectionBody(items, search, filter))
+templ CollectionPage(items []supabase.CollectionItem, search, filter, sortBy string) {
+	@Layout("Coleção", "collection", collectionBody(items, search, filter, sortBy))
 }
 
-templ collectionBody(items []supabase.CollectionItem, search, filter string) {
+templ collectionBody(items []supabase.CollectionItem, search, filter, sortBy string) {
 	<div>
 		<section class="card">
 			<h2 class="card-title">Explorador de Coleção (Hanzi &amp; Palavras no SRS)</h2>
@@ -26,7 +26,7 @@ templ collectionBody(items []supabase.CollectionItem, search, filter string) {
 					hx-target="#collection-table"
 					hx-swap="outerHTML"
 					hx-trigger="keyup changed delay:250ms"
-					hx-include="[name='filter']"
+					hx-include="[name='filter'], [name='sort']"
 					style="flex: 1; min-width: 220px;"
 				/>
 				<select
@@ -34,13 +34,24 @@ templ collectionBody(items []supabase.CollectionItem, search, filter string) {
 					hx-get="/collection"
 					hx-target="#collection-table"
 					hx-swap="outerHTML"
-					hx-include="[name='q']"
+					hx-include="[name='q'], [name='sort']"
 				>
 					<option value="all" selected?={ filter == "all" || filter == "" }>Hanzi e palavras</option>
 					<option value="hanzi" selected?={ filter == "hanzi" }>Apenas Hanzi</option>
 					<option value="vocab" selected?={ filter == "vocab" }>Apenas Palavras</option>
 					<option value="audio" selected?={ filter == "audio" }>Escuta</option>
 					<option value="gated" selected?={ filter == "gated" }>Aguardando Gate Hanzi</option>
+				</select>
+				<select
+					name="sort"
+					hx-get="/collection"
+					hx-target="#collection-table"
+					hx-swap="outerHTML"
+					hx-include="[name='q'], [name='filter']"
+				>
+					<option value="default" selected?={ sortBy == "default" || sortBy == "" }>Ordenação padrão</option>
+					<option value="freq" selected?={ sortBy == "freq" }>Mais frequentes no Mandarim</option>
+					<option value="leech_freq" selected?={ sortBy == "leech_freq" }>Leeches mais frequentes</option>
 				</select>
 			</form>
 			@CollectionTable(items)
@@ -73,6 +84,13 @@ templ CollectionTable(items []supabase.CollectionItem) {
 								if it.Traditional != "" && it.Traditional != it.DisplayText {
 									<span style="color: var(--muted); font-size: 13px;"> [{ it.Traditional }]</span>
 								}
+								if it.SubjectType == domain.CardSubjectHanzi {
+									if hf, ok := hanziFreqInfo(it.DisplayText); ok {
+										<div><span class="badge cov-freq-badge" style="font-size: 10px;">📊 #{ fmt.Sprintf("%d", hf.Rank) } · { formatSharePct(hf.SharePct) }</span></div>
+									}
+								} else if wf, ok := wordFreqInfo(it.DisplayText); ok {
+									<div><span class="badge cov-freq-badge" style="font-size: 10px;">📊 #{ fmt.Sprintf("%d", wf.Rank) } · { formatSharePct(wf.SharePct) }</span></div>
+								}
 							</td>
 							<td>
 								if it.SubjectType == domain.CardSubjectHanzi {
@@ -91,7 +109,12 @@ templ CollectionTable(items []supabase.CollectionItem) {
 								<div><strong>{ it.Pinyin }</strong></div>
 								<div style="font-size: 12px; color: var(--muted);">{ it.MeaningPreview }</div>
 							</td>
-							<td>{ formatStatePT(it.State) } ({ fmt.Sprintf("%d", it.Reps) })</td>
+							<td>
+								{ formatStatePT(it.State) } ({ fmt.Sprintf("%d", it.Reps) })
+								if it.Lapses > 0 {
+									<span style="color: #fda4af; font-size: 11px;"> · { fmt.Sprintf("%d×", it.Lapses) }</span>
+								}
+							</td>
 							<td>{ fmt.Sprintf("%.1fd", it.Stability) }</td>
 							<td>{ formatDueShort(it.DueAt) }</td>
 							<td>

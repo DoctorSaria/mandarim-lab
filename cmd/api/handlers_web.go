@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/a-h/templ"
 	"github.com/google/uuid"
 
+	"github.com/rubuska/mandarim-lab/internal/coverage"
 	"github.com/rubuska/mandarim-lab/internal/domain"
 	"github.com/rubuska/mandarim-lab/internal/gametranslator"
 	"github.com/rubuska/mandarim-lab/internal/srs"
@@ -37,7 +39,9 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	renderTempl(w, r, http.StatusOK, templates.DashboardPage(stats))
+	known, _ := s.getUserKnown(r.Context(), userID)
+	cov := coverage.Default().Evaluate(known, s.engine)
+	renderTempl(w, r, http.StatusOK, templates.DashboardPage(stats, cov))
 }
 
 func (s *Server) handleUnlockHSK(w http.ResponseWriter, r *http.Request) {
@@ -82,7 +86,9 @@ func (s *Server) handleUnlockHSK(w http.ResponseWriter, r *http.Request) {
 	if hCnt == 0 && vCnt == 0 {
 		flash = fmt.Sprintf("Todos os itens de %s desse lote já estão no seu SRS.", lvlLabel)
 	}
-	renderTempl(w, r, http.StatusOK, templates.DashboardContent(stats, flash))
+	known, _ := s.getUserKnown(r.Context(), userID)
+	cov := coverage.Default().Evaluate(known, s.engine)
+	renderTempl(w, r, http.StatusOK, templates.DashboardContent(stats, cov, flash))
 }
 
 func (s *Server) handleStudyPage(w http.ResponseWriter, r *http.Request) {
@@ -218,18 +224,54 @@ func (s *Server) handleCollection(w http.ResponseWriter, r *http.Request) {
 	if filter == "" {
 		filter = "all"
 	}
+	sortBy := strings.TrimSpace(r.URL.Query().Get("sort"))
+	if sortBy == "" {
+		sortBy = "default"
+	}
 
-	items, err := s.store.ListUserCards(r.Context(), userID, q, filter, 100)
+	items, err := s.store.ListUserCards(r.Context(), userID, q, filter, 150)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
+	}
+
+	if sortBy == "freq" || sortBy == "leech_freq" {
+		idx := coverage.Default()
+		rankOf := func(subj domain.CardSubjectType, text string) int {
+			if subj == domain.CardSubjectHanzi {
+				if info, ok := idx.HanziInfo(text); ok {
+					return info.Rank
+				}
+			} else {
+				if info, ok := idx.WordInfo(text); ok {
+					return info.Rank
+				}
+				if utf8.RuneCountInString(text) == 1 {
+					if info, ok := idx.HanziInfo(text); ok {
+						return info.Rank
+					}
+				}
+			}
+			return 999999
+		}
+		sort.SliceStable(items, func(i, j int) bool {
+			if sortBy == "leech_freq" && items[i].Lapses != items[j].Lapses {
+				return items[i].Lapses > items[j].Lapses
+			}
+			ri := rankOf(items[i].SubjectType, items[i].DisplayText)
+			rj := rankOf(items[j].SubjectType, items[j].DisplayText)
+			if ri != rj {
+				return ri < rj
+			}
+			return items[i].DisplayText < items[j].DisplayText
+		})
 	}
 
 	if r.Header.Get("HX-Request") == "true" {
 		renderTempl(w, r, http.StatusOK, templates.CollectionTable(items))
 		return
 	}
-	renderTempl(w, r, http.StatusOK, templates.CollectionPage(items, q, filter))
+	renderTempl(w, r, http.StatusOK, templates.CollectionPage(items, q, filter, sortBy))
 }
 
 func (s *Server) handleDeleteCard(w http.ResponseWriter, r *http.Request) {

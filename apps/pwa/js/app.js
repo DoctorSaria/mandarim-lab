@@ -57,13 +57,29 @@ import { initCharAIModule } from "./charai.js";
 import { initTutorModule, listSavedWordExamples } from "./tutor.js";
 import { initOfflineIME } from "./ime.js";
 import { hydrateTradConverter, toSimplified } from "./trad2simp.js";
-import { initLearningLibrary, pendingLearningCount, syncLearningLibrary } from "./learning.js";
+import {
+  CUSTOM_SENTENCE,
+  READER_TEXT,
+  initLearningLibrary,
+  listLearningLibrary,
+  pendingLearningCount,
+  syncLearningLibrary,
+} from "./learning.js";
+import {
+  evaluateCoverage,
+  invalidateCoverageDictCache,
+  loadFrequencyCorpus,
+  renderCoverageMiniWidget,
+  renderCoverageTab,
+} from "./coverage.js";
+import { initGrammarModule } from "./grammar.js";
 
 let dictModule = null;
 let gamesModule = null;
 let readerModule = null;
 let charAIModule = null;
 let tutorModule = null;
+let grammarModule = null;
 let imeModule = null;
 
 let settings = null;
@@ -391,6 +407,7 @@ async function loadCachedStudy() {
   studyState = cachedState;
   studyDraft = cachedDraft;
   dailyReviews = await idbRecentReviews(userID, cards);
+  loadFrequencyCorpus().catch(() => {});
 }
 
 function refreshAfterMining() {
@@ -432,6 +449,10 @@ async function mineVocabOfflineAware(payload) {
   return `✈️ Palavra ${cleanPayload.simplified} salva na fila offline!`;
 }
 
+let coverageTab = "hanzi";
+let coverageProfile = "general";
+let lastCoverageReport = null;
+
 function renderHomeDashboard() {
   const host = $("pwa-home-host");
   if (!host) return;
@@ -466,6 +487,7 @@ function renderHomeDashboard() {
   const maturePct = total > 0 ? Math.round((matureCount * 100) / total) : 0;
 
   host.innerHTML = `
+    <div id="pwa-home-cov-slot">${lastCoverageReport ? renderCoverageMiniWidget(lastCoverageReport) : ""}</div>
     <div class="card">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
         <h2 class="card-title" style="margin:0;">Saúde da Memória (FSRS 6)</h2>
@@ -498,6 +520,71 @@ function renderHomeDashboard() {
 
   for (const b of host.querySelectorAll("[data-home-go]")) {
     b.addEventListener("click", () => switchTab(b.dataset.homeGo));
+  }
+
+  evaluateCoverage(studyKnowledge(cards, settings, studyState))
+    .then((rep) => {
+      lastCoverageReport = rep;
+      const slot = $("pwa-home-cov-slot");
+      if (!slot) return;
+      slot.innerHTML = renderCoverageMiniWidget(rep);
+      for (const b of slot.querySelectorAll("[data-home-go]")) {
+        b.addEventListener("click", () => switchTab(b.dataset.homeGo));
+      }
+    })
+    .catch(() => {});
+}
+
+async function refreshCoverageTab() {
+  const host = $("pwa-coverage-host");
+  if (!host) return;
+  try {
+    invalidateCoverageDictCache();
+    let customTexts = [];
+    if (coverageProfile === "games") {
+      try {
+        const [gs, rt] = await Promise.all([
+          listLearningLibrary(CUSTOM_SENTENCE),
+          listLearningLibrary(READER_TEXT),
+        ]);
+        customTexts = [
+          ...gs.map((x) => x.chinese_text || x.content || "").filter(Boolean),
+          ...rt.map((x) => x.content || "").filter(Boolean),
+        ];
+      } catch {
+        customTexts = [];
+      }
+    }
+    const rep = await evaluateCoverage(studyKnowledge(cards, settings, studyState), {
+      profile: coverageProfile,
+      customTexts,
+    });
+    lastCoverageReport = rep;
+    const defaultPace = Math.max(1, Math.min(50, Number(settings?.DailyNewHanziLimit) || 10));
+    renderCoverageTab(host, rep, coverageTab, {
+      defaultPace,
+      onTabChange: (next) => {
+        coverageTab = next === "words" ? "words" : "hanzi";
+        refreshCoverageTab();
+      },
+      onProfileChange: (next) => {
+        coverageProfile = next === "formal" || next === "games" ? next : "general";
+        refreshCoverageTab();
+      },
+      onMineItem: async (kind, text) => {
+        const msg = kind === "words"
+          ? await mineVocabOfflineAware({ simplified: text })
+          : await mineHanziOfflineAware(text, "");
+        setBanner($("pwa-cov-msg"), msg, "ok");
+      },
+      onInspect: (text) => {
+        const ctx = plecoContext(text, 0);
+        if (ctx) openPlecoContext(ctx, null);
+        else openPlecoOverlay(true);
+      },
+    });
+  } catch (err) {
+    host.innerHTML = `<div class="card"><p style="color:#fda4af; font-size:13px;">Erro ao carregar cobertura: ${escapeHTML(err.message)}</p></div>`;
   }
 }
 
@@ -538,12 +625,14 @@ function switchTab(tabName) {
   for (const dBtn of document.querySelectorAll(".pwa-drawer-item[data-tab]")) {
     dBtn.classList.toggle("active", dBtn.dataset.tab === activeTab);
   }
-  const isMenuSub = ["reader", "dict", "hsk", "sync"].includes(activeTab);
+  const isMenuSub = ["coverage", "grammar", "reader", "dict", "hsk", "sync"].includes(activeTab);
   $("btn-pwa-menu")?.classList.toggle("active", isMenuSub);
   $("pwa-chat-popover")?.classList.add("hidden");
   showStudyModes(false);
 
   $("pane-home")?.classList.toggle("hidden", activeTab !== "home");
+  $("pane-coverage")?.classList.toggle("hidden", activeTab !== "coverage");
+  $("pane-grammar")?.classList.toggle("hidden", activeTab !== "grammar");
   $("pane-study")?.classList.toggle("hidden", activeTab !== "study");
   $("pane-games")?.classList.toggle("hidden", activeTab !== "games");
   $("pane-reader")?.classList.toggle("hidden", activeTab !== "reader");
@@ -554,6 +643,8 @@ function switchTab(tabName) {
   $("pane-sync")?.classList.toggle("hidden", activeTab !== "sync");
 
   if (activeTab === "home") renderHomeDashboard();
+  if (activeTab === "coverage") refreshCoverageTab();
+  if (activeTab === "grammar") grammarModule?.refresh();
   if (activeTab === "study" && !currentCard) pickAndRenderNext();
   if (activeTab === "dict") dictModule?.refresh();
   if (activeTab === "games") gamesModule?.start();
@@ -1721,6 +1812,14 @@ async function init() {
 
   tutorModule = initTutorModule({
     onOpenTab: (tab) => switchTab(tab),
+    onSyncRequested: () => {
+      updateSyncPanel();
+      if (navigator.onLine) syncPendingOnlyInBackground(true);
+    },
+  });
+  grammarModule = initGrammarModule({
+    getTutorConfig: () => tutorModule?.getConfig?.(),
+    playAudio: playPronunciation,
     onSyncRequested: () => {
       updateSyncPanel();
       if (navigator.onLine) syncPendingOnlyInBackground(true);

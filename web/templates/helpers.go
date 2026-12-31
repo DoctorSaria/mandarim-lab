@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rubuska/mandarim-lab/internal/coverage"
 	"github.com/rubuska/mandarim-lab/internal/domain"
 )
 
@@ -126,10 +127,79 @@ func maxInt(a, b int) int {
 
 func isMenuSection(activeNav string) bool {
 	switch activeNav {
-	case "reader", "radicals", "dictionary", "collection", "game_hud", "settings":
+	case "coverage", "grammar", "reader", "radicals", "dictionary", "collection", "game_hud", "settings":
 		return true
 	default:
 		return false
+	}
+}
+
+func formatCovPct(v float64) string {
+	s := fmt.Sprintf("%.1f%%", v)
+	if v > 0 && v < 10 {
+		s = fmt.Sprintf("%.2f%%", v)
+	}
+	return strings.ReplaceAll(s, ".", ",")
+}
+
+func formatSharePct(v float64) string {
+	var s string
+	if v >= 0.1 {
+		s = fmt.Sprintf("%.2f%%", v)
+	} else {
+		s = fmt.Sprintf("%.3f%%", v)
+	}
+	return strings.ReplaceAll(s, ".", ",")
+}
+
+func formatPctWidth(v float64) string {
+	if v < 0 {
+		v = 0
+	}
+	if v > 100 {
+		v = 100
+	}
+	return fmt.Sprintf("width: %.2f%%", v)
+}
+
+func hanziFreqInfo(lit string) (coverage.FreqItem, bool) {
+	return coverage.Default().HanziInfo(lit)
+}
+
+func wordFreqInfo(word string) (coverage.FreqItem, bool) {
+	return coverage.Default().WordInfo(word)
+}
+
+func curvePolylinePoints(pts []coverage.CurvePoint) string {
+	if len(pts) == 0 {
+		return ""
+	}
+	parts := make([]string, 0, len(pts))
+	for _, p := range pts {
+		parts = append(parts, fmt.Sprintf("%.1f,%.1f", p.X, p.Y))
+	}
+	return strings.Join(parts, " ")
+}
+
+func curveAreaPoints(pts []coverage.CurvePoint) string {
+	if len(pts) == 0 {
+		return ""
+	}
+	first := pts[0]
+	last := pts[len(pts)-1]
+	return fmt.Sprintf("%.1f,126.0 %s %.1f,126.0", first.X, curvePolylinePoints(pts), last.X)
+}
+
+func covStatusLabel(status string) string {
+	switch status {
+	case "known":
+		return "Dominado"
+	case "learning":
+		return "Estudando"
+	case "new":
+		return "Na fila"
+	default:
+		return "Fora do SRS"
 	}
 }
 

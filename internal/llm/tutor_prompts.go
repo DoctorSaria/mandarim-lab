@@ -16,6 +16,7 @@ const (
 	TutorLensHanziLogic        TutorLens = "hanzi_logic"
 	TutorLensExamplesI1        TutorLens = "examples_i1"
 	TutorLensNaturalize        TutorLens = "naturalize"
+	TutorLensCreateLesson      TutorLens = "create_lesson"
 	TutorLensFreeQuestion      TutorLens = "free_question"
 )
 
@@ -58,6 +59,8 @@ func NormalizeTutorLens(raw string) TutorLens {
 		return TutorLensExamplesI1
 	case TutorLensNaturalize:
 		return TutorLensNaturalize
+	case TutorLensCreateLesson:
+		return TutorLensCreateLesson
 	default:
 		return TutorLensFreeQuestion
 	}
@@ -105,6 +108,13 @@ pinyin: <pinyin completo com tons>
 pt: <tradução natural em PT-BR>
 :::`)
 	}
+
+	b.WriteString(`
+
+- PODER ESPECIAL — Criar aulas para o Curso de Gramática (/grammar): sempre que o usuário pedir para criar uma aula, lição, resumo estruturado de dúvida ou salvar um padrão no curso (ex.: "cria uma aula sobre...", "salva isso no curso"), inclua exatamente UM bloco :::lesson ... ::: contendo um JSON válido:
+:::lesson
+{"title":"Título claro em PT-BR","track":"particles|complements|structures|traps|pronunciation|custom","hsk_level":2,"pattern":"Fórmula/molde curto","summary":"Explicação clara e prática em PT-BR","uses":[{"label":"Uso 1","detail":"Explicação"}],"examples":[{"zh":"例句简体字。","pinyin":"Lìjù jiǎntǐzì.","pt":"Tradução em PT-BR.","note":"Nota prática."}],"pitfall":"Armadilha comum a evitar","quiz":[{"prompt":"Pergunta curta?","options":["A","B","C"],"answer":0,"explain":"Explicação da resposta."}],"tags":["tag1","tag2"]}
+:::`)
 
 	if in.Sentence != "" || in.Word != "" || in.Hanzi != "" {
 		b.WriteString("\n\n---\nÂncora enviada explicitamente pelo usuário:")
@@ -155,6 +165,8 @@ func tutorLensInstruction(lens TutorLens) string {
 		return "Gere 3 frases curtas, naturais e úteis do cotidiano reutilizando a palavra em foco (ou o padrão da frase), preferindo vocabulário simples/i+1. Use sempre blocos :::example ... ::: para que o usuário possa aprovar e salvar cada exemplo se quiser."
 	case TutorLensNaturalize:
 		return "Avalie e naturalize a frase/tentativa do usuário: diga o que já está bom, corrija erros de ordem/escolha lexical/partícula e mostre uma versão mais natural de falante nativo (Putonghua)."
+	case TutorLensCreateLesson:
+		return "Crie uma aula completa, didática e memorável para o Curso de Gramática do usuário sobre este ponto/dúvida. Inclua sub-usos, 3 a 4 exemplos em Mandarim Simplificado Putonghua com Pinyin e PT-BR, a principal armadilha e 1–2 perguntas de quiz. SEMPRE emita o bloco :::lesson {JSON} ::: completo."
 	default:
 		return ""
 	}
@@ -201,6 +213,11 @@ func DefaultTutorUserPrompt(lens TutorLens, sentence, word, hanzi, customQuestio
 		return fmt.Sprintf("🔄 Exemplos i+1 no padrão de: %s", sent)
 	case TutorLensNaturalize:
 		return fmt.Sprintf("✍️ Avaliar e naturalizar: %s", sent)
+	case TutorLensCreateLesson:
+		if target != "" {
+			return fmt.Sprintf("🎓 Criar aula do curso sobre「%s」", target)
+		}
+		return fmt.Sprintf("🎓 Criar aula do curso sobre: %s", sent)
 	default:
 		if sent != "" {
 			return sent

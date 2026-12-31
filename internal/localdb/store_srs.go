@@ -744,7 +744,7 @@ func (s *Store) ListUserCards(ctx context.Context, userID, search, filter string
 			CASE WHEN c.subject_type = 'hanzi' THEN COALESCE(h.pinyin_readings, '[]') ELSE COALESCE(v.pinyin, '') END,
 			CASE WHEN c.subject_type = 'hanzi' THEN COALESCE(h.meanings_en, '[]') ELSE COALESCE(v.meanings_en, '[]') END,
 			CASE WHEN c.subject_type = 'hanzi' THEN COALESCE(h.pos_tags, '[]') ELSE COALESCE(v.pos_tags, '[]') END,
-			c.state, c.stability, c.reps, c.due_at,
+			c.state, c.stability, c.reps, c.lapses, c.due_at,
 			c.vocab_id
 		FROM cards c
 		LEFT JOIN hanzi h ON c.subject_type = 'hanzi' AND h.literal = c.hanzi_literal
@@ -774,7 +774,7 @@ func (s *Store) ListUserCards(ctx context.Context, userID, search, filter string
 		if err := rows.Scan(
 			&it.CardID, &subj, &facet,
 			&it.DisplayText, &it.Traditional, &pyRaw, &enRaw, &posRaw,
-			&state, &it.Stability, &it.Reps, &dueStr, &vocabID,
+			&state, &it.Stability, &it.Reps, &it.Lapses, &dueStr, &vocabID,
 		); err != nil {
 			_ = rows.Close()
 			return nil, err

@@ -4,14 +4,15 @@ import (
 	"fmt"
 	"net/url"
 
+	"github.com/rubuska/mandarim-lab/internal/coverage"
 	"github.com/rubuska/mandarim-lab/internal/supabase"
 )
 
-templ DashboardPage(stats supabase.DashboardStats) {
-	@Layout("Dashboard", "dashboard", DashboardContent(stats, ""))
+templ DashboardPage(stats supabase.DashboardStats, cov coverage.Report) {
+	@Layout("Dashboard", "dashboard", DashboardContent(stats, cov, ""))
 }
 
-templ DashboardContent(stats supabase.DashboardStats, flash string) {
+templ DashboardContent(stats supabase.DashboardStats, cov coverage.Report, flash string) {
 	<div id="dashboard-content">
 		if flash != "" {
 			<div class="flash">{ flash }</div>
@@ -31,6 +32,49 @@ templ DashboardContent(stats supabase.DashboardStats, flash string) {
 				<span class="stat-num num-due">{ fmt.Sprintf("%d / %d", stats.HanziReadyTotal, stats.TotalHanziCards) }</span>
 			</div>
 		</div>
+
+		<section class="card cov-mini-card" style="margin-bottom: 16px;">
+			<div class="cov-mini-head">
+				<div>
+					<h2 class="card-title" style="margin: 0 0 2px;">📊 Cobertura de Leitura do Mandarim</h2>
+					<span class="cov-mini-sub">
+						Marco atual: <strong>{ cov.HanziCurrentMilestone.TitlePT }</strong>
+						if cov.HanziNextMilestone != nil {
+							<span> · faltam <strong>{ formatCovPct(cov.HanziNextMilestone.RemainingPct) }</strong> p/ { fmt.Sprintf("%.0f%%", cov.HanziNextMilestone.TargetPct) }</span>
+						}
+					</span>
+				</div>
+				<a class="btn btn-blue btn-sm" href="/coverage">Abrir Radar →</a>
+			</div>
+			<div class="cov-mini-meters">
+				<div class="cov-mini-meter">
+					<div class="cov-mini-meter-top">
+						<span>Hanzi dominados <strong>{ fmt.Sprintf("%d", cov.HanziKnownCount) }</strong></span>
+						<span class="cov-mini-pct num-learn">{ formatCovPct(cov.HanziKnownPct) }</span>
+					</div>
+					<div class="cov-meter-track">
+						<div class="cov-meter-learning" style={ formatPctWidth(cov.HanziTotalActivePct) } title={ fmt.Sprintf("Em aprendizado: +%s", formatCovPct(cov.HanziLearningPct)) }></div>
+						<div class="cov-meter-fill is-hanzi" style={ formatPctWidth(cov.HanziKnownPct) }></div>
+					</div>
+				</div>
+				<div class="cov-mini-meter">
+					<div class="cov-mini-meter-top">
+						<span>Palavras dominadas <strong>{ fmt.Sprintf("%d", cov.WordKnownCount) }</strong></span>
+						<span class="cov-mini-pct num-new">{ formatCovPct(cov.WordKnownPct) }</span>
+					</div>
+					<div class="cov-meter-track">
+						<div class="cov-meter-learning" style={ formatPctWidth(cov.WordTotalActivePct) } title={ fmt.Sprintf("Em aprendizado: +%s", formatCovPct(cov.WordLearningPct)) }></div>
+						<div class="cov-meter-fill is-word" style={ formatPctWidth(cov.WordKnownPct) }></div>
+					</div>
+				</div>
+			</div>
+			<div class="cov-mini-foot">
+				<span>Os próximos <strong>10 Hanzi</strong> mais frequentes somam <strong>+{ formatSharePct(cov.HanziNext10GainPct) }</strong> de leitura real.</span>
+				if cov.HanziLearningPct > 0.01 {
+					<span class="cov-mini-learn-note">+{ formatCovPct(cov.HanziLearningPct) } em aprendizado</span>
+				}
+			</div>
+		</section>
 
 		<div class="grid-2">
 			<section class="card">

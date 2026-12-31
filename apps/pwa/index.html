@@ -82,6 +82,14 @@
             <span>🏠</span>
             <span><strong>Início (Painel)</strong><small>Saúde FSRS, leeches &amp; metas</small></span>
           </button>
+          <button class="pwa-drawer-item" type="button" data-tab="coverage">
+            <span>📊</span>
+            <span><strong>Cobertura do Mandarim</strong><small>Frequência real &amp; rumo aos 100%</small></span>
+          </button>
+          <button class="pwa-drawer-item" type="button" data-tab="grammar">
+            <span>🎓</span>
+            <span><strong>Curso &amp; Gramática</strong><small>Aulas, pegadinhas &amp; criador Gemini</small></span>
+          </button>
           <button class="pwa-drawer-item" type="button" data-tab="study">
             <span>▶</span>
             <span><strong>Estudar (FSRS)</strong><small>Revisão Hanzi-First offline</small></span>
@@ -232,6 +240,16 @@
         <!-- Aba 0: Início / Saúde da Memória FSRS -->
         <div id="pane-home">
           <div id="pwa-home-host"></div>
+        </div>
+
+        <!-- Aba 0b: Cobertura do Mandarim (Frequência Zipf) -->
+        <div id="pane-coverage" class="hidden">
+          <div id="pwa-coverage-host"></div>
+        </div>
+
+        <!-- Aba 0c: Curso de Gramática, Padrões & Dúvidas -->
+        <div id="pane-grammar" class="hidden">
+          <div id="pwa-grammar-host"></div>
         </div>
 
         <!-- Aba 1: Estudo -->

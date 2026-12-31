@@ -1,0 +1,393 @@
+package templates
+
+import (
+	"fmt"
+	"net/url"
+
+	"github.com/rubuska/mandarim-lab/internal/coverage"
+)
+
+templ CoveragePage(report coverage.Report, activeTab string, defaultPace int) {
+	@Layout("Cobertura do Mandarim", "coverage", CoverageContent(report, activeTab, defaultPace, ""))
+}
+
+templ CoverageContent(report coverage.Report, activeTab string, defaultPace int, flash string) {
+	<div id="coverage-content">
+		if flash != "" {
+			<div class="flash">{ flash }</div>
+		}
+
+		<section class="card" style="margin-bottom: 16px;">
+			<div class="cov-page-head">
+				<div>
+					<h1 class="card-title" style="font-size: 20px; margin: 0 0 4px;">📊 Radar de Cobertura do Mandarim</h1>
+					<p class="cov-page-sub">
+						Estima que porcentagem de um texto real você já consegue reconhecer com base na <strong>Lei de Zipf</strong> ({ report.Source }).
+						100% é assintótico por causa de nomes próprios, gírias e caracteres raros.
+					</p>
+				</div>
+				<div class="cov-tabs" role="tablist" aria-label="Tipo de cobertura">
+					<a
+						class={ "btn btn-sm", templ.KV("btn-primary", activeTab != "words"), templ.KV("btn-ghost", activeTab == "words") }
+						href={ templ.SafeURL("/coverage?tab=hanzi&profile=" + report.Profile) }
+						hx-get={ "/coverage?tab=hanzi&profile=" + report.Profile }
+						hx-target="#coverage-content"
+						hx-swap="outerHTML"
+						hx-push-url="true"
+					>Hanzi ({ formatCovPct(report.HanziKnownPct) })</a>
+					<a
+						class={ "btn btn-sm", templ.KV("btn-primary", activeTab == "words"), templ.KV("btn-ghost", activeTab != "words") }
+						href={ templ.SafeURL("/coverage?tab=words&profile=" + report.Profile) }
+						hx-get={ "/coverage?tab=words&profile=" + report.Profile }
+						hx-target="#coverage-content"
+						hx-swap="outerHTML"
+						hx-push-url="true"
+					>Palavras ({ formatCovPct(report.WordKnownPct) })</a>
+				</div>
+			</div>
+
+			<div class="cov-profile-bar" role="group" aria-label="Perfil de corpus">
+				<span class="cov-profile-lbl">Perfil:</span>
+				<a
+					class={ "btn btn-sm", templ.KV("btn-blue", report.Profile == "general"), templ.KV("btn-ghost", report.Profile != "general") }
+					href={ templ.SafeURL("/coverage?tab=" + activeTab + "&profile=general") }
+					hx-get={ "/coverage?tab=" + activeTab + "&profile=general" }
+					hx-target="#coverage-content"
+					hx-swap="outerHTML"
+					hx-push-url="true"
+				>💬 Conversa</a>
+				<a
+					class={ "btn btn-sm", templ.KV("btn-blue", report.Profile == "formal"), templ.KV("btn-ghost", report.Profile != "formal") }
+					href={ templ.SafeURL("/coverage?tab=" + activeTab + "&profile=formal") }
+					hx-get={ "/coverage?tab=" + activeTab + "&profile=formal" }
+					hx-target="#coverage-content"
+					hx-swap="outerHTML"
+					hx-push-url="true"
+				>📰 Escrita / Formal</a>
+				<a
+					class={ "btn btn-sm", templ.KV("btn-blue", report.Profile == "games"), templ.KV("btn-ghost", report.Profile != "games") }
+					href={ templ.SafeURL("/coverage?tab=" + activeTab + "&profile=games") }
+					hx-get={ "/coverage?tab=" + activeTab + "&profile=games" }
+					hx-target="#coverage-content"
+					hx-swap="outerHTML"
+					hx-push-url="true"
+				>🎮 Jogos &amp; RPG</a>
+				<span class="cov-profile-note">{ report.ProfileNote }</span>
+			</div>
+
+			<div class="cov-hero-grid">
+				<div class={ "cov-hero-box", templ.KV("is-active", activeTab != "words") }>
+					<div class="cov-hero-top">
+						<span class="stat-lbl">Cobertura de Hanzi (Caracteres)</span>
+						<span class="badge hanzi">teto ≈ { formatCovPct(report.HanziMaxPct) }</span>
+					</div>
+					<div class="cov-hero-num num-learn">{ formatCovPct(report.HanziKnownPct) }</div>
+					<div class="cov-meter-track is-lg">
+						<div class="cov-meter-learning" style={ formatPctWidth(report.HanziTotalActivePct) }></div>
+						<div class="cov-meter-fill is-hanzi" style={ formatPctWidth(report.HanziKnownPct) }></div>
+					</div>
+					<div class="cov-hero-meta">
+						<span><strong>{ fmt.Sprintf("%d", report.HanziKnownCount) }</strong> dominados · <strong>{ fmt.Sprintf("%d", report.HanziLearningCount) }</strong> estudando (+{ formatCovPct(report.HanziLearningPct) })</span>
+						<span>Próx. 10: <strong>+{ formatSharePct(report.HanziNext10GainPct) }</strong></span>
+					</div>
+				</div>
+
+				<div class={ "cov-hero-box", templ.KV("is-active", activeTab == "words") }>
+					<div class="cov-hero-top">
+						<span class="stat-lbl">Cobertura de Palavras (Vocabulário)</span>
+						<span class="badge vocab">teto ≈ { formatCovPct(report.WordMaxPct) }</span>
+					</div>
+					<div class="cov-hero-num num-new">{ formatCovPct(report.WordKnownPct) }</div>
+					<div class="cov-meter-track is-lg">
+						<div class="cov-meter-learning" style={ formatPctWidth(report.WordTotalActivePct) }></div>
+						<div class="cov-meter-fill is-word" style={ formatPctWidth(report.WordKnownPct) }></div>
+					</div>
+					<div class="cov-hero-meta">
+						<span><strong>{ fmt.Sprintf("%d", report.WordKnownCount) }</strong> dominadas · <strong>{ fmt.Sprintf("%d", report.WordLearningCount) }</strong> estudando (+{ formatCovPct(report.WordLearningPct) })</span>
+						<span>Próx. 10: <strong>+{ formatSharePct(report.WordNext10GainPct) }</strong></span>
+					</div>
+				</div>
+			</div>
+		</section>
+
+		if activeTab == "words" {
+			@coverageTabBody("words", report.Profile, defaultPace, report.WordKnownCount, report.WordKnownPct, report.WordNext10GainPct, report.TotalTrackedWords, report.WordCurrentMilestone, report.WordNextMilestone, report.WordMilestones, report.WordBands, report.TopMissingWords, report.TopKnownWords, report.WordCurve, report.WordUserCurveX, report.WordUserCurveY)
+		} else {
+			@coverageTabBody("hanzi", report.Profile, defaultPace, report.HanziKnownCount, report.HanziKnownPct, report.HanziNext10GainPct, report.TotalTrackedHanzi, report.HanziCurrentMilestone, report.HanziNextMilestone, report.HanziMilestones, report.HanziBands, report.TopMissingHanzi, report.TopKnownHanzi, report.HanziCurve, report.HanziUserCurveX, report.HanziUserCurveY)
+		}
+	</div>
+}
+
+templ coverageTabBody(
+	kind string,
+	profile string,
+	defaultPace int,
+	knownCount int,
+	knownPct float64,
+	next10GainPct float64,
+	totalTracked int,
+	currentMS coverage.Milestone,
+	nextMS *coverage.Milestone,
+	milestones []coverage.Milestone,
+	bands []coverage.BandProgress,
+	topMissing []coverage.FreqItem,
+	topKnown []coverage.FreqItem,
+	curve []coverage.CurvePoint,
+	userX float64,
+	userY float64,
+) {
+	<section class="card cov-sim-card" style="margin-bottom: 16px;">
+		<div class="cov-sim-head">
+			<div>
+				<h2 class="card-title" style="margin: 0 0 2px;">⏱️ Simulador: "E se eu estudar X por dia?"</h2>
+				<span style="font-size: 12px; color: var(--muted);">
+					Estimativa seguindo os itens mais frequentes em ordem (ritmo atual: <strong id="cov-sim-pace-lbl">{ fmt.Sprintf("%d", defaultPace) }</strong>
+					if kind == "words" {
+						palavras/dia
+					} else {
+						Hanzi/dia
+					}
+					).
+				</span>
+			</div>
+			<div class="cov-sim-ctrl">
+				<span style="font-size: 11px; color: var(--muted);">1/d</span>
+				<input id="cov-sim-slider" type="range" min="1" max="50" value={ fmt.Sprintf("%d", defaultPace) } aria-label="Ritmo diário de novos itens"/>
+				<span style="font-size: 11px; color: var(--muted);">50/d</span>
+			</div>
+		</div>
+		<div class="cov-sim-grid">
+			for _, m := range milestones {
+				if !m.Reached && m.ItemsNeeded > 0 {
+					<div class="cov-sim-item" data-cov-sim-needed={ fmt.Sprintf("%d", m.ItemsNeeded) }>
+						<div class="cov-sim-target">{ fmt.Sprintf("%.0f%%", m.TargetPct) } · { m.TitlePT }</div>
+						<div class="cov-sim-days js-sim-days">...</div>
+						<div class="cov-sim-sub">{ fmt.Sprintf("faltam %d itens · %s", m.ItemsNeeded, formatCovPct(m.RemainingPct)) }</div>
+					</div>
+				}
+			}
+		</div>
+		<script>
+			(function() {
+				var slider = document.getElementById("cov-sim-slider");
+				var lbl = document.getElementById("cov-sim-pace-lbl");
+				if (!slider) return;
+				function fmtDur(days) {
+					if (days <= 1) return "Amanhã";
+					if (days < 45) return days + " dias";
+					var mo = (days / 30).toFixed(1).replace(".", ",");
+					return days + "d (~" + mo + " meses)";
+				}
+				function update() {
+					var pace = Math.max(1, parseInt(slider.value, 10) || 10);
+					if (lbl) lbl.textContent = String(pace);
+					var now = Date.now();
+					document.querySelectorAll("[data-cov-sim-needed]").forEach(function(el) {
+						var needed = parseInt(el.getAttribute("data-cov-sim-needed"), 10) || 0;
+						var days = Math.max(1, Math.ceil(needed / pace));
+						var dt = new Date(now + days * 86400000).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit" });
+						var out = el.querySelector(".js-sim-days");
+						if (out) out.textContent = fmtDur(days) + " (" + dt + ")";
+					});
+				}
+				slider.addEventListener("input", update);
+				update();
+			})();
+		</script>
+	</section>
+	<div class="grid-2" style="margin-bottom: 16px;">
+		<section class="card">
+			<div class="fsrs-panel-head" style="margin-bottom: 8px;">
+				<h2 class="card-title" style="margin: 0;">
+					if kind == "words" {
+						Curva de Zipf — Palavras
+					} else {
+						Curva de Zipf — Hanzi
+					}
+				</h2>
+				<span class="badge">
+					if nextMS != nil {
+						Alvo: { fmt.Sprintf("%.0f%%", nextMS.TargetPct) }
+					} else {
+						Nível máximo!
+					}
+				</span>
+			</div>
+			<svg class="cov-zipf-svg" viewBox="0 0 420 150" role="img" aria-label="Curva acumulada de cobertura do Mandarim pela Lei de Zipf">
+				<line x1="34" y1="126" x2="408" y2="126" class="cov-axis"></line>
+				<line x1="34" y1="97.5" x2="408" y2="97.5" class="cov-gridline"></line>
+				<line x1="34" y1="69" x2="408" y2="69" class="cov-gridline"></line>
+				<line x1="34" y1="40.5" x2="408" y2="40.5" class="cov-gridline"></line>
+				<line x1="34" y1="17.7" x2="408" y2="17.7" class="cov-gridline-target"></line>
+				<text x="29" y="129" class="cov-axis-lbl" text-anchor="end">0%</text>
+				<text x="29" y="72" class="cov-axis-lbl" text-anchor="end">50%</text>
+				<text x="29" y="21" class="cov-axis-lbl" text-anchor="end">95%</text>
+				<text x="34" y="142" class="cov-axis-lbl" text-anchor="start">0</text>
+				<text x="221" y="142" class="cov-axis-lbl" text-anchor="middle">{ fmt.Sprintf("%d itens", totalTracked/2) }</text>
+				<text x="408" y="142" class="cov-axis-lbl" text-anchor="end">{ fmt.Sprintf("%d", totalTracked) }</text>
+				<polygon points={ curveAreaPoints(curve) } class={ templ.KV("cov-curve-area-word", kind == "words"), templ.KV("cov-curve-area-hanzi", kind != "words") }></polygon>
+				<polyline points={ curvePolylinePoints(curve) } fill="none" class={ templ.KV("cov-curve-line-word", kind == "words"), templ.KV("cov-curve-line-hanzi", kind != "words") }></polyline>
+				<line x1={ fmt.Sprintf("%.1f", userX) } y1="126" x2={ fmt.Sprintf("%.1f", userX) } y2={ fmt.Sprintf("%.1f", userY) } class="cov-user-drop"></line>
+				<circle cx={ fmt.Sprintf("%.1f", userX) } cy={ fmt.Sprintf("%.1f", userY) } r="5" class="cov-user-dot">
+					<title>{ fmt.Sprintf("Você hoje: %d itens dominados · %s do corpus", knownCount, formatCovPct(knownPct)) }</title>
+				</circle>
+			</svg>
+			<p class="cov-zipf-caption">
+				O ponto dourado marca sua posição atual (<strong>{ fmt.Sprintf("%d", knownCount) }</strong> dominados = <strong>{ formatCovPct(knownPct) }</strong>).
+				Quanto mais cedo você aprende os itens do topo da curva, maior o salto por card.
+			</p>
+		</section>
+
+		<section class="card">
+			<div class="fsrs-panel-head" style="margin-bottom: 10px;">
+				<h2 class="card-title" style="margin: 0;">Marcos de Leitura</h2>
+				<span class="badge hsk">{ currentMS.TitlePT }</span>
+			</div>
+			<div class="cov-milestones">
+				for _, m := range milestones {
+					<div class={ "cov-ms-row", templ.KV("is-reached", m.Reached) }>
+						<div class="cov-ms-head">
+							<span class="cov-ms-title">
+								if m.Reached {
+									<span class="cov-ms-check">✓</span>
+								} else {
+									<span class="cov-ms-dot">○</span>
+								}
+								<strong>{ fmt.Sprintf("%.0f%%", m.TargetPct) }</strong> · { m.TitlePT }
+							</span>
+							<span class="cov-ms-rem">
+								if m.Reached {
+									Alcançado
+								} else {
+									faltam { formatCovPct(m.RemainingPct) }
+								}
+							</span>
+						</div>
+						<div class="cov-meter-track is-sm">
+							<div class={ "cov-meter-fill", templ.KV("is-reached", m.Reached), templ.KV("is-hanzi", !m.Reached && kind != "words"), templ.KV("is-word", !m.Reached && kind == "words") } style={ formatPctWidth(m.ProgressPct) }></div>
+						</div>
+						<div class="cov-ms-sub">{ m.SubtitlePT }</div>
+					</div>
+				}
+			</div>
+		</section>
+	</div>
+
+	<section class="card" style="margin-bottom: 16px;">
+		<h2 class="card-title" style="margin-bottom: 10px;">Progresso por Faixa de Frequência</h2>
+		<div class="cov-bands-grid">
+			for _, b := range bands {
+				<div class="cov-band-card">
+					<div class="cov-band-top">
+						<strong>{ b.Label }</strong>
+						<span class="badge">vale { formatCovPct(b.BandWeightPct) }</span>
+					</div>
+					<div class="cov-band-mid">
+						<span>{ fmt.Sprintf("%d / %d", b.KnownItems, b.TotalItems) }</span>
+						<span class={ templ.KV("num-learn", kind != "words"), templ.KV("num-new", kind == "words") }>{ formatCovPct(b.CompletionPct) }</span>
+					</div>
+					<div class="cov-meter-track is-sm">
+						<div class={ "cov-meter-fill", templ.KV("is-hanzi", kind != "words"), templ.KV("is-word", kind == "words") } style={ formatPctWidth(b.CompletionPct) }></div>
+					</div>
+					<div class="cov-band-foot">
+						<span>Contribui <strong>{ formatCovPct(b.KnownWeightPct) }</strong></span>
+						if b.LearningItems > 0 {
+							<span>{ fmt.Sprintf("%d estudando", b.LearningItems) }</span>
+						}
+					</div>
+				</div>
+			}
+		</div>
+	</section>
+
+	<section class="card" style="margin-bottom: 16px;">
+		<div class="cov-impact-head">
+			<div>
+				<h2 class="card-title" style="margin: 0 0 2px;">
+					if kind == "words" {
+						Palavras de Maior Impacto (Próximas a Dominar)
+					} else {
+						Hanzi de Maior Impacto (Próximos a Dominar)
+					}
+				</h2>
+				<p style="margin: 0; font-size: 12.5px; color: var(--muted);">
+					Ordenados por frequência real: aprender os 10 próximos novos itens destrava cerca de <strong>+{ formatSharePct(next10GainPct) }</strong> do corpus.
+				</p>
+			</div>
+			<form hx-post="/coverage/unlock-top" hx-target="#coverage-content" hx-swap="outerHTML">
+				<input type="hidden" name="kind" value={ kind }/>
+				<input type="hidden" name="tab" value={ kind }/>
+				<input type="hidden" name="profile" value={ profile }/>
+				<input type="hidden" name="count" value="10"/>
+				<button class="btn btn-primary btn-sm" type="submit">
+					if kind == "words" {
+						＋ Estudar Top 10 Palavras
+					} else {
+						＋ Estudar Top 10 Hanzi
+					}
+				</button>
+			</form>
+		</div>
+
+		if len(topMissing) == 0 {
+			<p style="color: var(--muted); font-size: 13px; margin: 12px 0 0;">Você já dominou todos os itens rastreados nesta categoria!</p>
+		} else {
+			<div class="cov-impact-list">
+				for _, item := range topMissing {
+					<div class="cov-impact-row">
+						<span class="cov-rank">#{ fmt.Sprintf("%d", item.Rank) }</span>
+						<a class="cov-glyph-link" href={ templ.SafeURL("/dictionary?q=" + url.QueryEscape(item.Text)) } title="Abrir no Dicionário Pleco">
+							{ item.Text }
+						</a>
+						<div class="cov-item-info">
+							<div class="cov-item-line">
+								if item.Pinyin != "" {
+									<span class="cov-item-pinyin">{ item.Pinyin }</span>
+								}
+								if item.HSKLevel > 0 {
+									<span class="badge hsk">{ hskTag(item.HSKLevel) }</span>
+								}
+								<span class={ "cov-status-pill", fmt.Sprintf("is-%s", item.CardStatus) }>{ covStatusLabel(item.CardStatus) }</span>
+							</div>
+							if item.Meaning != "" {
+								<div class="cov-item-meaning">{ item.Meaning }</div>
+							}
+						</div>
+						<div class="cov-share-col">
+							<strong>{ formatSharePct(item.SharePct) }</strong>
+							<span>das vezes</span>
+						</div>
+						<div class="cov-action-col">
+							if item.CardStatus == "untracked" {
+								<form hx-post="/coverage/unlock-top" hx-target="#coverage-content" hx-swap="outerHTML">
+									<input type="hidden" name="kind" value={ kind }/>
+									<input type="hidden" name="tab" value={ kind }/>
+									<input type="hidden" name="profile" value={ profile }/>
+									<input type="hidden" name="item" value={ item.Text }/>
+									<button class="btn btn-blue btn-sm" type="submit">＋ Estudar</button>
+								</form>
+							} else {
+								<a class="btn btn-ghost btn-sm" href={ templ.SafeURL("/dictionary?q=" + url.QueryEscape(item.Text)) }>Ver</a>
+							}
+						</div>
+					</div>
+				}
+			</div>
+		}
+	</section>
+
+	if len(topKnown) > 0 {
+		<section class="card">
+			<h2 class="card-title" style="margin-bottom: 10px;">Seus Pilares (Mais frequentes que você já domina)</h2>
+			<div class="cov-pillars-grid">
+				for _, item := range topKnown {
+					<a class="cov-pillar-chip" href={ templ.SafeURL("/dictionary?q=" + url.QueryEscape(item.Text)) } title={ fmt.Sprintf("#%d · %s · aparece %s das vezes", item.Rank, item.Pinyin, formatSharePct(item.SharePct)) }>
+						<span class="cov-pillar-rank">#{ fmt.Sprintf("%d", item.Rank) }</span>
+						<strong>{ item.Text }</strong>
+						<span class="cov-pillar-pct">{ formatSharePct(item.SharePct) }</span>
+					</a>
+				}
+			</div>
+		</section>
+	}
+}

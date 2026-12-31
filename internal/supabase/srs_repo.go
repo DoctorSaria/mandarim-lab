@@ -88,6 +88,7 @@ type CollectionItem struct {
 	State          domain.FSRSState
 	Stability      float64
 	Reps           int32
+	Lapses         int32
 	DueAt          time.Time
 	GateBlocked    bool
 	MissingHanzi   []string
@@ -1012,6 +1013,7 @@ func ListUserCards(ctx context.Context, pool *pgxpool.Pool, userID, search, filt
 			c.state::text,
 			c.stability,
 			c.reps,
+			c.lapses,
 			c.due_at,
 			COALESCE((
 				SELECT array_agg(DISTINCT vhm.hanzi_char)
@@ -1066,7 +1068,7 @@ func ListUserCards(ctx context.Context, pool *pgxpool.Pool, userID, search, filt
 		if err := rows.Scan(
 			&it.CardID, &subj, &facet,
 			&it.DisplayText, &it.Traditional, &it.Pinyin, &it.MeaningPreview, &it.PoSTags,
-			&state, &it.Stability, &it.Reps, &it.DueAt, &it.MissingHanzi,
+			&state, &it.Stability, &it.Reps, &it.Lapses, &it.DueAt, &it.MissingHanzi,
 		); err != nil {
 			return nil, fmt.Errorf("falha ao ler item da coleção: %w", err)
 		}

@@ -14,9 +14,11 @@ export const LENS_ITEMS = [
   { id: "hanzi_logic", icon: "汉字", label: "Lógica dos Hanzi", desc: "Como cada caractere forma a palavra" },
   { id: "examples_i1", icon: "🔄", label: "Exemplos i+1", desc: "Frases curtas para aprovar e salvar" },
   { id: "naturalize", icon: "✍️", label: "Naturalizar", desc: "Avaliar e naturalizar sua frase" },
+  { id: "create_lesson", icon: "🎓", label: "Virar aula do curso", desc: "Gera e salva lição completa" },
 ];
 
 const EXAMPLE_BLOCK_RE = /:::example\s*\n([\s\S]*?)\n:::/g;
+const LESSON_BLOCK_RE = /:::lesson\s*\n([\s\S]*?)\n:::/g;
 
 export function isGeminiBaseURL(baseURL) {
   return String(baseURL || "").toLowerCase().includes("generativelanguage.googleapis.com");
@@ -28,7 +30,29 @@ export function geminiThinkingLevel(model, responseMode = "concise") {
 }
 
 export function stripExampleBlocks(text) {
-  return String(text || "").replace(EXAMPLE_BLOCK_RE, "").replace(/\n{3,}/g, "\n\n").trim();
+  return String(text || "")
+    .replace(EXAMPLE_BLOCK_RE, "")
+    .replace(LESSON_BLOCK_RE, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+export function parseTutorLessons(text) {
+  const out = [];
+  const raw = String(text || "");
+  LESSON_BLOCK_RE.lastIndex = 0;
+  let m;
+  while ((m = LESSON_BLOCK_RE.exec(raw)) !== null) {
+    let body = String(m[1] || "").trim();
+    body = body.replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
+    try {
+      const parsed = JSON.parse(body);
+      if (parsed && parsed.title && parsed.summary) out.push(parsed);
+    } catch {
+      // ignore partial chunks while streaming
+    }
+  }
+  return out;
 }
 
 export function parseTutorExamples(text) {
@@ -67,6 +91,8 @@ function lensGuide(lens) {
       return "Gere 3 frases curtas, naturais e úteis reutilizando a palavra em foco (ou o padrão da frase), preferindo vocabulário simples/i+1. Use sempre blocos :::example ... :::.";
     case "naturalize":
       return "Avalie e naturalize a frase do usuário: diga o que está bom, corrija escolhas/ordem e mostre uma versão mais natural (Putonghua).";
+    case "create_lesson":
+      return "Crie uma aula completa e memorável para o Curso de Gramática sobre este ponto/dúvida, incluindo sub-usos, 3 a 4 exemplos Putonghua com Pinyin e PT-BR, armadilha e 1-2 perguntas de quiz. SEMPRE emita o bloco :::lesson {JSON} :::.";
     default:
       return "";
   }
@@ -115,6 +141,12 @@ pt: <tradução PT-BR>
 :::`);
   }
 
+  parts.push(`
+- PODER ESPECIAL — Criar aulas para o Curso de Gramática: sempre que o usuário pedir para criar uma aula, lição ou salvar um padrão no curso, inclua exatamente UM bloco :::lesson ... ::: com JSON válido:
+:::lesson
+{"title":"Título claro em PT-BR","track":"particles|complements|structures|traps|pronunciation|custom","hsk_level":2,"pattern":"Fórmula/molde curto","summary":"Explicação clara em PT-BR","uses":[{"label":"Uso 1","detail":"Explicação"}],"examples":[{"zh":"例句简体字。","pinyin":"Lìjù jiǎntǐzì.","pt":"Tradução em PT-BR.","note":"Nota prática."}],"pitfall":"Armadilha comum","quiz":[{"prompt":"Pergunta curta?","options":["A","B","C"],"answer":0,"explain":"Explicação."}],"tags":["tag1","tag2"]}
+:::`);
+
   if (sentence || word || hanzi) {
     parts.push("\n---\nÂncora enviada explicitamente:");
     if (scopeLabel) parts.push(`Escopo: ${scopeLabel}`);
@@ -146,6 +178,8 @@ export function defaultTutorUserPrompt(lens, sentence, word, hanzi, question = "
       return `🔄 Exemplos i+1 com「${target || sent}」`;
     case "naturalize":
       return `✍️ Avaliar e naturalizar: ${sent || target}`;
+    case "create_lesson":
+      return `🎓 Criar aula do curso sobre「${target || sent}」`;
     default:
       return sent || target;
   }

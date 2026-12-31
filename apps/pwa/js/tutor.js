@@ -1,6 +1,7 @@
 import { escapeHTML, makeUUID } from "./config.js";
 import { idbGetAll, idbGetAllByIndex, idbGetMeta, idbPut, idbSetMeta } from "./idb.js";
 import { callSupabaseRPC } from "./supabase.js";
+import { GRAMMAR_LESSON, saveLearningLibraryItem } from "./learning.js";
 import {
   DEFAULT_GEMINI_BASE_URL,
   DEFAULT_TUTOR_MODEL,
@@ -9,6 +10,7 @@ import {
   buildTutorSystemPrompt,
   defaultTutorUserPrompt,
   parseTutorExamples,
+  parseTutorLessons,
   streamTutorReplyWithCallback,
   stripExampleBlocks,
 } from "./tutor_prompts.js";
@@ -237,6 +239,26 @@ export function initTutorModule({ onOpenTab, onSyncRequested } = {}) {
         </div>
       </div>`
       )
+      .join("");
+  }
+
+  function renderLessonCards(lessons) {
+    if (!lessons.length) return "";
+    return lessons
+      .map((l) => {
+        const enc = encodeURIComponent(JSON.stringify(l));
+        return `
+      <div class="tutor-ex-card tutor-lesson-card">
+        <div class="tutor-ex-head">
+          <span class="badge" style="border-color:rgba(167,139,250,0.55); color:#ddd6fe;">🎓 Nova Aula p/ Curso</span>
+          ${l.hsk_level ? `<span class="badge">HSK ${l.hsk_level === 7 ? "7-9" : l.hsk_level}</span>` : ""}
+        </div>
+        <div style="font-size:14px; font-weight:800; color:#f8fafc; margin:3px 0 2px;">${escapeHTML(l.title)}</div>
+        ${l.pattern ? `<div style="font-size:11.5px; color:#93c5fd;">${escapeHTML(l.pattern)}</div>` : ""}
+        <div style="font-size:12px; color:#cbd5e1; margin:4px 0 6px;">${escapeHTML(l.summary)}</div>
+        <button type="button" class="btn btn-primary btn-sm" data-pwa-save-lesson="${enc}">🎓 Salvar Aula no Curso</button>
+      </div>`;
+      })
       .join("");
   }
 
@@ -503,10 +525,12 @@ export function initTutorModule({ onOpenTab, onSyncRequested } = {}) {
             : activeMessages.map((m) => {
                 const isU = m.role === "user";
                 const exs = !isU && !m._streaming ? parseTutorExamples(m.content) : [];
+                const lns = !isU && !m._streaming ? parseTutorLessons(m.content) : [];
                 return `
                   <div class="pwa-charai-msg ${isU ? "is-user" : "is-assistant"}">
                     <div class="pwa-charai-msg-body" data-pleco-source>${m.content ? renderClickableCJK(m.content) : "…"}</div>
                     ${exs.length ? `<div class="tutor-msg-examples">${renderExampleCards(exs, th?.anchor_word || "", activeThreadID)}</div>` : ""}
+                    ${lns.length ? `<div class="tutor-msg-examples">${renderLessonCards(lns)}</div>` : ""}
                     ${!isU && m.model ? `<div class="pwa-charai-msg-actions"><span class="pwa-charai-model">${escapeHTML(m.model)}</span></div>` : ""}
                   </div>`;
               }).join("")}
@@ -724,6 +748,26 @@ export function initTutorModule({ onOpenTab, onSyncRequested } = {}) {
       return;
     }
 
+    const saveLesson = e.target.closest("[data-pwa-save-lesson]");
+    if (saveLesson) {
+      saveLesson.disabled = true;
+      try {
+        const l = JSON.parse(decodeURIComponent(saveLesson.dataset.pwaSaveLesson));
+        const id = makeUUID();
+        await saveLearningLibraryItem(GRAMMAR_LESSON, id, {
+          ...l,
+          id,
+          source: "tutor_ai",
+          created_at: nowISO(),
+        });
+        saveLesson.textContent = "✓ Aula salva no Curso!";
+        onSyncRequested?.();
+      } catch {
+        saveLesson.disabled = false;
+      }
+      return;
+    }
+
     const delEx = e.target.closest("[data-pwa-del-ex]");
     if (delEx) {
       delEx.disabled = true;
@@ -807,6 +851,7 @@ export function initTutorModule({ onOpenTab, onSyncRequested } = {}) {
     sync,
     pendingCount,
     setPlecoContext,
+    getConfig: () => config,
     openOptions: async () => {
       await loadLocal();
       showOptions = true;

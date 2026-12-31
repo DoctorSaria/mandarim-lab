@@ -1,5 +1,5 @@
 /* Mandarim Lab Standalone PWA Service Worker (GitHub Pages + Direct Supabase Audio Cache) */
-const SHELL_CACHE = "mlab-pwa-shell-v25";
+const SHELL_CACHE = "mlab-pwa-shell-v28";
 const AUDIO_CACHE = "mlab-audio-v1";
 
 const PRECACHE_URLS = [
@@ -25,6 +25,10 @@ const PRECACHE_URLS = [
   "./js/tutor_prompts.js",
   "./js/tutor.js",
   "./js/app.js",
+  "./js/coverage.js",
+  "./js/grammar.js",
+  "./data/frequency_corpus.json",
+  "./data/grammar_course.json",
   "./config.js",
   "./wasm/wasm_exec.js",
   "./wasm/fsrs.wasm",

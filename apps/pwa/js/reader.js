@@ -2,6 +2,7 @@ import { $, escapeHTML, makeUUID, POS_LABELS } from "./config.js";
 import { idbGetAll } from "./idb.js";
 import { listLearningLibrary, READER_TEXT, saveLearningLibraryItem } from "./learning.js";
 import { toSimplified } from "./trad2simp.js";
+import { formatFreqBadgeHTML, getHanziFreq, loadFrequencyCorpus } from "./coverage.js";
 
 const PRESETS = [
   {
@@ -22,6 +23,7 @@ const PRESETS = [
 ];
 
 export function initReaderModule({ getKnowledge, playAudio, mineHanzi, mineVocab, onLibraryChange }) {
+  loadFrequencyCorpus().catch(() => {});
   let pinyinMode = "unknown"; // "unknown" | "all" | "none"
   let currentTitle = PRESETS[0].title;
   let currentBody = PRESETS[0].body;
@@ -172,7 +174,7 @@ export function initReaderModule({ getKnowledge, playAudio, mineHanzi, mineVocab
           ${active.hanzi
             .map((h) =>
               `<div class="card" style="padding:8px;">
-                <strong>${escapeHTML(h.literal)}</strong> ${escapeHTML(h.pinyin)}
+                <strong>${escapeHTML(h.literal)}</strong> ${escapeHTML(h.pinyin)} ${formatFreqBadgeHTML(getHanziFreq(h.literal))}
                 ${h.meaning ? `<div>${escapeHTML(h.meaning)}</div>` : ""}
                 ${h.radical || h.decomposition ? `<small>${[h.radical, h.decomposition].filter(Boolean).map(escapeHTML).join(" · ")}</small>` : ""}
                 <div>${h.hasCard

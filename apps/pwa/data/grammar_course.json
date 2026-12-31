@@ -1,0 +1,901 @@
+{
+  "tracks": [
+    {
+      "id": "particles",
+      "icon": "🧩",
+      "title": "Partículas & Aspectos",
+      "subtitle": "O ritmo do tempo, da posse e do tom na frase chinesa"
+    },
+    {
+      "id": "complements",
+      "icon": "🧭",
+      "title": "Complementos",
+      "subtitle": "Direção, resultado, potencial e extensões metafóricas como 起来"
+    },
+    {
+      "id": "structures",
+      "icon": "🏗️",
+      "title": "Estruturas & Conectivos",
+      "subtitle": "Moldes essenciais para montar frases naturais e avançadas"
+    },
+    {
+      "id": "traps",
+      "icon": "⚠️",
+      "title": "Pegadinhas & Falsos Amigos",
+      "subtitle": "Caracteres camaleão (tipo 家), duplas traiçoeiras e dúvidas frequentes"
+    },
+    {
+      "id": "pronunciation",
+      "icon": "🔊",
+      "title": "Classificadores, Números & Putonghua",
+      "subtitle": "Contagem natural, sandhi de tons e fala real da China Continental"
+    },
+    {
+      "id": "custom",
+      "icon": "🤖",
+      "title": "Aulas Criadas (Gemini / Você)",
+      "subtitle": "Aulas geradas sob medida a partir das suas dúvidas reais"
+    }
+  ],
+  "lessons": [
+    {
+      "id": "particles-le",
+      "track": "particles",
+      "order": 1,
+      "hsk_level": 1,
+      "title": "了 — Ação concluída vs mudança de estado",
+      "pattern": "Verbo + 了 + Objeto  |  Frase + 了",
+      "summary": "了 não significa simplesmente 'passado'. Ele marca que uma ação foi concluída (了1, colado no verbo) ou que uma situação mudou (了2, no fim da frase).",
+      "uses": [
+        { "label": "了1 · Ação concluída", "detail": "Logo após o verbo. Costuma exigir quantidade ou objeto específico (ex.: 买了一本书). Pode ocorrer no passado, presente ou futuro ('quando eu comer, eu vou')." },
+        { "label": "了2 · Mudança de estado / Novidade", "detail": "No final da frase. Indica 'agora ficou assim' ou 'a situação mudou' (ex.: 下雨了 = começou a chover / está chovendo agora)." },
+        { "label": "Duplo 了 (Verbo + 了 + Quant. + 了)", "detail": "Indica que a ação começou no passado e continua até agora: 我学了两年中文了 (já faz 2 anos que estudo e ainda estudo)." }
+      ],
+      "examples": [
+        { "zh": "我买了一本中文书。", "pinyin": "Wǒ mǎile yì běn Zhōngwén shū.", "pt": "Comprei um livro de chinês.", "note": "了1: ação concluída com objeto quantificado (一本书)." },
+        { "zh": "下雨了，快带伞！", "pinyin": "Xià yǔ le, kuài dài sǎn!", "pt": "Começou a chover, pega o guarda-chuva!", "note": "了2: mudança de estado no tempo." },
+        { "zh": "太好了，你来了！", "pinyin": "Tài hǎo le, nǐ lái le!", "pt": "Que bom, você chegou!", "note": "了2 expressando situação nova." }
+      ],
+      "pitfall": "Não use 了 em fatos habituais no passado ('eu ia lá todo dia') nem para negar! Para negar uma ação que não aconteceu, troque 了 por 没(有): 我没买书 (NUNCA 我没买了书).",
+      "quiz": [
+        {
+          "prompt": "Qual frase significa 'Eu NÃO comprei café'?",
+          "options": ["我没买咖啡。", "我没买了咖啡。", "我不买咖啡了。"],
+          "answer": 0,
+          "explain": "Na negação com 没(有), o 了1 é removido. 不……了 significa 'não faço mais' (mudança de hábito)."
+        }
+      ],
+      "tags": ["了", "aspecto", "passado", "mudança"],
+      "source": "builtin"
+    },
+    {
+      "id": "particles-dede",
+      "track": "particles",
+      "order": 2,
+      "hsk_level": 2,
+      "title": "的 · 得 · 地 — Os três 'de'",
+      "pattern": "Modificador + 的 + Subst. | Verbo + 得 + Adv. | Adv. + 地 + Verbo",
+      "summary": "Todos soam 'de' em tom neutro, mas cada um aponta para um tipo de palavra diferente.",
+      "uses": [
+        { "label": "的 (branco / alvo)", "detail": "Antes de substantivos: posse, característica ou descrição (我的书, 红色的车)." },
+        { "label": "得 (obter)", "detail": "Depois do verbo para avaliar COMO a ação é feita (跑得快 = corre rápido)." },
+        { "label": "地 (terra)", "detail": "Antes do verbo para dizer DE QUE MODO alguém age (认真地听 = ouvir com atenção)." }
+      ],
+      "examples": [
+        { "zh": "他是一个认真的学生。", "pinyin": "Tā shì yí gè rènzhēn de xuésheng.", "pt": "Ele é um aluno dedicado.", "note": "的 liga adjetivo ao substantivo 学生." },
+        { "zh": "她说汉语说得很流利。", "pinyin": "Tā shuō Hànyǔ shuō de hěn liúlì.", "pt": "Ela fala mandarim muito fluentemente.", "note": "得 avalia o desempenho depois do verbo." },
+        { "zh": "孩子开心地笑了。", "pinyin": "Háizi kāixīn de xiào le.", "pt": "A criança sorriu feliz.", "note": "地 transforma 开心地 em advérbio antes de 笑." }
+      ],
+      "pitfall": "Com verbo + objeto antes de 得, repita o verbo ou jogue o objeto para a frente: 我写汉字写得慢 (ou 我汉字写得慢), nunca 我写汉字得慢.",
+      "quiz": [
+        {
+          "prompt": "Complete: 他跑___很快。",
+          "options": ["的", "得", "地"],
+          "answer": 1,
+          "explain": "Depois do verbo (跑) avaliando a velocidade, usamos 得."
+        }
+      ],
+      "tags": ["的", "得", "地", "partículas"],
+      "source": "builtin"
+    },
+    {
+      "id": "particles-zhe",
+      "track": "particles",
+      "order": 3,
+      "hsk_level": 2,
+      "title": "着 — Estado contínuo e cena de fundo",
+      "pattern": "Verbo + 着  |  V1 + 着 + V2",
+      "summary": "着 mostra que uma ação ou estado permanece 'congelado' em andamento — muito diferente de 正在 (ação dinâmica acontecendo agora).",
+      "uses": [
+        { "label": "Estado resultante mantido", "detail": "门开着 (a porta está aberta), 灯亮着 (a luz está acesa), 穿着黑衣服 (está vestindo roupa preta)." },
+        { "label": "Duas ações simultâneas (V1着V2)", "detail": "A primeira serve de modo/plano de fundo para a segunda: 听着音乐学习 (estudar ouvindo música)." },
+        { "label": "Existência em um lugar", "detail": "桌子上放着一本书 (sobre a mesa há um livro posto)." }
+      ],
+      "examples": [
+        { "zh": "门开着，请进吧。", "pinyin": "Mén kāizhe, qǐng jìn ba.", "pt": "A porta está aberta, pode entrar.", "note": "Descreve o estado, não o ato de abrir." },
+        { "zh": "他笑着说：“没关系。”", "pinyin": "Tā xiàozhe shuō: \"Méi guānxi.\"", "pt": "Ele disse sorrindo: 'Não tem problema.'", "note": "V1着V2: sorrindo enquanto fala." },
+        { "zh": "墙上挂着一幅画。", "pinyin": "Qiáng shang guàzhe yì fú huà.", "pt": "Há um quadro pendurado na parede.", "note": "Lugar + V着 + algo." }
+      ],
+      "pitfall": "Atenção à leitura: em 看着 (olhando), 着 se lê zhe. Mas quando vira 'acertar / pegar fogo / dormir' (睡着 shuìzháo, 着急 zháojí), lê-se zháo!",
+      "quiz": [
+        {
+          "prompt": "Qual frase significa 'Ele gosta de caminhar ouvindo música'?",
+          "options": ["他喜欢听着音乐走路。", "他喜欢听了音乐走路。", "他喜欢听过音乐走路。"],
+          "answer": 0,
+          "explain": "V1着V2 liga uma ação simultânea de fundo (ouvindo) à ação principal (caminhar)."
+        }
+      ],
+      "tags": ["着", "estado", "simultâneo"],
+      "source": "builtin"
+    },
+    {
+      "id": "particles-guo",
+      "track": "particles",
+      "order": 4,
+      "hsk_level": 2,
+      "title": "过 — Experiência passada ('já vivi isso')",
+      "pattern": "Verbo + 过 (+ Objeto)  |  没 + Verbo + 过",
+      "summary": "过 marca que alguém já teve a experiência de fazer algo pelo menos uma vez na vida — e normalmente não está mais naquele estado agora.",
+      "uses": [
+        { "label": "Experiência de vida", "detail": "我去过中国 (já fui à China — e já voltei)." },
+        { "label": "Negação com 没", "detail": "Diferente de 了, na negação você MANTÉM o 过: 我没去过中国 (nunca fui à China)." },
+        { "label": "Contraste com 了", "detail": "他去了北京 (foi a Pequim — talvez ainda esteja lá) vs 他去过北京 (já esteve em Pequim antes)." }
+      ],
+      "examples": [
+        { "zh": "你吃过北京烤鸭吗？", "pinyin": "Nǐ chīguo Běijīng kǎoyā ma?", "pt": "Você já comeu pato de Pequim?", "note": "Pergunta de experiência." },
+        { "zh": "我从来没学过法语。", "pinyin": "Wǒ cónglái méi xuéguo Fǎyǔ.", "pt": "Eu nunca estudei francês.", "note": "从来没 + V + 过 enfatiza 'nunca'." },
+        { "zh": "这部电影我看过两遍。", "pinyin": "Zhè bù diànyǐng wǒ kànguo liǎng biàn.", "pt": "Já assisti a esse filme duas vezes.", "note": "Combina bem com 次/遍." }
+      ],
+      "pitfall": "Não use 过 para ações únicas de rotina recente como 'tomei café hoje de manhã' (use 了: 今天早上我喝了咖啡).",
+      "quiz": [
+        {
+          "prompt": "Como dizer 'Eu nunca fui ao Japão'?",
+          "options": ["我没去过日本。", "我没去日本过。", "我不去过日本。"],
+          "answer": 0,
+          "explain": "Negação de experiência é sempre 没(有) + Verbo + 过."
+        }
+      ],
+      "tags": ["过", "experiência", "aspecto"],
+      "source": "builtin"
+    },
+    {
+      "id": "particles-modal",
+      "track": "particles",
+      "order": 5,
+      "hsk_level": 1,
+      "title": "吗 · 呢 · 吧 · 啊 — O tom emocional do fim da frase",
+      "pattern": "Frase + Partícula Modal",
+      "summary": "Em vez de depender só de entonação, o mandarim coloca pequenas partículas no final da frase para indicar pergunta, sugestão, surpresa ou suavização.",
+      "uses": [
+        { "label": "吗 (ma) · Pergunta sim/não", "detail": "Transforma qualquer afirmação em pergunta fechada (你是学生吗？)." },
+        { "label": "呢 (ne) · 'E quanto a…?' / Foco", "detail": "Devolve a pergunta (我很好，你呢？), pergunta 'cadê?' (我的手机呢？) ou destaca ação em andamento (他在睡觉呢)." },
+        { "label": "吧 (ba) · Sugestão / Suposição", "detail": "Convite leve (走吧 = bora!), pedido suave ou palpite (你是巴西人吧？ = você é brasileiro, né?)." },
+        { "label": "啊 (a) · Emoção / Atenção", "detail": "Deixa a fala mais calorosa, surpresa ou enfática (好漂亮啊! / 快点啊!)." }
+      ],
+      "examples": [
+        { "zh": "我们一起去吃饭吧！", "pinyin": "Wǒmen yìqǐ qù chīfàn ba!", "pt": "Vamos comer juntos!", "note": "吧 transforma em convite amigável." },
+        { "zh": "我的钥匙呢？你看见了吗？", "pinyin": "Wǒ de yàoshi ne? Nǐ kànjiàn le ma?", "pt": "Cadê minha chave? Você viu?", "note": "呢 para localizar + 吗 pergunta sim/não." },
+        { "zh": "今天真冷啊！", "pinyin": "Jīntiān zhēn lěng a!", "pt": "Hoje está muito frio mesmo!", "note": "啊 dá expressividade." }
+      ],
+      "pitfall": "NUNCA coloque 吗 em uma pergunta que já tem palavra interrogativa (什么, 哪, 谁, 怎么) ou padrão A不A (去不去). Diga 你叫什么名字？ e não 你叫什么名字吗？",
+      "quiz": [
+        {
+          "prompt": "Qual frase está CORRETA?",
+          "options": ["你要喝什么吗？", "你要喝什么？", "你喝不喝茶吗？"],
+          "answer": 1,
+          "explain": "Já existe 什么 na frase, então 吗 não pode entrar."
+        }
+      ],
+      "tags": ["吗", "呢", "吧", "啊", "modais"],
+      "source": "builtin"
+    },
+    {
+      "id": "particles-bu-mei",
+      "track": "particles",
+      "order": 6,
+      "hsk_level": 1,
+      "title": "不 vs 没(有) — Qual negação escolher?",
+      "pattern": "不 + vontade/hábito/adjetivo  |  没(有) + passado/posse",
+      "summary": "A diferença central é intenção/fato geral (不) versus ocorrência/posse real (没).",
+      "uses": [
+        { "label": "不 (bù) · Hábito, vontade, adjetivo e futuro", "detail": "我不想去 (não quero ir), 我不喝咖啡 (não tomo café por hábito), 今天不冷 (hoje não está frio), 他不是医生 (não é médico)." },
+        { "label": "没(有) (méi) · Posse e ação que não ocorreu", "detail": "我没有钱 (não tenho dinheiro), 昨天我没去 (ontem eu não fui), 他还没来 (ele ainda não chegou)." },
+        { "label": "Verbos de estado especiais", "detail": "是 e 知道 quase sempre negam com 不 (不是, 不知道); 有 SEMPRE nega com 没 (没有, nunca 不有)." }
+      ],
+      "examples": [
+        { "zh": "我昨天没吃早饭。", "pinyin": "Wǒ zuótiān méi chī zǎofàn.", "pt": "Ontem não tomei café da manhã.", "note": "Fato objetivo que não ocorreu." },
+        { "zh": "我平时不吃甜食。", "pinyin": "Wǒ píngshí bù chī tiánshí.", "pt": "Normalmente não como doces.", "note": "Hábito/escolha pessoal." },
+        { "zh": "我不知道他有没有时间。", "pinyin": "Wǒ bù zhīdào tā yǒu méi yǒu shíjiān.", "pt": "Não sei se ele tem tempo.", "note": "知道 usa 不; 有 sempre usa 没." }
+      ],
+      "pitfall": "Dizer 昨天我不去 soa como 'ontem eu recusei ir / não quis ir'. Para relatar simplesmente que não foi, use 昨天我没去.",
+      "quiz": [
+        {
+          "prompt": "Qual frase significa 'Ainda não jantei'?",
+          "options": ["我还不吃晚饭。", "我还没吃晚饭。", "我没不吃晚饭。"],
+          "answer": 1,
+          "explain": "'Ainda não' (ação que não ocorreu até agora) é sempre 还没 + verbo."
+        }
+      ],
+      "tags": ["不", "没", "没有", "negação"],
+      "source": "builtin"
+    },
+    {
+      "id": "comp-qilai",
+      "track": "complements",
+      "order": 1,
+      "hsk_level": 3,
+      "title": "起来 — Os 5 usos essenciais (muito além de 'levantar')",
+      "pattern": "V/Adj + 起来  |  V + 起 + Obj + 来",
+      "summary": "起来 literalmente significa 'subir em direção ao falante' (起 levantar + 来 vir), mas no mandarim real virou uma das ferramentas mais versáteis do idioma para início de ação, impressão, união e memória.",
+      "uses": [
+        { "label": "1 · Movimento físico para cima", "detail": "站起来 (levantar-se), 坐起来 (sentar-se estando deitado), 拿起来 (pegar/erguer algo)." },
+        { "label": "2 · Começar a acontecer (inceptivo)", "detail": "V/Adj + 起来 = 'começou a… / ficou…': 笑起来 (desatou a rir), 下雨了，天冷起来了 (começou a esfriar). Com objeto, ele entra no meio: 他唱起歌来 (começou a cantar)." },
+        { "label": "3 · Aparência / Impressão ('parece…')", "detail": "看起来 (parece visualmente), 听起来 (soa como), 闻起来 (cheira a), 吃起来 (tem gosto de): 听起来不错 (soa ótimo!)." },
+        { "label": "4 · Reunir / Guardar / Ocultar", "detail": "收起来 (guardar/recolher), 藏起来 (esconder), 联系起来 (conectar/relacionar), 统一起来 (unificar)." },
+        { "label": "5 · Puxar da memória / Resumo", "detail": "想起来 (lembrar-se de repente), 说起来 (falando nisso…): 我突然想起来他的名字了!" }
+      ],
+      "examples": [
+        { "zh": "这个计划听起来很不错！", "pinyin": "Zhège jìhuà tīng qǐlái hěn búcuò!", "pt": "Esse plano soa muito bom!", "note": "Uso 3: impressão sensorial (听起来)." },
+        { "zh": "大家一听就笑了起来。", "pinyin": "Dàjiā yì tīng jiù xiào le qǐlái.", "pt": "Todo mundo começou a rir assim que ouviu.", "note": "Uso 2: início súbito de ação (了 pode vir entre V e 起来)." },
+        { "zh": "我想不起来把钥匙放哪儿了。", "pinyin": "Wǒ xiǎng bu qǐlái bǎ yàoshi fàng nǎr le.", "pt": "Não consigo me lembrar onde deixei a chave.", "note": "Uso 5 + potencial: 想不起来 (não dá para lembrar)." },
+        { "zh": "把桌上的东西收起来吧。", "pinyin": "Bǎ zhuō shang de dōngxi shōu qǐlái ba.", "pt": "Guarde as coisas de cima da mesa.", "note": "Uso 4: reunir/guardar." }
+      ],
+      "pitfall": "Quando houver um objeto no uso inceptivo (começar a…), o objeto entra NO MEIO de 起 e 来: 说起汉语来 (começou a falar chinês), e NÃO 说起来汉语.",
+      "quiz": [
+        {
+          "prompt": "O que significa '他看起来很累'?",
+          "options": ["Ele levantou cansado.", "Ele parece muito cansado.", "Ele começou a olhar cansado."],
+          "answer": 1,
+          "explain": "看起来 é o uso de impressão/aparência: 'parece (olhando)'."
+        },
+        {
+          "prompt": "Onde vai o objeto 歌 em 'começou a cantar'?",
+          "options": ["唱起来歌了", "唱起歌来了", "歌唱起来了"],
+          "answer": 1,
+          "explain": "No uso inceptivo com objeto, usamos V + 起 + Objeto + 来 (唱起歌来了)."
+        }
+      ],
+      "tags": ["起来", "complemento", "看起来", "听起来", "想起来", "dúvida"],
+      "source": "builtin"
+    },
+    {
+      "id": "comp-xialai-xiaqu",
+      "track": "complements",
+      "order": 2,
+      "hsk_level": 3,
+      "title": "下来 vs 下去 — Continuação no tempo e fixação",
+      "pattern": "V/Adj + 下来  |  V/Adj + 下去",
+      "summary": "No tempo, 下来 traz o movimento DO passado ATÉ o presente (ou fixa/interrompe algo); 下去 leva DO presente PARA o futuro (continuar firme).",
+      "uses": [
+        { "label": "下来 · Do passado até agora", "detail": "坚持下来 (persistiu até aqui), 留下来 (ficou para trás/se preservou)." },
+        { "label": "下来 · Fixar / Desacelerar / Anotar", "detail": "记下来 (anotar para ficar registrado), 拍下来 (fotografar), 停下来 (parar), 安静下来 (se acalmar)." },
+        { "label": "下去 · Continuar dali em diante", "detail": "说下去 (continue falando!), 坚持下去 (continue persistindo!), 天越来越冷下去了 (vai continuar esfriando)." }
+      ],
+      "examples": [
+        { "zh": "请把这个地址记下来。", "pinyin": "Qǐng bǎ zhège dìzhǐ jì xiàlái.", "pt": "Por favor, anote esse endereço.", "note": "下来 fixa a informação no papel/celular." },
+        { "zh": "别停，继续说下去吧。", "pinyin": "Bié tíng, jìxù shuō xiàqù ba.", "pt": "Não pare, continue falando.", "note": "下去 projeta a ação adiante." },
+        { "zh": "他终于冷静下来了。", "pinyin": "Tā zhōngyú lěngjìng xiàlái le.", "pt": "Ele finalmente se acalmou.", "note": "Queda de agitação/intensidade." }
+      ],
+      "pitfall": "Não confunda 记下来 (anotar) com 记下去 (continuar anotando). 下来 encerra/registra; 下去 prolonga!",
+      "quiz": [
+        {
+          "prompt": "Para encorajar alguém a continuar estudando chinês no futuro:",
+          "options": ["坚持下来！", "坚持下去！", "坚持起来！"],
+          "answer": 1,
+          "explain": "下去 projeta continuidade do presente em diante."
+        }
+      ],
+      "tags": ["下来", "下去", "complemento", "direcional"],
+      "source": "builtin"
+    },
+    {
+      "id": "comp-chulai-chuqu",
+      "track": "complements",
+      "order": 3,
+      "hsk_level": 3,
+      "title": "出来 vs 出去 — Revelar, perceber e criar",
+      "pattern": "V + 出来  |  V + 出去",
+      "summary": "出来 significa literalmente 'sair vindo para cá', mas no sentido abstrato significa 'aparecer, vir à tona, ser identificado ou criado'.",
+      "uses": [
+        { "label": "Perceber / Identificar", "detail": "看出来 (perceber olhando), 听出来 (reconhecer pelo som), 猜出来 (adivinhar), 吃出来 (notar pelo sabor)." },
+        { "label": "Produzir / Fazer surgir", "detail": "写出来 (produzir por escrito), 做出来 (concluir/fabricar), 想出来 (ter uma ideia), 说出来 (colocar para fora/dizer)." },
+        { "label": "出去 · Sair para fora/longe", "detail": "走出去 (sair caminhando), 传出去 (espalhar/vazar para fora)." }
+      ],
+      "examples": [
+        { "zh": "我一眼就看出来是他。", "pinyin": "Wǒ yì yǎn jiù kàn chūlái shì tā.", "pt": "Bati o olho e reconheci que era ele.", "note": "看出来 = distinguir/perceber." },
+        { "zh": "你终于想出办法来了！", "pinyin": "Nǐ zhōngyú xiǎng chū bànfǎ lái le!", "pt": "Você finalmente pensou numa solução!", "note": "Objeto entre 出 e 来." },
+        { "zh": "别把这件事说出去。", "pinyin": "Bié bǎ zhè jiàn shì shuō chūqù.", "pt": "Não espalhe esse assunto por aí.", "note": "出去 = se afastar do grupo/local." }
+      ],
+      "pitfall": "看出来 (perceber) ≠ 看见 (ver fisicamente). 你看出来了吗？ pergunta 'você percebeu/sacou?'.",
+      "quiz": [
+        {
+          "prompt": "Qual frase significa 'Eu não consegui reconhecer a voz dele'?",
+          "options": ["我没听出来他的声音。", "我没听下去他的声音。", "我没听进来他的声音。"],
+          "answer": 0,
+          "explain": "听出来 indica identificar/reconhecer algo pelo som."
+        }
+      ],
+      "tags": ["出来", "出去", "看出来", "complemento"],
+      "source": "builtin"
+    },
+    {
+      "id": "comp-result",
+      "track": "complements",
+      "order": 4,
+      "hsk_level": 2,
+      "title": "Complementos de Resultado — 完 · 到 · 见 · 懂 · 好 · 错",
+      "pattern": "Verbo + Resultado (+ 了/过)",
+      "summary": "O mandarim cola um segundo verbo/adjetivo logo atrás do verbo principal para dizer o RESULTADO concreto da ação — sem usar duas frases.",
+      "uses": [
+        { "label": "完 (terminar)", "detail": "吃完 (terminar de comer), 看完 (terminar de ler/ver), 做完 (concluir tarefa)." },
+        { "label": "到 (alcançar / conseguir)", "detail": "找到 (achar), 买到 (conseguir comprar), 收到 (receber), 学到 (aprender algo concreto)." },
+        { "label": "见 (perceber pelos sentidos)", "detail": "看见 (ver), 听见 (ouvir) — opostos de 看 (olhar) e 听 (escutar)." },
+        { "label": "懂 / 好 / 错", "detail": "听懂 (entender ouvindo), 做好 (deixar pronto/bem feito), 写错 (escrever errado)." }
+      ],
+      "examples": [
+        { "zh": "作业我终于写完了！", "pinyin": "Zuòyè wǒ zhōngyú xiě wán le!", "pt": "Finalmente terminei a lição!", "note": "写 (escrever) + 完 (terminar)." },
+        { "zh": "我找了半天，没找到。", "pinyin": "Wǒ zhǎo le bàntiān, méi zhǎo dào.", "pt": "Procurei um tempão e não achei.", "note": "找 é procurar; 找到 é achar!" },
+        { "zh": "不好意思，我打错电话了。", "pinyin": "Bù hǎoyìsi, wǒ dǎ cuò diànhuà le.", "pt": "Desculpe, liguei para o número errado.", "note": "打错 = ligar/digitar errado." }
+      ],
+      "pitfall": "Negação de complemento de resultado usa 没(有), nunca 不: 我没听懂 (não entendi). Use 不 só com o complemento potencial (我听不懂 = não consigo entender).",
+      "quiz": [
+        {
+          "prompt": "Qual é a diferença entre 找 e 找到?",
+          "options": ["找 é achar; 找到 é procurar.", "找 é procurar; 找到 é conseguir achar.", "São sinônimos."],
+          "answer": 1,
+          "explain": "到 adiciona o resultado bem-sucedido à ação de procurar."
+        }
+      ],
+      "tags": ["resultado", "完", "到", "见", "懂", "错"],
+      "source": "builtin"
+    },
+    {
+      "id": "comp-potential",
+      "track": "complements",
+      "order": 5,
+      "hsk_level": 3,
+      "title": "Complemento Potencial — Verbo + 得 / 不 + Resultado",
+      "pattern": "V + 得 + R/D (consegue)  |  V + 不 + R/D (não consegue)",
+      "summary": "Enfiar 得 ou 不 entre o verbo e seu complemento diz se uma ação é possível ou impossível naquele momento — muito mais natural que ficar repetindo 不能.",
+      "uses": [
+        { "label": "Entendimento & Sentidos", "detail": "听得懂 / 听不懂 (entender / não entender ouvindo), 看不清楚 (não dá para ver direito)." },
+        { "label": "Capacidade física / Espaço", "detail": "吃得完 / 吃不完 (consegue / não consegue comer tudo), 放不下 (não cabe), 拿不动 (não aguenta carregar)." },
+        { "label": "了 (liǎo) — 'dar conta / conseguir'", "detail": "V + 不了 (bùliǎo) é super comum: 去不了 (não consigo ir), 忘不了 (não consigo esquecer)." }
+      ],
+      "examples": [
+        { "zh": "他语速太快，我听不懂。", "pinyin": "Tā yǔsù tài kuài, wǒ tīng bu dǒng.", "pt": "Ele fala rápido demais, não consigo entender.", "note": "听不懂 = não dá para entender ouvindo." },
+        { "zh": "太多了，我一个人吃不完。", "pinyin": "Tài duō le, wǒ yí gè rén chī bu wán.", "pt": "É demais, sozinho não consigo comer tudo.", "note": "吃不完." },
+        { "zh": "明天我有事，可能去不了。", "pinyin": "Míngtiān wǒ yǒu shì, kěnéng qù bu liǎo.", "pt": "Amanhã tenho compromisso, talvez não dê para ir.", "note": "了 aqui se lê liǎo!" }
+      ],
+      "pitfall": "Em 吃不了 (não consigo comer tudo / não suporto), 了 NÃO se lê 'le', e sim 'liǎo'. E na forma negativa potencial, NÃO entra 了 no fim.",
+      "quiz": [
+        {
+          "prompt": "Como dizer 'O carro é pequeno, não cabem 6 pessoas'?",
+          "options": ["坐不下六个人。", "没坐下六个人。", "坐得下六个人。"],
+          "answer": 0,
+          "explain": "坐不下 significa literalmente 'não há capacidade de sentar/caber'."
+        }
+      ],
+      "tags": ["potencial", "得", "不", "听不懂", "不了"],
+      "source": "builtin"
+    },
+    {
+      "id": "comp-double-obj",
+      "track": "complements",
+      "order": 6,
+      "hsk_level": 3,
+      "title": "Ordem com Complementos Direcionais Compostos",
+      "pattern": "V + 方向 + 地方 + 来/去  |  V + 方向 + 来/去 + Objeto",
+      "summary": "Quando você junta direção (上/下/进/出/回/过/起), 来/去 e um lugar ou objeto, a ordem do chinês é rígida — especialmente com lugares.",
+      "uses": [
+        { "label": "Com LUGAR (sempre NO MEIO!)", "detail": "回到家来 (voltou para casa), 走进教室去 (entrou na sala), 爬到山上去 (subiu a montanha)." },
+        { "label": "Com OBJETO comum", "detail": "Pode ir no meio (最 comum na fala: 拿出一本书来) ou no final se o objeto não for lugar (拿出来一本书)." },
+        { "label": "Com 把 (mais limpo)", "detail": "把书拿出来 (tire o livro). Resolve quase toda ambiguidade!" }
+      ],
+      "examples": [
+        { "zh": "他刚走回办公室去。", "pinyin": "Tā gāng zǒu huí bàngōngshì qù.", "pt": "Ele acabou de voltar andando para o escritório.", "note": "Lugar 办公室 obrigatoriamente antes de 去." },
+        { "zh": "请把手机拿出来。", "pinyin": "Qǐng bǎ shǒujī ná chūlái.", "pt": "Por favor, tire o celular.", "note": "Estrutura 把 deixa a frase cristalina." },
+        { "zh": "你什么时候回巴西来？", "pinyin": "Nǐ shénme shíhou huí Bāxī lái?", "pt": "Quando você volta para o Brasil?", "note": "来 porque o falante está no Brasil." }
+      ],
+      "pitfall": "NUNCA diga 走回去办公室. Lugar nunca vai depois de 来/去 nesse padrão!",
+      "quiz": [
+        {
+          "prompt": "Qual ordem está CORRETA?",
+          "options": ["跑进去房间。", "跑进房间去。", "跑房间进去。"],
+          "answer": 1,
+          "explain": "O lugar (房间) entra sempre antes de 来/去."
+        }
+      ],
+      "tags": ["direcional", "ordem", "来", "去"],
+      "source": "builtin"
+    },
+    {
+      "id": "struct-ba",
+      "track": "structures",
+      "order": 1,
+      "hsk_level": 3,
+      "title": "Estrutura 把 — 'Pegue X e faça Y com ele'",
+      "pattern": "Sujeito + 把 + Objeto Específico + Verbo + Resultado/Lugar",
+      "summary": "把 puxa o objeto para ANTES do verbo para focar no que ACONTECEU com aquele objeto (destino, transformação ou resultado). É usada o tempo todo na fala chinesa.",
+      "uses": [
+        { "label": "Objeto precisa ser definido", "detail": "Use 把 para 'esse livro', 'minha chave', 'a lição' — não para 'um livro qualquer' indefinido." },
+        { "label": "Verbo NUNCA fica pelado", "detail": "Depois do verbo precisa haver algo: 了, 完, 到, 干净, 在桌上, 给我… (把门关上, nunca 把门关!)." },
+        { "label": "Negação e auxiliares", "detail": "不, 没, 想, 要, 可以 sempre ficam ANTES de 把: 我没把手机带来." }
+      ],
+      "examples": [
+        { "zh": "请把窗户关上。", "pinyin": "Qǐng bǎ chuānghu guānshàng.", "pt": "Por favor, feche a janela.", "note": "Objeto específico + V + complemento 上." },
+        { "zh": "我把作业做完了。", "pinyin": "Wǒ bǎ zuòyè zuò wán le.", "pt": "Já terminei a lição de casa.", "note": "Foco no objeto totalmente concluído." },
+        { "zh": "别把杯子放在电脑旁边。", "pinyin": "Bié bǎ bēizi fàng zài diànnǎo pángbiān.", "pt": "Não coloque o copo ao lado do computador.", "note": "别 vem antes de 把." }
+      ],
+      "pitfall": "Não use 把 com verbos sem transformação/efeito físico ou mental, como 是, 有, 在, 喜欢, 认识, 知道 (nunca 我把你喜欢!).",
+      "quiz": [
+        {
+          "prompt": "Qual frase com 把 está CORRETA?",
+          "options": ["我把门关。", "我把门关上了。", "我把关门上了。"],
+          "answer": 1,
+          "explain": "O verbo depois de 把 não pode ficar sozinho: 关上/关上了 dá o resultado."
+        }
+      ],
+      "tags": ["把", "estrutura", "ordem", "objeto"],
+      "source": "builtin"
+    },
+    {
+      "id": "struct-bei",
+      "track": "structures",
+      "order": 2,
+      "hsk_level": 3,
+      "title": "Voz Passiva — 被 · 让 · 叫 · 给",
+      "pattern": "Paciente + 被 (+ Agente) + Verbo + Resultado",
+      "summary": "O chinês usa voz passiva bem menos que o português — geralmente para algo inesperado, indesejado ou impactante.",
+      "uses": [
+        { "label": "被 (bèi) · Mais geral / escrito", "detail": "Pode omitir quem fez a ação: 我的钱包被偷了 (minha carteira foi roubada)." },
+        { "label": "让 / 叫 · Mais coloquial", "detail": "Sempre exigem o agente: 蛋糕让弟弟吃光了 (meu irmão devorou todo o bolo!)." },
+        { "label": "Atenção ao verbo completo", "detail": "Assim como 把, o verbo costuma vir com resultado/了: 被雨淋湿了 (fiquei encharcado pela chuva)." }
+      ],
+      "examples": [
+        { "zh": "我的手机被偷了。", "pinyin": "Wǒ de shǒujī bèi tōu le.", "pt": "Meu celular foi roubado.", "note": "Sem agente conhecido após 被." },
+        { "zh": "杯子被猫打碎了。", "pinyin": "Bēizi bèi māo dǎsuì le.", "pt": "O copo foi quebrado pelo gato.", "note": "Agente = 猫." },
+        { "zh": "他被公司录取了。", "pinyin": "Tā bèi gōngsī lùqǔ le.", "pt": "Ele foi contratado pela empresa.", "note": "No chinês moderno 被 também aceita notícias boas!" }
+      ],
+      "pitfall": "Não traduza literalmente passivas neutras do português como 'Esse livro foi escrito por ele' com 被; é muito mais natural dizer 这本书是他写的 (estrutura 是……的).",
+      "quiz": [
+        {
+          "prompt": "Em qual frase o agente é OBRIGATÓRIO?",
+          "options": ["被", "让 / 叫", "Todas"],
+          "answer": 1,
+          "explain": "被 permite omitir o agente (被偷了), enquanto 让 e 叫 exigem dizer quem fez."
+        }
+      ],
+      "tags": ["被", "让", "叫", "passiva"],
+      "source": "builtin"
+    },
+    {
+      "id": "struct-compare",
+      "track": "structures",
+      "order": 3,
+      "hsk_level": 2,
+      "title": "Comparações — 比 · 没有 · 一样 · 越来越 · 越…越…",
+      "pattern": "A + 比 + B + Adj (+ Quant.)  |  A + 没有 + B + Adj",
+      "summary": "Em chinês, o adjetivo nunca muda ('maior', 'mais rápido'). Toda a comparação mora nas palavras-molde em volta.",
+      "uses": [
+        { "label": "A 比 B + Adj (Superioridade)", "detail": "今天比昨天热得多 (hoje está muito mais quente que ontem). Para diferença exata: 高三厘米." },
+        { "label": "A 没有 B + Adj (Inferioridade)", "detail": "我没他高 (não sou tão alto quanto ele) — mais natural que 不比." },
+        { "label": "越来越 + Adj (Cada vez mais)", "detail": "你的中文越来越好了 (seu chinês está cada vez melhor!)." },
+        { "label": "越 A 越 B (Quanto mais… mais…)", "detail": "雨越下越大 (quanto mais chove, mais forte fica)." }
+      ],
+      "examples": [
+        { "zh": "坐地铁比开车快一点儿。", "pinyin": "Zuò dìtiě bǐ kāichē kuài yìdiǎnr.", "pt": "Ir de metrô é um pouco mais rápido que dirigir.", "note": "Quantificador vai DEPOIS do adjetivo." },
+        { "zh": "这个游戏越玩越好玩！", "pinyin": "Zhège yóuxì yuè wán yuè hǎowán!", "pt": "Quanto mais jogo esse jogo, mais divertido fica!", "note": "Molde 越…越…." },
+        { "zh": "今天没有昨天那么冷。", "pinyin": "Jīntiān méiyǒu zuótiān nàme lěng.", "pt": "Hoje não está tão frio quanto ontem.", "note": "那么 reforça a comparação negativa." }
+      ],
+      "pitfall": "NUNCA coloque 很, 非常 ou 真 no adjetivo depois de 比! Diga 他比我高 (ou 他比我高得多), NUNCA 他比我很高.",
+      "quiz": [
+        {
+          "prompt": "Qual frase está gramaticalmente CORRETA?",
+          "options": ["北京比上海很冷。", "北京比上海冷得多。", "北京很冷比上海。"],
+          "answer": 1,
+          "explain": "Não se usa 很 com 比. Para intensificar, use 得多 ou 多了 depois do adjetivo."
+        }
+      ],
+      "tags": ["比", "没有", "越来越", "越", "comparação"],
+      "source": "builtin"
+    },
+    {
+      "id": "struct-shide",
+      "track": "structures",
+      "order": 4,
+      "hsk_level": 3,
+      "title": "是……的 — Foco no QUANDO, ONDE, COMO ou QUEM",
+      "pattern": "Sujeito + (是) + [Detalhe em foco] + Verbo + 的",
+      "summary": "Quando a ação JÁ é conhecida e você quer destacar o detalhe (ano, lugar, meio de transporte, autor), envolva esse pedaço em 是……的.",
+      "uses": [
+        { "label": "Tempo", "detail": "我是去年来中国的 (foi ano passado que vim à China)." },
+        { "label": "Lugar / Meio / Companhia", "detail": "我们是坐飞机去的 (fomos de avião)." },
+        { "label": "Autor / Origem", "detail": "这首歌是他写的 (foi ele quem escreveu esta música)." }
+      ],
+      "examples": [
+        { "zh": "你是什么时候开始学中文的？", "pinyin": "Nǐ shì shénme shíhou kāishǐ xué Zhōngwén de?", "pt": "Quando foi que você começou a estudar chinês?", "note": "Foco no momento exato." },
+        { "zh": "我是在网上认识他的。", "pinyin": "Wǒ shì zài wǎngshang rènshi tā de.", "pt": "Foi na internet que conheci ele.", "note": "Foco no lugar/meio." },
+        { "zh": "这个不是我买的，是朋友送的。", "pinyin": "Zhège bú shì wǒ mǎi de, shì péngyou sòng de.", "pt": "Não fui eu quem comprou, foi um amigo que deu.", "note": "Negação vai antes de 是." }
+      ],
+      "pitfall": "Não omita 是 na forma negativa (sempre 不是……的) e use 是……的 apenas para ações que já aconteceram!",
+      "quiz": [
+        {
+          "prompt": "Qual estrutura usar para perguntar 'Como você veio para cá (hoje mais cedo)?'",
+          "options": ["你是怎么来的？", "你怎么来了？", "Ambas, mas 是……的 foca no meio."],
+          "answer": 2,
+          "explain": "你是怎么来的？ destaca especificamente o meio (ônibus, metrô, a pé)."
+        }
+      ],
+      "tags": ["是……的", "ênfase", "foco"],
+      "source": "builtin"
+    },
+    {
+      "id": "struct-lian-dou",
+      "track": "structures",
+      "order": 5,
+      "hsk_level": 4,
+      "title": "连……都 / 也 — 'Até mesmo… / Nem sequer…'",
+      "pattern": "连 + Elemento extremo + 都/也 + Verbo/Adj",
+      "summary": "Destaca o caso mais extremo ou inesperado de uma lista — tanto positivo ('até o chefe foi') quanto negativo ('não sei nem um caractere').",
+      "uses": [
+        { "label": "Ênfase positiva ('até mesmo')", "detail": "连小孩都会做 (até criança sabe fazer)." },
+        { "label": "Ênfase negativa ('nem sequer')", "detail": "我连一分钱都没有 (não tenho nem um centavo)." },
+        { "label": "一 + Classificador + 都/也 + 没/不", "detail": "他一句话也没说 (ele não disse nem uma palavra)." }
+      ],
+      "examples": [
+        { "zh": "他忙得连午饭都没吃。", "pinyin": "Tā máng de lián wǔfàn dōu méi chī.", "pt": "Ele estava tão ocupado que nem almoçou.", "note": "Combina 得 com 连……都." },
+        { "zh": "连我也没想到会这么简单。", "pinyin": "Lián wǒ yě méi xiǎngdào huì zhème jiǎndān.", "pt": "Nem eu esperava que fosse tão simples.", "note": "也 pode substituir 都." },
+        { "zh": "这里冷得连水都结冰了。", "pinyin": "Zhèlǐ lěng de lián shuǐ dōu jiébīng le.", "pt": "Está tão frio aqui que até a água congelou.", "note": "Caso extremo." }
+      ],
+      "pitfall": "Não esqueça o 都 ou 也 depois do elemento destacado por 连 — sem ele a frase fica incompleta.",
+      "quiz": [
+        {
+          "prompt": "Complete: 他累得连话___不想说。",
+          "options": ["就", "都", "才"],
+          "answer": 1,
+          "explain": "连 exige par com 都 ou 也."
+        }
+      ],
+      "tags": ["连", "都", "也", "ênfase"],
+      "source": "builtin"
+    },
+    {
+      "id": "struct-zhiyao-zhiyou",
+      "track": "structures",
+      "order": 6,
+      "hsk_level": 4,
+      "title": "只要……就…… vs 只有……才……",
+      "pattern": "只要 A 就 B ('basta A')  |  只有 A 才 B ('somente se A')",
+      "summary": "Duas estruturas quase gêmeas que mudam completamente a exigência da condição.",
+      "uses": [
+        { "label": "只要……就…… (Condição suficiente)", "detail": "Basta A acontecer que B já acontece (porta aberta, fácil): 只要每天复习，就会记住 (basta revisar todo dia que você lembra)." },
+        { "label": "只有……才…… (Condição necessária)", "detail": "A é a ÚNICA chave para destravar B (estrito): 只有坚持下去，才能成功 (só persistindo é que se consegue vencer)." }
+      ],
+      "examples": [
+        { "zh": "只要你开心，我就放心了。", "pinyin": "Zhǐyào nǐ kāixīn, wǒ jiù fàngxīn le.", "pt": "Desde que você esteja feliz, fico tranquilo.", "note": "只要 sempre casa com 就." },
+        { "zh": "只有提前预约，才能进去。", "pinyin": "Zhǐyǒu tíqián yùyuē, cái néng jìnqù.", "pt": "Só agendando antes é possível entrar.", "note": "只有 sempre casa com 才." }
+      ],
+      "pitfall": "Não troque os pares! 只要 + 才 e 只有 + 就 estão errados na gramática padrão.",
+      "quiz": [
+        {
+          "prompt": "Qual par significa 'SOMENTE se você tiver senha pode entrar'?",
+          "options": ["只要有密码就……", "只有有密码才……", "只要有密码才……"],
+          "answer": 1,
+          "explain": "Condição exclusiva/única exige 只有……才……."
+        }
+      ],
+      "tags": ["只要", "只有", "就", "才", "conectivos"],
+      "source": "builtin"
+    },
+    {
+      "id": "struct-connectors",
+      "track": "structures",
+      "order": 7,
+      "hsk_level": 3,
+      "title": "Conectivos em Par — 一边…一边 · 除了…以外 · 不但…而且",
+      "pattern": "一边 A 一边 B | 除了 A 以外，都/还 B | 不但 A 而且 B",
+      "summary": "Em chinês, muitos conectivos gostam de andar em duplas fixas. Decorar o par inteiro evita traduzir palavra por palavra do português.",
+      "uses": [
+        { "label": "一边……一边……", "detail": "Duas ações ao mesmo tempo (我一边喝茶一边看书)." },
+        { "label": "除了……以外，还/也 vs 都", "detail": "Com 还/也 = INCLUI ('além de A, também B'). Com 都 = EXCLUI ('exceto A, todos B')." },
+        { "label": "不但……而且……", "detail": "'Não apenas A, mas também B' (se mudar o sujeito, ele entra ANTES de 不但/而且)." },
+        { "label": "虽然……但是…… / 因为……所以……", "detail": "Em chinês é OBRIGATÓRIO/comum usar os dois juntos — ao contrário do português ('embora... mas')." }
+      ],
+      "examples": [
+        { "zh": "除了我以外，大家都来了。", "pinyin": "Chúle wǒ yǐwài, dàjiā dōu lái le.", "pt": "Exceto eu, todo mundo veio.", "note": "都 exclui 我." },
+        { "zh": "除了中文以外，我还想学日语。", "pinyin": "Chúle Zhōngwén yǐwài, wǒ hái xiǎng xué Rìyǔ.", "pt": "Além de chinês, também quero aprender japonês.", "note": "还 inclui 中文." },
+        { "zh": "虽然有点儿难，但是很有意思！", "pinyin": "Suīrán yǒudiǎnr nán, dànshì hěn yǒu yìsi!", "pt": "Embora seja um pouco difícil, é muito interessante!", "note": "Par clássico 虽然……但是……." }
+      ],
+      "pitfall": "Em 除了……以外, quem define se 'inclui' ou 'exclui' é o 还/也 vs 都 na segunda metade da frase!",
+      "quiz": [
+        {
+          "prompt": "Em '除了周一以外，他每天都上班', ele trabalha segunda-feira?",
+          "options": ["Sim", "Não"],
+          "answer": 1,
+          "explain": "A segunda parte usa 都 (sem 还/也), então 周一 é excluído."
+        }
+      ],
+      "tags": ["一边", "除了", "不但", "虽然", "因为", "conectivos"],
+      "source": "builtin"
+    },
+    {
+      "id": "traps-jia",
+      "track": "traps",
+      "order": 1,
+      "hsk_level": 2,
+      "title": "Palavras com 家 que NÃO significam 'casa'",
+      "pattern": "X + 家 (especialista/grupo)  |  一 + 家 + local  |  国/大/人 + 家",
+      "summary": "O caractere 家 (jiā) significa 'casa / família', mas em dezenas de palavras ele vira sufixo de PESSOA, profissão, nação, classificador comercial ou pronome!",
+      "uses": [
+        { "label": "1 · Sufixo de especialista / profissão", "detail": "专家 (especialista), 科学家 (cientista), 作家 (escritor), 画家 (pintor), 玩家 (jogador/gamer), 音乐家 (músico)." },
+        { "label": "2 · Grupos e pessoas (大家 / 人家)", "detail": "大家 (todos / pessoal — não é 'casa grande'!), 人家 (os outros / as pessoas / ou 'eu' de forma manhosa na fala)." },
+        { "label": "3 · Nação & família ampliada (国家)", "detail": "国家 (país / nação — 国 estado + 家 lar/clã)." },
+        { "label": "4 · Classificador de estabelecimentos", "detail": "一家店 (uma loja), 一家公司 (uma empresa), 一家银行 (um banco), 一家医院 (um hospital)." },
+        { "label": "5 · 家庭 · 家乡 · 家具", "detail": "Aqui mantém ligação mais abstrata: família (家庭), terra natal (家乡), móveis (家具)." }
+      ],
+      "examples": [
+        { "zh": "大家好！我是新玩家。", "pinyin": "Dàjiā hǎo! Wǒ shì xīn wánjiā.", "pt": "Oi pessoal! Sou um jogador novo.", "note": "大家 = todos; 玩家 = gamer/jogador." },
+        { "zh": "他去了一家很有名的咖啡店。", "pinyin": "Tā qùle yì jiā hěn yǒumíng de kāfēidiàn.", "pt": "Ele foi a uma cafeteria muito famosa.", "note": "一家 é o classificador de estabelecimentos." },
+        { "zh": "别管人家怎么说，做你自己。", "pinyin": "Bié guǎn rénjiā zěnme shuō, zuò nǐ zìjǐ.", "pt": "Não ligue para o que os outros falam, seja você mesmo.", "note": "人家 = 'os outros / as pessoas'." },
+        { "zh": "我最喜欢的作家出新书了。", "pinyin": "Wǒ zuì xǐhuan de zuòjiā chū xīn shū le.", "pt": "Meu escritor favorito lançou livro novo.", "note": "作家 = autor/escritor." }
+      ],
+      "pitfall": "Se você ler 大家 como 'casa grande' ou 专家 como 'casa especial', vai travar! Pense sempre em 家 também como '-ista / -or / clã / negócio'.",
+      "quiz": [
+        {
+          "prompt": "O que significa '一家游戏公司'?",
+          "options": ["A casa de um jogo", "Uma empresa de jogos", "A família gamer"],
+          "answer": 1,
+          "explain": "家 aqui é classificador para empresas, lojas, bancos e restaurantes."
+        },
+        {
+          "prompt": "Qual palavra significa 'jogador / gamer'?",
+          "options": ["玩家", "作家", "专家"],
+          "answer": 0,
+          "explain": "玩 (brincar/jogar) + 家 (pessoa/especialista) = jogador."
+        }
+      ],
+      "tags": ["家", "大家", "玩家", "专家", "人家", "国家", "falso amigo", "dúvida"],
+      "source": "builtin"
+    },
+    {
+      "id": "traps-jiu-cai",
+      "track": "traps",
+      "order": 2,
+      "hsk_level": 2,
+      "title": "就 vs 才 — 'Mais cedo que o esperado' vs 'Só então / tarde'",
+      "pattern": "Tempo + 就 + Verbo (rápido/cedo)  |  Tempo + 才 + Verbo (tarde/demorado)",
+      "summary": "Dois advérbios curtíssimos que revelam a OPINIÃO subjetiva do falante sobre o tempo ou a quantidade.",
+      "uses": [
+        { "label": "就 (jiù) · Cedo, fácil, pouco, rápido", "detail": "他八点就来了 (ele chegou já às 8h — cedo!). 十分钟就到了 (em só 10 min já chega!)." },
+        { "label": "才 (cái) · Tarde, difícil, só depois", "detail": "他十点才来 (ele só chegou às 10h — tarde!). 我学了三年才学会 (levei 3 anos para conseguir aprender!)." },
+        { "label": "了 com 就 vs sem 了 com 才", "detail": "就 adora 了 no fim (就到了!); 才 geralmente NÃO usa 了 no fim da frase." }
+      ],
+      "examples": [
+        { "zh": "我五点半就起床了。", "pinyin": "Wǒ wǔ diǎn bàn jiù qǐchuáng le.", "pt": "Acordei logo às 5h30 (bem cedo!).", "note": "就 = mais cedo que o normal." },
+        { "zh": "昨晚他一点才睡觉。", "pinyin": "Zuówǎn tā yì diǎn cái shuìjiào.", "pt": "Ontem à noite ele só foi dormir à 1h (tarde!).", "note": "才 = demorou/foi tarde." },
+        { "zh": "只要努力，就能做到。", "pinyin": "Zhǐyào nǔlì, jiù néng zuòdào.", "pt": "Basta se esforçar que consegue.", "note": "就 também marca consequência imediata." }
+      ],
+      "pitfall": "A mesma hora (ex.: 9h) pode levar 就 ou 才 dependendo de quem fala: para quem acorda às 11h, 9h é 就; para quem acorda às 6h, 9h é 才!",
+      "quiz": [
+        {
+          "prompt": "Para reclamar que o ônibus demorou e SÓ chegou agora:",
+          "options": ["公交车现在就来了。", "公交车现在才来。", "公交车才现在来了。"],
+          "answer": 1,
+          "explain": "才 expressa atraso/demora (e sem 了 no fim)."
+        }
+      ],
+      "tags": ["就", "才", "tempo", "dúvida"],
+      "source": "builtin"
+    },
+    {
+      "id": "traps-yidianr-youdianr",
+      "track": "traps",
+      "order": 3,
+      "hsk_level": 2,
+      "title": "一点儿 vs 有点儿 — 'Um pouco' antes ou depois?",
+      "pattern": "Adj + 一点儿  |  V + 一点儿 + Subst.  |  有点儿 + Adj (queixa)",
+      "summary": "Ambas traduzem 'um pouco', mas ficam em lados OPOSTOS do adjetivo e carregam sentimentos diferentes.",
+      "uses": [
+        { "label": "有点儿 (yǒudiǎnr) · ANTES do adjetivo", "detail": "Quase sempre indica leve incômodo/queixa: 有点儿冷 (meio frio), 有点儿贵 (meio caro), 有点儿累 (meio cansado)." },
+        { "label": "一点儿 (yìdiǎnr) · DEPOIS do adjetivo", "detail": "Comparação ou pedido de ajuste: 快一点儿 (um pouco mais rápido!), 便宜一点儿 (mais barato um pouquinho)." },
+        { "label": "一点儿 + Substantivo", "detail": "Quantidade pequena: 我会一点儿中文 (sei um pouco de chinês), 喝一点儿水 (beba um pouco de água)." }
+      ],
+      "examples": [
+        { "zh": "这件衣服有点儿贵。", "pinyin": "Zhè jiàn yīfu yǒudiǎnr guì.", "pt": "Essa roupa está meio cara.", "note": "有点儿 antes de 贵 (reclamação leve)." },
+        { "zh": "可以便宜一点儿吗？", "pinyin": "Kěyǐ piányi yìdiǎnr ma?", "pt": "Dá para ficar um pouco mais barato?", "note": "一点儿 depois de 便宜 (pedido/comparação)." },
+        { "zh": "我想学一点儿广东话。", "pinyin": "Wǒ xiǎng xué yìdiǎnr Guǎngdōnghuà.", "pt": "Quero aprender um pouco de cantonês.", "note": "Antes de substantivo." }
+      ],
+      "pitfall": "No Putonghua Mainland, ambas costumam ter 儿化 (erhua): yìdiǎnr e yǒudiǎnr. Em tom positivo puro ('estou meio feliz'), evite 有点儿 — diga 很开心.",
+      "quiz": [
+        {
+          "prompt": "Complete: 今天___热，我们开空调吧。",
+          "options": ["一点儿", "有点儿", "一点儿多"],
+          "answer": 1,
+          "explain": "Antes do adjetivo expressando incômodo usamos 有点儿."
+        }
+      ],
+      "tags": ["一点儿", "有点儿", "erhua", "dúvida"],
+      "source": "builtin"
+    },
+    {
+      "id": "traps-hai-zai-you",
+      "track": "traps",
+      "order": 4,
+      "hsk_level": 2,
+      "title": "还 · 再 · 又 — As três faces de 'de novo / ainda'",
+      "pattern": "又 = já repetiu (passado) | 再 = vai repetir (futuro) | 还 = ainda/além",
+      "summary": "Um dos maiores clássicos de dúvida em mandarim: escolher entre 又 e 再 depende se a repetição JÁ aconteceu ou AINDA vai acontecer.",
+      "uses": [
+        { "label": "又 (yòu) · Repetição JÁ ocorrida / presente", "detail": "昨天来了，今天又来了 (veio ontem e veio de novo hoje!). 又下雨了 (voltou a chover!)." },
+        { "label": "再 (zài) · Repetição no FUTURO / pedido", "detail": "请再说一遍 (por favor repita!). 明天再来吧 (volte amanhã)." },
+        { "label": "还 (hái) · 'Ainda', 'mais um', 'além disso'", "detail": "我还在家 (ainda estou em casa), 还要一杯 (quero mais um copo)." }
+      ],
+      "examples": [
+        { "zh": "不好意思，你能不能再说一遍？", "pinyin": "Bù hǎoyìsi, nǐ néng bu néng zài shuō yí biàn?", "pt": "Desculpe, você pode repetir mais uma vez?", "note": "再 = repetição futura." },
+        { "zh": "哎呀，我又忘了带钥匙！", "pinyin": "Āiyā, wǒ yòu wàng le dài yàoshi!", "pt": "Ai, esqueci a chave de novo!", "note": "又 = já aconteceu de novo." },
+        { "zh": "他又高又帅。", "pinyin": "Tā yòu gāo yòu shuài.", "pt": "Ele é alto e bonito ao mesmo tempo.", "note": "又 A 又 B = duas qualidades simultâneas." }
+      ],
+      "pitfall": "Para 'até amanhã', diga 再见 (encontrar-se no futuro). Nunca 又见! E para 'ainda quero', é 还要 (e não 再要).",
+      "quiz": [
+        {
+          "prompt": "Você já errou a senha e acabou de errar de novo agora:",
+          "options": ["我又输错了！", "我再输错了！", "我还输错了！"],
+          "answer": 0,
+          "explain": "Repetição já consumada = 又."
+        }
+      ],
+      "tags": ["还", "再", "又", "dúvida"],
+      "source": "builtin"
+    },
+    {
+      "id": "traps-modals-know",
+      "track": "traps",
+      "order": 5,
+      "hsk_level": 1,
+      "title": "能 · 会 · 可以  &  知道 · 认识",
+      "pattern": "会 (habilidade aprendida) | 能 (condição) | 可以 (permissão)",
+      "summary": "O português usa 'poder/saber' para tudo; o chinês separa claramente habilidade treinada, condição física e permissão social.",
+      "uses": [
+        { "label": "会 (huì) · Saber fazer (aprendeu)", "detail": "我会说中文 (sei falar chinês), 我会游泳 (sei nadar). Também significa 'vai/provavelmente' no futuro." },
+        { "label": "能 (néng) · Conseguir (circunstância)", "detail": "我今天不能来 (hoje não consigo vir), 你可以吗？(você aguenta/pode?)." },
+        { "label": "可以 (kěyǐ) · Ter permissão / ser aceitável", "detail": "这里可以拍照吗？(pode tirar foto aqui?)." },
+        { "label": "知道 vs 认识", "detail": "知道 = saber um fato/informação (我知道他的名字). 认识 = conhecer uma pessoa/lugar/hanzi (我认识他 / 我不认识这个字)." }
+      ],
+      "examples": [
+        { "zh": "我会开车，但今天喝酒了不能开。", "pinyin": "Wǒ huì kāichē, dàn jīntiān hējiǔ le bù néng kāi.", "pt": "Eu sei dirigir, mas bebi hoje então não posso.", "note": "Contraste perfeito entre 会 e 不能!" },
+        { "zh": "我不认识这个汉字，你知道怎么读吗？", "pinyin": "Wǒ bú rènshi zhège Hànzì, nǐ zhīdào zěnme dú ma?", "pt": "Não conheço este hanzi, você sabe como lê?", "note": "认识 (reconhecer o glifo) vs 知道 (saber a informação)." }
+      ],
+      "pitfall": "Não diga 我知道他 para 'eu conheço ele' — use 我认识他. Para caracteres, também é 认识这个字!",
+      "quiz": [
+        {
+          "prompt": "Qual verbo usar para 'Eu sei tocar violão'?",
+          "options": ["我会弹吉他。", "我认识弹吉他。", "我可以弹吉他。"],
+          "answer": 0,
+          "explain": "Habilidade aprendida = 会."
+        }
+      ],
+      "tags": ["会", "能", "可以", "知道", "认识"],
+      "source": "builtin"
+    },
+    {
+      "id": "traps-chameleon",
+      "track": "traps",
+      "order": 6,
+      "hsk_level": 2,
+      "title": "Palavras Camaleão — 东西 · 意思 · 打",
+      "pattern": "Contexto decide o sentido (nunca traduza ao pé da letra!)",
+      "summary": "Algumas palavras do dia a dia juntam Hanzi que não têm nada a ver com a soma literal — igual 'dar um jeito' ou 'pegar' em português.",
+      "uses": [
+        { "label": "东西 (dōngxi) = 'coisa'", "detail": "东 (leste) + 西 (oeste) com tom neutro no 西 vira 'coisa/objeto' (买东西 = fazer compras). Com tons cheios dōngxī é 'leste e oeste'." },
+        { "label": "意思 (yìsi) = 'significado / intenção / graça'", "detail": "不好意思 (desculpe/com licença), 有意思 (interessante), 什么意思？(o que significa?)." },
+        { "label": "打 (dǎ) = verbo coringa", "detail": "打电话 (ligar), 打车 (chamar táxi/app), 打游戏 (jogar game), 打字 (digitar), 打开 (abrir), 打球 (jogar bola)." }
+      ],
+      "examples": [
+        { "zh": "他每天晚上喜欢打游戏。", "pinyin": "Tā měitiān wǎnshang xǐhuan dǎ yóuxì.", "pt": "Ele gosta de jogar videogame toda noite.", "note": "打 + 游戏 (não significa 'bater no jogo'!)." },
+        { "zh": "不好意思，你刚才的话是什么意思？", "pinyin": "Bù hǎoyìsi, nǐ gāngcái de huà shì shénme yìsi?", "pt": "Desculpe, o que você quis dizer com isso?", "note": "Dois usos de 意思 na mesma frase." }
+      ],
+      "pitfall": "Em 东西 ('coisa'), lembre-se do tom neutro: dōngxi! Isso ajuda nativos a entender na hora.",
+      "quiz": [
+        {
+          "prompt": "Qual expressão significa 'digitar'?",
+          "options": ["打字", "打车", "打折"],
+          "answer": 0,
+          "explain": "打字 (bater caracteres) = digitar. 打车 = táxi; 打折 = desconto."
+        }
+      ],
+      "tags": ["东西", "意思", "打", "camaleão", "dúvida"],
+      "source": "builtin"
+    },
+    {
+      "id": "pron-classifiers",
+      "track": "pronunciation",
+      "order": 1,
+      "hsk_level": 2,
+      "title": "Classificadores Essenciais + 次 · 遍 · 下",
+      "pattern": "Número + Classificador + Substantivo  |  Verbo + 次/遍/下",
+      "summary": "Em chinês, você nunca cola o número direto no substantivo (sempre tem classificador) e também existem 'classificadores de ações' para contar vezes.",
+      "uses": [
+        { "label": "De objetos (os que mais salvam)", "detail": "个 (coringa), 本 (livros), 张 (planos: papel/mesa/foto), 条 (compridos: peixe/rua/calça/notícia), 件 (roupa/assunto), 家 (lojas/empresas)." },
+        { "label": "次 (cì) · Vezes no geral", "detail": "我去过三次 (já fui 3 vezes)." },
+        { "label": "遍 (biàn) · Do começo ao fim", "detail": "请再读一遍 (leia de novo do início ao fim!)." },
+        { "label": "下 (xià) · Toque rápido / rapidinho", "detail": "等一下 (espera um segundinho), 看一下 (dá uma olhada)." }
+      ],
+      "examples": [
+        { "zh": "我把这本书看了两遍。", "pinyin": "Wǒ bǎ zhè běn shū kànle liǎng biàn.", "pt": "Li este livro duas vezes (inteiro).", "note": "本 para livro; 遍 para leitura completa." },
+        { "zh": "麻烦你帮我查一下这个词。", "pinyin": "Máfan nǐ bāng wǒ chá yíxià zhège cí.", "pt": "Por favor, pode checar rapidinho essa palavra?", "note": "一下 deixa o pedido muito mais educado." }
+      ],
+      "pitfall": "个 quebra o galho quando você esquece, mas falar 一本书, 一家店 e 再说一遍 já eleva muito sua naturalidade.",
+      "quiz": [
+        {
+          "prompt": "Qual palavra pede para repetir a frase INTEIRA do início ao fim?",
+          "options": ["再说一次", "再说一遍", "再说一下"],
+          "answer": 1,
+          "explain": "遍 foca no ciclo completo do início ao fim."
+        }
+      ],
+      "tags": ["classificador", "次", "遍", "下", "量词"],
+      "source": "builtin"
+    },
+    {
+      "id": "pron-er-liang",
+      "track": "pronunciation",
+      "order": 2,
+      "hsk_level": 1,
+      "title": "二 vs 两  &  aproximações com 多",
+      "pattern": "两 + Classificador  |  二 (números/ordinais)  |  Número + 多",
+      "summary": "Quando dizer 'dois', o mandarim escolhe entre 二 (èr) e 两 (liǎng) conforme a posição.",
+      "uses": [
+        { "label": "两 (liǎng) · Quantidades", "detail": "Antes de classificadores: 两个人, 两本书, 两点 (2 horas), 两千 (2.000), 两块." },
+        { "label": "二 (èr) · Ordem, código, decimal", "detail": "第二 (2º), 二月 (fevereiro), 十二 (12), 电话号码…, 二十 (20)." },
+        { "label": "多 (duō) · 'e pouco / mais de'", "detail": "Se termina em 0 (十/百/千): 十多个人 (mais de 10 pessoas). Se é menor que 10: 三个多小时 (3 horas e pouco)." }
+      ],
+      "examples": [
+        { "zh": "我买了两个苹果。", "pinyin": "Wǒ mǎile liǎng gè píngguǒ.", "pt": "Comprei duas maçãs.", "note": "Antes de classificador 个 -> 两." },
+        { "zh": "今天是二月十二号。", "pinyin": "Jīntiān shì èr yuè shí'èr hào.", "pt": "Hoje é 12 de fevereiro.", "note": "Datas e números compostos -> 二." },
+        { "zh": "等了两个多小时了。", "pinyin": "Děngle liǎng gè duō xiǎoshí le.", "pt": "Já esperei mais de duas horas.", "note": "多 entra depois de 个." }
+      ],
+      "pitfall": "Em 12/20/22 sempre é 二 (十二, 二十), mas para '200' ou '2.000' na fala Mainland usa-se 两百 / 两千 (二百 também existe).",
+      "quiz": [
+        {
+          "prompt": "Como dizer 'duas pessoas' e 'fevereiro'?",
+          "options": ["二个人 / 两月", "两个人 / 二月", "两个人 / 两月"],
+          "answer": 1,
+          "explain": "Antes de classificador 个 = 两; mês (número ordinal) = 二."
+        }
+      ],
+      "tags": ["二", "两", "多", "números"],
+      "source": "builtin"
+    },
+    {
+      "id": "pron-sandhi",
+      "track": "pronunciation",
+      "order": 3,
+      "hsk_level": 1,
+      "title": "Tone Sandhi (一 · 不 · 3º+3º) & 儿化 Putonghua",
+      "pattern": "3º+3º → 2º+3º  |  不/一 antes de 4º → 2º  |  儿化 (r)",
+      "summary": "No Putonghua da China Continental, os tons mudam automaticamente ao lado de outros tons para a fala fluir sem travar a garganta.",
+      "uses": [
+        { "label": "3º + 3º → 2º + 3º", "detail": "你好 (nǐ hǎo) se fala ní hǎo! 可以 (kě yǐ) se fala ké yǐ!" },
+        { "label": "一 (yī) · Camaleão de tom", "detail": "Sozinho/número: yī (1º). Antes de 4º tom: yí (2º: 一个 yí gè). Antes de 1º/2º/3º: yì (4º: 一天 yì tiān)." },
+        { "label": "不 (bù) · Muda antes de 4º tom", "detail": "Antes de 4º tom vira 2º tom bú: 不是 (bú shì), 不对 (bú duì), 不客气 (bú kèqi)." },
+        { "label": "儿化 (Erhua Mainland)", "detail": "No norte/Putonghua padrão, 哪里 → 哪儿 (nǎr), 这里 → 这儿 (zhèr), 一点 → 一点儿 (yìdiǎnr)." }
+      ],
+      "examples": [
+        { "zh": "你好，请问这儿可以坐吗？", "pinyin": "Ní hǎo, qǐngwèn zhèr kěyǐ zuò ma?", "pt": "Oi, com licença, posso sentar aqui?", "note": "Ní (2º tom falado) + zhèr (erhua)." },
+        { "zh": "不是一个，是一天！", "pinyin": "Bú shì yí gè, shì yì tiān!", "pt": "Não é um, é um dia!", "note": "不→bú, 一→yí antes de 4º, 一→yì antes de 1º." }
+      ],
+      "pitfall": "No Pinyin escrito de dicionários às vezes aparece 'yī gè' ou 'bù shì', mas a pronúncia REAL no áudio da China Continental sempre aplica sandhi!",
+      "quiz": [
+        {
+          "prompt": "Como se PRONUNCIA '不是' na fala real?",
+          "options": ["bù shì", "bú shì", "bǔ shì"],
+          "answer": 1,
+          "explain": "Antes de 4º tom (shì), 不 muda para 2º tom (bú)."
+        }
+      ],
+      "tags": ["sandhi", "一", "不", "儿化", "putonghua", "tons"],
+      "source": "builtin"
+    }
+  ]
+}

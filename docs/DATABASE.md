@@ -235,3 +235,11 @@ A [migração 0010](../supabase/migrations/0010_mobile_dict_fast_and_pos.sql) ot
 - **Índices B-tree**: `idx_cedict_entries_simplified`, `idx_cedict_entries_traditional`, `idx_hanzi_traditional` e `idx_vocab_items_traditional` para consultas CJK exatas em sub-milissegundo.
 - **`public.search_mobile_dictionary`**: detecta consultas CJK e executa caminho rápido indexado (`= v_q`), evitando varredura completa com `unnest(definitions)` e `strip_pinyin_search` nas 125k entradas do CC-CEDICT.
 - **`public.get_mobile_hanzi_detail` e `public.get_mobile_offline_dictionary_pack`**: passam a incluir `pos_tags` nos objetos de Hanzi e nas palavras relacionadas, garantindo a exibição das classes gramaticais (`动 · Verbo`, `助 · Partícula`, etc.) no celular mesmo para caracteres isolados.
+
+## 15. Curso de Gramática, Padrões & Dúvidas — Migração `0011_grammar_course_sync.sql`
+
+A [migração 0011](../supabase/migrations/0011_grammar_course_sync.sql) estende as constraints `CHECK` de `public.learning_items` para sincronizar:
+- **`grammar_lesson`**: aulas criadas pelo Tutor AI (Gemini) ou pelo usuário (`title`, `summary`, `pattern`, `uses`, `examples`, `pitfall`, `quiz`, `tags`, `track`, `hsk_level`).
+- **`grammar_progress`**: status de domínio por aula (`not_started` | `studying` | `mastered`) e `quiz_passed`.
+
+Preserva integralmente a RLS por dono (`auth.uid()`), soft-delete com tombstone e as RPCs `apply_learning_items`, `sync_mobile_learning_items` e `get_mobile_learning_items`.

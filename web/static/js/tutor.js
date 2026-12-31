@@ -206,9 +206,12 @@
         ? (inline?.renderTextWithClickableCJK ? inline.renderTextWithClickableCJK(m.content) : escapeHTML(m.content))
         : (m._streaming ? "…" : "");
       const examples = !isUser && !m._streaming ? (inline?.parseExamples?.(m.content) || []) : [];
-      const exHTML = examples.length && inline?.renderExampleCardsHTML
+      const lessons = !isUser && !m._streaming ? (inline?.parseLessons?.(m.content) || []) : [];
+      const exHTML = (examples.length && inline?.renderExampleCardsHTML
         ? `<div class="tutor-msg-examples">${inline.renderExampleCardsHTML(examples, activeThread()?.anchor_word || activeThread()?.anchor_hanzi || "", activeThreadId)}</div>`
-        : "";
+        : "") + (lessons.length && inline?.renderLessonCardsHTML
+        ? `<div class="tutor-msg-examples">${inline.renderLessonCardsHTML(lessons)}</div>`
+        : "");
       const modelTag = !isUser && m.model ? `<span class="charai-msg-model">${escapeHTML(m.model)}</span>` : "";
       return `
         <article class="${cls}" data-tmsg-idx="${idx}">

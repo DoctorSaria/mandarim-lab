@@ -3,6 +3,7 @@
 
   const CJK_RE = /[\u3400-\u4dbf\u4e00-\u9fff]+/g;
   const EXAMPLE_BLOCK_RE = /:::example\s*\n([\s\S]*?)\n:::/g;
+  const LESSON_BLOCK_RE = /:::lesson\s*\n([\s\S]*?)\n:::/g;
 
   const LENS_ITEMS = [
     { id: "role_in_sentence", icon: "🎯", label: "Papel na frase", desc: "Função desta palavra neste contexto" },
@@ -10,6 +11,7 @@
     { id: "nuance", icon: "⚖️", label: "Nuance & parecidas", desc: "Diferença entre sinônimos e usos" },
     { id: "hanzi_logic", icon: "汉字", label: "Lógica dos Hanzi", desc: "Como cada caractere forma a palavra" },
     { id: "examples_i1", icon: "🔄", label: "Exemplos i+1", desc: "Frases curtas para aprovar e salvar" },
+    { id: "create_lesson", icon: "🎓", label: "Virar aula do curso", desc: "Gera e salva lição completa em /grammar" },
   ];
 
   function escapeHTML(str) {
@@ -21,7 +23,54 @@
   }
 
   function stripExampleBlocks(text) {
-    return String(text || "").replace(EXAMPLE_BLOCK_RE, "").replace(/\n{3,}/g, "\n\n").trim();
+    return String(text || "")
+      .replace(EXAMPLE_BLOCK_RE, "")
+      .replace(LESSON_BLOCK_RE, "")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+  }
+
+  function parseLessons(text) {
+    const out = [];
+    const raw = String(text || "");
+    LESSON_BLOCK_RE.lastIndex = 0;
+    let m;
+    while ((m = LESSON_BLOCK_RE.exec(raw)) !== null) {
+      let body = String(m[1] || "").trim();
+      body = body.replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
+      try {
+        const parsed = JSON.parse(body);
+        if (parsed && parsed.title && parsed.summary) {
+          out.push(parsed);
+        }
+      } catch {
+        // Ignore malformed streaming chunks until complete.
+      }
+    }
+    return out;
+  }
+
+  function renderLessonCardsHTML(lessons) {
+    if (!Array.isArray(lessons) || lessons.length === 0) return "";
+    return lessons
+      .map((l) => {
+        const encoded = encodeURIComponent(JSON.stringify(l));
+        return `
+          <div class="tutor-ex-card tutor-lesson-card">
+            <div class="tutor-ex-head">
+              <span class="badge" style="border-color:rgba(167,139,250,0.55); color:#ddd6fe;">🎓 Nova Aula para o Curso</span>
+              ${l.hsk_level ? `<span class="badge hsk">HSK ${l.hsk_level === 7 ? "7-9" : l.hsk_level}</span>` : ""}
+            </div>
+            <div style="font-size:15px; font-weight:800; color:#f8fafc; margin:4px 0 2px;">${escapeHTML(l.title)}</div>
+            ${l.pattern ? `<div style="font-size:12px; color:#93c5fd; margin-bottom:4px;">${escapeHTML(l.pattern)}</div>` : ""}
+            <div style="font-size:12.5px; color:#cbd5e1; margin-bottom:8px;">${escapeHTML(l.summary)}</div>
+            <div class="tutor-ex-actions">
+              <button type="button" class="btn btn-primary btn-sm" data-save-tutor-lesson="${encoded}">🎓 Salvar Aula no Curso</button>
+              <span class="tutor-ex-feedback" role="status"></span>
+            </div>
+          </div>`;
+      })
+      .join("");
   }
 
   function parseExamples(text) {
@@ -225,8 +274,10 @@
             ? payload.suggested_examples
             : parseExamples(accText);
           if (bodyEl) bodyEl.innerHTML = renderTextWithClickableCJK(accText);
-          if (exEl && suggested.length) {
-            exEl.innerHTML = renderExampleCardsHTML(suggested, ctx.word || ctx.hanzi, threadID);
+          if (exEl) {
+            const lCards = renderLessonCardsHTML(parseLessons(accText));
+            const eCards = suggested.length ? renderExampleCardsHTML(suggested, ctx.word || ctx.hanzi, threadID) : "";
+            if (eCards || lCards) exEl.innerHTML = eCards + lCards;
           }
           footEl?.classList.remove("hidden");
         } else if (evName === "error") {
@@ -392,6 +443,30 @@
       return;
     }
 
+    const saveLessonBtn = e.target.closest("[data-save-tutor-lesson]");
+    if (saveLessonBtn) {
+      e.preventDefault();
+      const fb = saveLessonBtn.parentElement?.querySelector(".tutor-ex-feedback");
+      saveLessonBtn.disabled = true;
+      try {
+        const lesson = JSON.parse(decodeURIComponent(saveLessonBtn.dataset.saveTutorLesson));
+        lesson.source = "tutor_ai";
+        const res = await fetch("/api/v1/grammar/lessons", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(lesson),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Falha ao salvar aula");
+        saveLessonBtn.textContent = "✓ Salva no Curso!";
+        if (fb) fb.innerHTML = `<a href="/grammar?lesson=${encodeURIComponent(data.lesson.id)}" style="color:#86efac; font-weight:700;">Abrir no Curso →</a>`;
+      } catch (err) {
+        saveLessonBtn.disabled = false;
+        if (fb) fb.textContent = "Erro: " + err.message;
+      }
+      return;
+    }
+
     if (!e.target.closest(".tutor-menu-wrap")) {
       for (const m of document.querySelectorAll(".tutor-lens-popover")) {
         m.classList.add("hidden");
@@ -410,8 +485,10 @@
     setContext: setPlecoContext,
     stripExampleBlocks,
     parseExamples,
+    parseLessons,
     renderTextWithClickableCJK,
     renderExampleCardsHTML,
+    renderLessonCardsHTML,
     buildLensMenuHTML,
     LENS_ITEMS,
   };

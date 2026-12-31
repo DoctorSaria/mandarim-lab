@@ -97,6 +97,11 @@ templ studyHanziCard(card *supabase.StudyCard, cfg domain.UserSettings, mode str
 				if card.Hanzi.HSKLevelMin > 0 {
 					<span class="badge hsk" style="margin-left: 6px;">{ hskTag(card.Hanzi.HSKLevelMin) }</span>
 				}
+				if hf, ok := hanziFreqInfo(card.Hanzi.Literal); ok {
+					<a class="badge cov-freq-badge" style="margin-left: 6px;" href="/coverage?tab=hanzi" title={ fmt.Sprintf("Aparece em %s das ocorrências de Hanzi no corpus (rank #%d)", formatSharePct(hf.SharePct), hf.Rank) }>
+						📊 #{ fmt.Sprintf("%d", hf.Rank) } · { formatSharePct(hf.SharePct) }
+					</a>
+				}
 			</div>
 			<span class="badge">{ formatStatePT(card.Card.State) }</span>
 		</div>
@@ -202,6 +207,11 @@ templ studyVocabCard(card *supabase.StudyCard, cfg domain.UserSettings, mode str
 				<span class="badge vocab">PALAVRA · { formatFacetPT(card.Card.Facet) }</span>
 				if card.Vocab.HSKLevelMin > 0 {
 					<span class="badge hsk" style="margin-left: 6px;">{ hskTag(card.Vocab.HSKLevelMin) }</span>
+				}
+				if wf, ok := wordFreqInfo(card.Vocab.Simplified); ok {
+					<a class="badge cov-freq-badge" style="margin-left: 6px;" href="/coverage?tab=words" title={ fmt.Sprintf("Aparece em %s das ocorrências de palavras no corpus (rank #%d)", formatSharePct(wf.SharePct), wf.Rank) }>
+						📊 #{ fmt.Sprintf("%d", wf.Rank) } · { formatSharePct(wf.SharePct) }
+					</a>
 				}
 			</div>
 			<span class="badge">{ formatStatePT(card.Card.State) }</span>

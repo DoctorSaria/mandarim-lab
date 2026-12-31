@@ -323,6 +323,9 @@ func (s *Store) initSchema(ctx context.Context) error {
 	if err := s.ensureCharAIColumns(ctx); err != nil {
 		return err
 	}
+	if err := s.upgradeLearningItemsSchema(ctx); err != nil {
+		return err
+	}
 	return s.importLegacyLearning(ctx)
 }
 
