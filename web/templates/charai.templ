@@ -148,8 +148,38 @@ templ CharAIView(status llm.MaskedProfileStatus, storeAvailable bool, defaultUse
 				<select id="charai-persona-select" class="input" style="flex:1;"></select>
 				<button id="charai-persona-new-btn" type="button" class="btn btn-blue btn-sm">＋ Nova persona</button>
 			</div>
+			<div id="charai-persona-copy-bar" class="charai-copy-bar">
+				<span class="charai-copy-lbl">📋 Copiar de:</span>
+				<select id="charai-copy-source" class="input charai-copy-select"></select>
+				<button type="button" class="btn btn-ghost btn-sm" data-copy-scope="all">Tudo</button>
+				<button type="button" class="btn btn-ghost btn-sm" data-copy-scope="scenario">Cenário</button>
+				<button type="button" class="btn btn-ghost btn-sm" data-copy-scope="personality">Personalidade</button>
+				<button type="button" class="btn btn-ghost btn-sm" data-copy-scope="limitations">Limitações</button>
+				<button type="button" class="btn btn-ghost btn-sm" data-copy-scope="first_message">1ª Fala</button>
+				<span id="charai-copy-feedback" class="charai-copy-feedback" role="status"></span>
+			</div>
 			<form id="charai-persona-form" class="charai-modal-form">
 				<div class="charai-modal-body">
+					<div id="charai-venice-expand-box" class="charai-expand-box">
+						<div class="charai-expand-head">
+							<strong>✨ Complexificar / Criar com Venice</strong>
+							<small>Usa sua base atual sem contradizê-la.</small>
+						</div>
+						<div class="charai-expand-row">
+							<input id="charai-expand-instr" class="input" type="text" placeholder="Direção opcional (ex.: mais misterioso, estilo thriller, mais fofo)..." style="flex:1; min-width:180px;"/>
+							<select id="charai-expand-target" class="input" style="max-width:170px;">
+								<option value="all">Ficha inteira</option>
+								<option value="scenario">Só Cenário</option>
+								<option value="characteristics">Só Características</option>
+								<option value="speech_style">Só Forma de falar</option>
+								<option value="limitations">Só Limitações</option>
+								<option value="first_message">Só 1ª Fala</option>
+							</select>
+							<button id="charai-expand-btn" type="button" class="btn btn-blue btn-sm">✨ Complexificar</button>
+							<button id="charai-expand-undo" type="button" class="btn btn-ghost btn-sm hidden">↩ Desfazer</button>
+						</div>
+						<div id="charai-expand-status" class="charai-expand-status" role="status"></div>
+					</div>
 					<input id="charai-persona-id" type="hidden"/>
 					<div class="charai-modal-grid-3">
 						<div class="field">
@@ -255,7 +285,10 @@ templ CharAIView(status llm.MaskedProfileStatus, storeAvailable bool, defaultUse
 			<form id="charai-context-form" class="charai-modal-form">
 				<div class="charai-modal-body">
 					<div class="field charai-modal-field">
-						<label for="charai-scene-context">O que está acontecendo agora?</label>
+						<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
+							<label for="charai-scene-context" style="margin:0;">O que está acontecendo agora?</label>
+							<button id="charai-context-expand-btn" type="button" class="btn btn-blue btn-sm">✨ Complexificar com Venice</button>
+						</div>
 						<textarea
 							id="charai-scene-context"
 							class="input charai-autogrow"
@@ -263,6 +296,7 @@ templ CharAIView(status llm.MaskedProfileStatus, storeAvailable bool, defaultUse
 							data-autogrow="1"
 							placeholder="Ex.: Estamos saindo da cafeteria agora porque começou a chover forte, ou qualquer detalhe novo que aconteceu na conversa..."
 						></textarea>
+						<div id="charai-context-expand-status" class="charai-expand-status" role="status"></div>
 					</div>
 				</div>
 				<div class="charai-modal-foot">

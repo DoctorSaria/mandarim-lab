@@ -285,6 +285,7 @@ export function initCharAIModule({ openPlecoQuery, playAudio, openInReader, getD
   let activeModal = ""; // "" | "new" | "personas" | "memory" | "context" | "options"
   let activePop = ""; // "" | "level"
   let editingPersonaID = "";
+  let lastPWAPersonaSnapshot = null;
   let bannerText = "";
   let bannerErr = false;
   let escBound = false;
@@ -607,8 +608,12 @@ export function initCharAIModule({ openPlecoQuery, playAudio, openInReader, getD
           <form id="pwa-charai-ctx-form" class="pwa-charai-modal-form">
             <div class="pwa-charai-modal-body">
               <div class="field">
-                <label for="pwa-ca-scene-ctx">O que está acontecendo agora?</label>
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
+                  <label for="pwa-ca-scene-ctx" style="margin:0;">O que está acontecendo agora?</label>
+                  <button id="pwa-ca-ctx-expand" type="button" class="btn btn-blue btn-sm">✨ Expandir c/ Venice</button>
+                </div>
                 <textarea id="pwa-ca-scene-ctx" class="input pwa-charai-autogrow" rows="4" data-autogrow="1" placeholder="O que mudou ou está acontecendo agora...">${escapeHTML(th?.scene_context || "")}</textarea>
+                <div id="pwa-ca-ctx-expand-status" class="charai-expand-status" role="status"></div>
               </div>
             </div>
             <div class="pwa-charai-modal-foot">
@@ -633,12 +638,43 @@ export function initCharAIModule({ openPlecoQuery, playAudio, openInReader, getD
           </div>
           <div style="display:flex; gap:6px; padding:8px 16px; border-bottom:1px solid var(--border); background:rgba(15,23,42,0.45);">
             <select id="pwa-cp-switcher" class="input" style="flex:1; padding:6px 8px; font-size:12.5px;">
+              <option value="" ${!editingPersonaID ? "selected" : ""}>✨ Nova persona (em branco)</option>
               ${personas.map((x) => `<option value="${escapeHTML(x.id)}" ${x.id === editingPersonaID ? "selected" : ""}>${escapeHTML(x.name)}</option>`).join("")}
             </select>
             <button id="pwa-cp-new" type="button" class="btn btn-blue btn-sm">＋ Nova</button>
           </div>
+          ${personas.length ? `
+            <div id="pwa-cp-copy-bar" class="pwa-charai-copy-bar">
+              <span style="font-size:11px; color:var(--muted); font-weight:700;">📋 Copiar:</span>
+              <select id="pwa-cp-copy-src" class="input" style="max-width:140px; padding:3px 6px; font-size:11.5px;">
+                ${personas.map((x) => `<option value="${escapeHTML(x.id)}">${escapeHTML(x.name)}</option>`).join("")}
+              </select>
+              <button type="button" class="btn btn-ghost btn-sm" data-pwa-copy="all">Tudo</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-pwa-copy="scenario">Cenário</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-pwa-copy="personality">Persona</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-pwa-copy="limitations">Limites</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-pwa-copy="first_message">1ª Fala</button>
+              <span id="pwa-cp-copy-fb" style="font-size:11px; color:#86efac;"></span>
+            </div>` : ""}
           <form id="pwa-charai-persona-form" class="pwa-charai-modal-form">
             <div class="pwa-charai-modal-body">
+              <div class="pwa-charai-expand-box">
+                <strong style="font-size:12px; color:#bfdbfe; display:block; margin-bottom:5px;">✨ Complexificar / Criar com Venice</strong>
+                <input id="pwa-cp-exp-instr" class="input" type="text" placeholder="Direção opcional (ex.: mais misterioso, mais fofo)..." style="margin-bottom:6px; font-size:12px;" />
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                  <select id="pwa-cp-exp-target" class="input" style="flex:1; min-width:120px; font-size:12px;">
+                    <option value="all">Ficha inteira</option>
+                    <option value="scenario">Só Cenário</option>
+                    <option value="characteristics">Só Características</option>
+                    <option value="speech_style">Só Forma de falar</option>
+                    <option value="limitations">Só Limitações</option>
+                    <option value="first_message">Só 1ª Fala</option>
+                  </select>
+                  <button id="pwa-cp-exp-btn" type="button" class="btn btn-blue btn-sm">✨ Complexificar</button>
+                  <button id="pwa-cp-exp-undo" type="button" class="btn btn-ghost btn-sm ${lastPWAPersonaSnapshot ? "" : "hidden"}">↩</button>
+                </div>
+                <div id="pwa-cp-exp-status" class="charai-expand-status" role="status"></div>
+              </div>
               <div class="field">
                 <label for="pwa-cp-user">Seu nome (usuário)</label>
                 <input id="pwa-cp-user" class="input" type="text" value="${escapeHTML(editingPersona ? (editingPersona.user_name || defUser) : defUser)}" placeholder="${escapeHTML(defUser)}" />
@@ -1196,13 +1232,155 @@ export function initCharAIModule({ openPlecoQuery, playAudio, openInReader, getD
     });
 
     // Personas modal
+    async function callVeniceExpand(payload) {
+      if (!profile.api_key || !profile.base_url || !profile.model) {
+        throw new Error("Configure sua chave API em Char AI → Opções primeiro.");
+      }
+      if (!navigator.onLine) {
+        throw new Error("Você precisa estar online para complexificar com a Venice.");
+      }
+      const target = payload.target || "all";
+      const sysPrompt = `Você é roteirista especialista em roleplay em PT-BR. Respeite integralmente a base do usuário e complexifique/enriqueça com detalhes vívidos, atmosfera e ganchos. Responda APENAS com um objeto JSON válido contendo somente as chaves relevantes para "${target}" (entre: "scenario", "characteristics", "speech_style", "limitations", "first_message", "scene_context").`;
+      const baseURL = String(profile.base_url).replace(/\/+$/, "");
+      const res = await fetch(`${baseURL}/chat/completions`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${profile.api_key}`,
+        },
+        body: JSON.stringify({
+          model: profile.model,
+          temperature: 0.75,
+          messages: [
+            { role: "system", content: sysPrompt },
+            { role: "user", content: JSON.stringify(payload) },
+          ],
+        }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const content = String(data?.choices?.[0]?.message?.content || "").trim();
+      const s = content.indexOf("{");
+      const e = content.lastIndexOf("}");
+      let parsed = null;
+      if (s >= 0 && e > s) {
+        try { parsed = JSON.parse(content.slice(s, e + 1)); } catch { parsed = null; }
+      }
+      if (!parsed && target !== "all" && content) {
+        parsed = { [target === "context" ? "scene_context" : target]: content };
+      }
+      if (!parsed) throw new Error("A Venice não retornou JSON válido.");
+      return parsed;
+    }
+
+    root.querySelector("#pwa-ca-ctx-expand")?.addEventListener("click", async () => {
+      const btn = root.querySelector("#pwa-ca-ctx-expand");
+      const st = root.querySelector("#pwa-ca-ctx-expand-status");
+      const ta = root.querySelector("#pwa-ca-scene-ctx");
+      const p = activePersona(activeThread());
+      if (btn) { btn.disabled = true; btn.textContent = "⏳…"; }
+      if (st) { st.className = "charai-expand-status"; st.textContent = "Complexificando cenário…"; }
+      try {
+        const fields = await callVeniceExpand({
+          target: "context",
+          name: p?.name || "",
+          scenario: p?.scenario || "",
+          characteristics: p?.characteristics || "",
+          scene_context: ta?.value.trim() || "",
+        });
+        if (ta && fields.scene_context) {
+          ta.value = fields.scene_context;
+          ta.dispatchEvent(new Event("input"));
+        }
+        if (st) { st.className = "charai-expand-status is-ok"; st.textContent = "✓ Cenário expandido!"; }
+      } catch (err) {
+        if (st) { st.className = "charai-expand-status is-err"; st.textContent = "Erro: " + err.message; }
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "✨ Expandir c/ Venice"; }
+      }
+    });
+
     root.querySelector("#pwa-cp-switcher")?.addEventListener("change", (e) => {
       editingPersonaID = e.target.value;
+      lastPWAPersonaSnapshot = null;
       render();
     });
     root.querySelector("#pwa-cp-new")?.addEventListener("click", () => {
       editingPersonaID = "";
+      lastPWAPersonaSnapshot = null;
       render();
+    });
+    root.querySelector("#pwa-cp-copy-bar")?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-pwa-copy]");
+      if (!btn) return;
+      const src = personas.find((x) => x.id === root.querySelector("#pwa-cp-copy-src")?.value);
+      if (!src) return;
+      const sc = btn.dataset.pwaCopy;
+      if (sc === "all") {
+        root.querySelector("#pwa-cp-user").value = src.user_name || defaultUserName();
+        root.querySelector("#pwa-cp-temp").value = String(Number(src.temperature ?? DEFAULT_TEMP));
+        root.querySelector("#pwa-cp-scenario").value = src.scenario || "";
+        root.querySelector("#pwa-cp-char").value = src.characteristics || src.system_persona || "";
+        root.querySelector("#pwa-cp-speech").value = src.speech_style || "";
+        root.querySelector("#pwa-cp-limits").value = src.limitations || "";
+        root.querySelector("#pwa-cp-first").value = src.first_message || "";
+        if (!root.querySelector("#pwa-cp-name").value.trim()) root.querySelector("#pwa-cp-name").value = `${src.name} (cópia)`;
+      } else if (sc === "scenario") {
+        root.querySelector("#pwa-cp-scenario").value = src.scenario || "";
+      } else if (sc === "personality") {
+        root.querySelector("#pwa-cp-char").value = src.characteristics || src.system_persona || "";
+        root.querySelector("#pwa-cp-speech").value = src.speech_style || "";
+      } else if (sc === "limitations") {
+        root.querySelector("#pwa-cp-limits").value = src.limitations || "";
+      } else if (sc === "first_message") {
+        root.querySelector("#pwa-cp-first").value = src.first_message || "";
+      }
+      const fb = root.querySelector("#pwa-cp-copy-fb");
+      if (fb) fb.textContent = `✓ Copiado de ${src.name}!`;
+    });
+    root.querySelector("#pwa-cp-exp-undo")?.addEventListener("click", () => {
+      if (!lastPWAPersonaSnapshot) return;
+      const s = lastPWAPersonaSnapshot;
+      root.querySelector("#pwa-cp-scenario").value = s.scenario;
+      root.querySelector("#pwa-cp-char").value = s.characteristics;
+      root.querySelector("#pwa-cp-speech").value = s.speech_style;
+      root.querySelector("#pwa-cp-limits").value = s.limitations;
+      root.querySelector("#pwa-cp-first").value = s.first_message;
+      lastPWAPersonaSnapshot = null;
+      root.querySelector("#pwa-cp-exp-undo")?.classList.add("hidden");
+    });
+    root.querySelector("#pwa-cp-exp-btn")?.addEventListener("click", async () => {
+      const btn = root.querySelector("#pwa-cp-exp-btn");
+      const st = root.querySelector("#pwa-cp-exp-status");
+      const snap = {
+        scenario: root.querySelector("#pwa-cp-scenario").value,
+        characteristics: root.querySelector("#pwa-cp-char").value,
+        speech_style: root.querySelector("#pwa-cp-speech").value,
+        limitations: root.querySelector("#pwa-cp-limits").value,
+        first_message: root.querySelector("#pwa-cp-first").value,
+      };
+      lastPWAPersonaSnapshot = snap;
+      if (btn) { btn.disabled = true; btn.textContent = "⏳…"; }
+      if (st) { st.className = "charai-expand-status"; st.textContent = "Consultando Venice…"; }
+      try {
+        const fields = await callVeniceExpand({
+          target: root.querySelector("#pwa-cp-exp-target")?.value || "all",
+          instruction: root.querySelector("#pwa-cp-exp-instr")?.value.trim() || "",
+          name: root.querySelector("#pwa-cp-name")?.value.trim() || "",
+          ...snap,
+        });
+        if (typeof fields.scenario === "string") root.querySelector("#pwa-cp-scenario").value = fields.scenario;
+        if (typeof fields.characteristics === "string") root.querySelector("#pwa-cp-char").value = fields.characteristics;
+        if (typeof fields.speech_style === "string") root.querySelector("#pwa-cp-speech").value = fields.speech_style;
+        if (typeof fields.limitations === "string") root.querySelector("#pwa-cp-limits").value = fields.limitations;
+        if (typeof fields.first_message === "string") root.querySelector("#pwa-cp-first").value = fields.first_message;
+        root.querySelector("#pwa-cp-exp-undo")?.classList.remove("hidden");
+        if (st) { st.className = "charai-expand-status is-ok"; st.textContent = "✓ Expandido! Revise e salve a persona."; }
+      } catch (err) {
+        if (st) { st.className = "charai-expand-status is-err"; st.textContent = "Erro: " + err.message; }
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "✨ Complexificar"; }
+      }
     });
     root.querySelector("#pwa-cp-del")?.addEventListener("click", async () => {
       if (!editingPersonaID || !window.confirm("Excluir esta persona?")) return;

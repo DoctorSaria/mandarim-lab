@@ -247,6 +247,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/charai/models", s.handleCharAIModelsAPI)
 	mux.HandleFunc("GET /api/v1/charai/personas", s.handleCharAIPersonasListAPI)
 	mux.HandleFunc("POST /api/v1/charai/personas", s.handleCharAIPersonasCreateAPI)
+	mux.HandleFunc("POST /api/v1/charai/personas/expand", s.handleCharAIExpandPersonaAPI)
 	mux.HandleFunc("PUT /api/v1/charai/personas/{id}", s.handleCharAIPersonasUpdateAPI)
 	mux.HandleFunc("DELETE /api/v1/charai/personas/{id}", s.handleCharAIPersonasDeleteAPI)
 	mux.HandleFunc("GET /api/v1/charai/threads", s.handleCharAIThreadsListAPI)

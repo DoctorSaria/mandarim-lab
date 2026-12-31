@@ -245,4 +245,23 @@ func TestCharAICRUDPinRewindRegenerateAndModels(t *testing.T) {
 	if pageRec.Code != http.StatusOK || !strings.Contains(pageRec.Body.String(), "charai-app") || !strings.Contains(pageRec.Body.String(), "charai-memory-modal") {
 		t.Fatalf("GET /charai failed: status=%d", pageRec.Code)
 	}
+
+	// POST /api/v1/charai/personas/expand works with Venice mock returning JSON (even if non-JSON fallback tested too).
+	expandBody := `{"target":"scenario","name":"Mei","scenario":"Cafeteria chuvosa em Xangai"}`
+	expReq := httptest.NewRequest(http.MethodPost, "/api/v1/charai/personas/expand", strings.NewReader(expandBody))
+	expReq.Header.Set("Content-Type", "application/json")
+	expRec := httptest.NewRecorder()
+	handler.ServeHTTP(expRec, expReq)
+	if expRec.Code != http.StatusOK {
+		t.Fatalf("POST /api/v1/charai/personas/expand failed: status=%d body=%s", expRec.Code, expRec.Body.String())
+	}
+	var expResp struct {
+		Fields map[string]string `json:"fields"`
+	}
+	if err := json.Unmarshal(expRec.Body.Bytes(), &expResp); err != nil {
+		t.Fatalf("decode expand resp: %v", err)
+	}
+	if strings.TrimSpace(expResp.Fields["scenario"]) == "" {
+		t.Fatalf("expected expanded scenario field, got: %+v", expResp.Fields)
+	}
 }

@@ -268,11 +268,81 @@
 
     function renderPersonasSelect(selectedId) {
       if (!personaSelectEl) return;
-      personaSelectEl.innerHTML = personas
-        .map((p) => `<option value="${escapeHTML(p.id)}">${escapeHTML(p.name)} (${Number(p.temperature ?? 0.85).toFixed(2)})</option>`)
-        .join("");
+      const newOpt = `<option value="">✨ Nova persona (em branco)</option>`;
+      personaSelectEl.innerHTML =
+        newOpt +
+        personas
+          .map((p) => `<option value="${escapeHTML(p.id)}">${escapeHTML(p.name)} (${Number(p.temperature ?? 0.85).toFixed(2)})</option>`)
+          .join("");
       if (selectedId && personas.some((p) => p.id === selectedId)) {
         personaSelectEl.value = selectedId;
+      } else {
+        personaSelectEl.value = "";
+      }
+
+      const copyBar = qs("charai-persona-copy-bar");
+      const copySel = qs("charai-copy-source");
+      if (copyBar && copySel) {
+        copyBar.classList.toggle("hidden", personas.length === 0);
+        const prev = copySel.value;
+        copySel.innerHTML = personas
+          .map((p) => `<option value="${escapeHTML(p.id)}">${escapeHTML(p.name)}</option>`)
+          .join("");
+        if (prev && personas.some((p) => p.id === prev)) copySel.value = prev;
+      }
+    }
+
+    let lastPersonaSnapshot = null;
+
+    function capturePersonaFields() {
+      return {
+        scenario: qs("charai-persona-scenario")?.value || "",
+        characteristics: qs("charai-persona-characteristics")?.value || "",
+        speech_style: qs("charai-persona-speech-style")?.value || "",
+        limitations: qs("charai-persona-limitations")?.value || "",
+        first_message: qs("charai-persona-first-message")?.value || "",
+      };
+    }
+
+    function applyPersonaFields(fields) {
+      if (!fields) return;
+      if (typeof fields.scenario === "string") qs("charai-persona-scenario").value = fields.scenario;
+      if (typeof fields.characteristics === "string") qs("charai-persona-characteristics").value = fields.characteristics;
+      if (typeof fields.speech_style === "string") qs("charai-persona-speech-style").value = fields.speech_style;
+      if (typeof fields.limitations === "string") qs("charai-persona-limitations").value = fields.limitations;
+      if (typeof fields.first_message === "string") qs("charai-persona-first-message").value = fields.first_message;
+      autoGrowAll(personaModalEl);
+    }
+
+    function copyFromPersona(sourceId, scope) {
+      const src = personas.find((p) => p.id === sourceId);
+      const fb = qs("charai-copy-feedback");
+      if (!src) return;
+      if (scope === "all") {
+        qs("charai-persona-user-name").value = src.user_name || defaultUserName;
+        qs("charai-persona-temp").value = String(Number(src.temperature ?? 0.85));
+        qs("charai-persona-scenario").value = src.scenario || "";
+        qs("charai-persona-characteristics").value = src.characteristics || src.system_persona || "";
+        qs("charai-persona-speech-style").value = src.speech_style || "";
+        qs("charai-persona-limitations").value = src.limitations || "";
+        qs("charai-persona-first-message").value = src.first_message || "";
+        if (!qs("charai-persona-name").value.trim()) {
+          qs("charai-persona-name").value = `${src.name} (cópia)`;
+        }
+      } else if (scope === "scenario") {
+        qs("charai-persona-scenario").value = src.scenario || "";
+      } else if (scope === "personality") {
+        qs("charai-persona-characteristics").value = src.characteristics || src.system_persona || "";
+        qs("charai-persona-speech-style").value = src.speech_style || "";
+      } else if (scope === "limitations") {
+        qs("charai-persona-limitations").value = src.limitations || "";
+      } else if (scope === "first_message") {
+        qs("charai-persona-first-message").value = src.first_message || "";
+      }
+      autoGrowAll(personaModalEl);
+      if (fb) {
+        fb.textContent = `✓ Copiado de ${src.name}!`;
+        setTimeout(() => { if (fb.textContent.includes(src.name)) fb.textContent = ""; }, 2400);
       }
     }
 
@@ -435,6 +505,12 @@
       qs("charai-persona-limitations").value = persona ? (persona.limitations || "") : "";
       qs("charai-persona-first-message").value = persona ? (persona.first_message || "") : "";
       qs("charai-persona-delete").classList.toggle("hidden", !persona);
+      lastPersonaSnapshot = null;
+      qs("charai-expand-undo")?.classList.add("hidden");
+      const expSt = qs("charai-expand-status");
+      if (expSt) { expSt.textContent = ""; expSt.className = "charai-expand-status"; }
+      const copyFb = qs("charai-copy-feedback");
+      if (copyFb) copyFb.textContent = "";
       autoGrowAll(personaModalEl);
     }
 
@@ -969,12 +1045,87 @@
     qs("charai-persona-cancel")?.addEventListener("click", closeAllModals);
     personaBackdropEl?.addEventListener("click", closeAllModals);
     personaSelectEl?.addEventListener("change", () => {
-      const p = personas.find((x) => x.id === personaSelectEl.value);
+      const val = personaSelectEl.value;
+      const p = val ? personas.find((x) => x.id === val) : null;
       populatePersonaForm(p || null);
     });
     qs("charai-persona-new-btn")?.addEventListener("click", () => {
+      renderPersonasSelect("");
       populatePersonaForm(null);
       qs("charai-persona-name")?.focus();
+    });
+    qs("charai-persona-copy-bar")?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-copy-scope]");
+      if (!btn) return;
+      const srcId = qs("charai-copy-source")?.value || "";
+      copyFromPersona(srcId, btn.dataset.copyScope);
+    });
+    qs("charai-expand-undo")?.addEventListener("click", () => {
+      if (!lastPersonaSnapshot) return;
+      applyPersonaFields(lastPersonaSnapshot);
+      lastPersonaSnapshot = null;
+      qs("charai-expand-undo")?.classList.add("hidden");
+      const st = qs("charai-expand-status");
+      if (st) { st.className = "charai-expand-status"; st.textContent = "↩ Texto anterior restaurado."; }
+    });
+    qs("charai-expand-btn")?.addEventListener("click", async () => {
+      const btn = qs("charai-expand-btn");
+      const st = qs("charai-expand-status");
+      const target = qs("charai-expand-target")?.value || "all";
+      const payload = {
+        target,
+        instruction: qs("charai-expand-instr")?.value.trim() || "",
+        user_name: qs("charai-persona-user-name")?.value.trim() || defaultUserName,
+        name: qs("charai-persona-name")?.value.trim() || "",
+        ...capturePersonaFields(),
+      };
+      lastPersonaSnapshot = capturePersonaFields();
+      if (btn) { btn.disabled = true; btn.textContent = "⏳ Expandindo…"; }
+      if (st) { st.className = "charai-expand-status"; st.textContent = "Consultando Venice para complexificar sua base…"; }
+      try {
+        const res = await apiJSON("/api/v1/charai/personas/expand", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        applyPersonaFields(res.fields || {});
+        qs("charai-expand-undo")?.classList.remove("hidden");
+        if (st) { st.className = "charai-expand-status is-ok"; st.textContent = `✓ Expandido com ${res.model || "Venice"}! Revise e salve a persona.`; }
+      } catch (err) {
+        if (st) { st.className = "charai-expand-status is-err"; st.textContent = "Erro: " + err.message; }
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "✨ Complexificar"; }
+      }
+    });
+    qs("charai-context-expand-btn")?.addEventListener("click", async () => {
+      const btn = qs("charai-context-expand-btn");
+      const st = qs("charai-context-expand-status");
+      const ta = qs("charai-scene-context");
+      const p = activePersona(activeThread());
+      if (btn) { btn.disabled = true; btn.textContent = "⏳ Expandindo…"; }
+      if (st) { st.className = "charai-expand-status"; st.textContent = "Complexificando cenário atual com Venice…"; }
+      try {
+        const res = await apiJSON("/api/v1/charai/personas/expand", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            target: "context",
+            name: p?.name || "",
+            scenario: p?.scenario || "",
+            characteristics: p?.characteristics || "",
+            scene_context: ta?.value.trim() || "",
+          }),
+        });
+        if (ta && res.fields?.scene_context) {
+          ta.value = res.fields.scene_context;
+          autoGrowAll(contextModalEl);
+        }
+        if (st) { st.className = "charai-expand-status is-ok"; st.textContent = "✓ Cenário expandido! Clique em 'Salvar contexto' se gostou."; }
+      } catch (err) {
+        if (st) { st.className = "charai-expand-status is-err"; st.textContent = "Erro: " + err.message; }
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "✨ Complexificar com Venice"; }
+      }
     });
     qs("charai-persona-delete")?.addEventListener("click", async () => {
       const id = qs("charai-persona-id").value;

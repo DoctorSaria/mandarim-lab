@@ -46,6 +46,13 @@ func (s *Server) defaultCharAIUserName() string {
 	return "Usuário"
 }
 
+func (s *Server) charAIConfigForCall() (llm.ProfileConfig, error) {
+	if s.llmSecrets == nil || s.llmClient == nil {
+		return llm.ProfileConfig{}, errors.New("cliente LLM não inicializado")
+	}
+	return s.llmSecrets.GetProfile(llm.ProfileCharAI)
+}
+
 func (s *Server) ensureCharAIStore(w http.ResponseWriter) bool {
 	if s.charAIStore == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{
@@ -773,16 +780,15 @@ func (s *Server) handleCharAISummarizeAPI(w http.ResponseWriter, r *http.Request
 	if !s.ensureCharAIStore(w) {
 		return
 	}
-	if s.llmSecrets == nil || s.llmClient == nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "cliente LLM não inicializado"})
-		return
-	}
-	// Strictly fetch ONLY the char_ai profile (never tutor or any fallback).
-	cfg, err := s.llmSecrets.GetProfile(llm.ProfileCharAI)
+	cfg, err := s.charAIConfigForCall()
 	if err != nil {
-		writeJSON(w, http.StatusPreconditionRequired, map[string]string{
-			"error": "Perfil char_ai não configurado. Abra Chat → Opções & Chave API para configurar sua chave.",
-		})
+		status := http.StatusPreconditionRequired
+		msg := "Perfil char_ai não configurado. Abra Chat → Opções & Chave API para configurar sua chave."
+		if s.llmSecrets == nil || s.llmClient == nil {
+			status = http.StatusServiceUnavailable
+			msg = err.Error()
+		}
+		writeJSON(w, status, map[string]string{"error": msg})
 		return
 	}
 
@@ -859,6 +865,155 @@ func (s *Server) handleCharAISummarizeAPI(w http.ResponseWriter, r *http.Request
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"thread": updated,
+		"model":  res.Model,
+	})
+}
+
+type charAIExpandPersonaReq struct {
+	Target          string `json:"target"`
+	Instruction     string `json:"instruction"`
+	Name            string `json:"name"`
+	UserName        string `json:"user_name"`
+	Scenario        string `json:"scenario"`
+	Characteristics string `json:"characteristics"`
+	SpeechStyle     string `json:"speech_style"`
+	Limitations     string `json:"limitations"`
+	FirstMessage    string `json:"first_message"`
+	SceneContext    string `json:"scene_context"`
+}
+
+func (s *Server) handleCharAIExpandPersonaAPI(w http.ResponseWriter, r *http.Request) {
+	cfg, err := s.charAIConfigForCall()
+	if err != nil {
+		status := http.StatusPreconditionRequired
+		msg := "Perfil char_ai não configurado. Abra Chat → Opções & Chave API para configurar sua chave."
+		if s.llmSecrets == nil || s.llmClient == nil {
+			status = http.StatusServiceUnavailable
+			msg = err.Error()
+		}
+		writeJSON(w, status, map[string]string{"error": msg})
+		return
+	}
+
+	var req charAIExpandPersonaReq
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "JSON inválido"})
+		return
+	}
+
+	target := strings.ToLower(strings.TrimSpace(req.Target))
+	switch target {
+	case "scenario", "characteristics", "speech_style", "limitations", "first_message", "context":
+	default:
+		target = "all"
+	}
+
+	targetDesc := map[string]string{
+		"all":             "todos os campos da ficha (scenario, characteristics, speech_style, limitations, first_message)",
+		"scenario":        "apenas o campo 'scenario' (cenário rico, atmosfera, local e gancho de cena)",
+		"characteristics": "apenas o campo 'characteristics' (personalidade profunda, motivações, relação e contrastes)",
+		"speech_style":    "apenas o campo 'speech_style' (jeito de falar, ritmo, maneirismos e tom)",
+		"limitations":     "apenas o campo 'limitations' (limites coerentes para manter o papel autêntico)",
+		"first_message":   "apenas o campo 'first_message' (primeira fala envolvente, com ação entre parênteses)",
+		"context":         "apenas o campo 'scene_context' (detalhes imediatos da cena atual para guiar o próximo turno)",
+	}[target]
+
+	sysPrompt := `Você é um roteirista criativo especialista em construção de personagens e cenários para roleplay em Português do Brasil (PT-BR).
+O usuário vai enviar uma BASE (mesmo que curta) com as ideias dele. Sua missão é RESPEITAR integralmente tudo que o usuário definiu e COMPLEXIFICAR/ENRIQUECER com detalhes vívidos, atmosfera, coerência interna, motivações e ganchos naturais de conversa.
+Não invente contradizer o que o usuário já escreveu.
+Responda APENAS com um objeto JSON válido (sem texto antes ou depois), contendo somente os campos solicitados (` + targetDesc + `).
+Chaves permitidas: "scenario", "characteristics", "speech_style", "limitations", "first_message", "scene_context".
+Use valores string em PT-BR (para "first_message", pode incluir ações curtas entre parênteses).`
+
+	var base strings.Builder
+	fmt.Fprintf(&base, "Alvo para expandir/complexificar: %s\n", target)
+	if v := strings.TrimSpace(req.Instruction); v != "" {
+		fmt.Fprintf(&base, "Instrução extra do usuário: %s\n", v)
+	}
+	if v := strings.TrimSpace(req.UserName); v != "" {
+		fmt.Fprintf(&base, "Nome do usuário: %s\n", v)
+	}
+	if v := strings.TrimSpace(req.Name); v != "" {
+		fmt.Fprintf(&base, "Nome da personagem: %s\n", v)
+	}
+	if v := strings.TrimSpace(req.Scenario); v != "" {
+		fmt.Fprintf(&base, "Cenário base:\n%s\n", v)
+	}
+	if v := strings.TrimSpace(req.Characteristics); v != "" {
+		fmt.Fprintf(&base, "Características base:\n%s\n", v)
+	}
+	if v := strings.TrimSpace(req.SpeechStyle); v != "" {
+		fmt.Fprintf(&base, "Forma de falar base:\n%s\n", v)
+	}
+	if v := strings.TrimSpace(req.Limitations); v != "" {
+		fmt.Fprintf(&base, "Limitações base:\n%s\n", v)
+	}
+	if v := strings.TrimSpace(req.FirstMessage); v != "" {
+		fmt.Fprintf(&base, "Primeira fala base:\n%s\n", v)
+	}
+	if v := strings.TrimSpace(req.SceneContext); v != "" {
+		fmt.Fprintf(&base, "Contexto atual da cena base:\n%s\n", v)
+	}
+
+	temp := 0.75
+	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	defer cancel()
+
+	res, err := s.llmClient.Chat(ctx, cfg, llm.ChatRequest{
+		Model: cfg.Model,
+		Messages: []llm.ChatMessage{
+			{Role: "system", Content: sysPrompt},
+			{Role: "user", Content: base.String()},
+		},
+		Temperature: &temp,
+	})
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "falha ao consultar Venice: " + err.Error()})
+		return
+	}
+
+	raw := strings.TrimSpace(res.Content)
+	if start := strings.IndexByte(raw, '{'); start >= 0 {
+		if end := strings.LastIndexByte(raw, '}'); end > start {
+			raw = raw[start : end+1]
+		}
+	}
+	var parsed map[string]string
+	if err := json.Unmarshal([]byte(raw), &parsed); err != nil {
+		// Fallback if single targeted field came back as plain text.
+		if target != "all" && strings.TrimSpace(res.Content) != "" {
+			key := target
+			if target == "context" {
+				key = "scene_context"
+			}
+			parsed = map[string]string{key: strings.TrimSpace(res.Content)}
+		} else {
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "a Venice não retornou JSON válido; tente novamente"})
+			return
+		}
+	}
+
+	allowed := map[string]bool{
+		"scenario":        true,
+		"characteristics": true,
+		"speech_style":    true,
+		"limitations":     true,
+		"first_message":   true,
+		"scene_context":   true,
+	}
+	fields := make(map[string]string)
+	for k, v := range parsed {
+		if allowed[k] && strings.TrimSpace(v) != "" {
+			fields[k] = strings.TrimSpace(v)
+		}
+	}
+	if len(fields) == 0 {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "resposta vazia ao expandir personagem"})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"fields": fields,
 		"model":  res.Model,
 	})
 }
