@@ -487,6 +487,18 @@ function renderHomeDashboard() {
   const maturePct = total > 0 ? Math.round((matureCount * 100) / total) : 0;
 
   host.innerHTML = `
+    <div class="card pwa-home-hero">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+        <strong style="font-size:15px;">Pronto para estudar</strong>
+        <span class="badge">${dueCount + newCount} pendentes</span>
+      </div>
+      <div class="pwa-home-hero-actions">
+        <button type="button" class="btn btn-primary btn-sm" data-home-go="study">▶ Estudar (${dueCount + newCount})</button>
+        <button type="button" class="btn btn-blue btn-sm" data-home-audio="1">🔊 Escuta</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-home-go="reader">📖 Leitor i+1</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-home-go="grammar">🎓 Curso</button>
+      </div>
+    </div>
     <div id="pwa-home-cov-slot">${lastCoverageReport ? renderCoverageMiniWidget(lastCoverageReport) : ""}</div>
     <div class="card">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
@@ -510,14 +522,18 @@ function renderHomeDashboard() {
         </div>` : ""}
 
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:14px;">
-        <button type="button" class="btn btn-primary btn-sm" data-home-go="study">▶ Estudar (${dueCount + newCount})</button>
-        <button type="button" class="btn btn-blue btn-sm" data-home-go="games">🎮 Jornada de Frases</button>
-        <button type="button" class="btn btn-ghost btn-sm" data-home-go="reader">📖 Leitor i+1</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-home-go="games">🎮 Jornada de Frases</button>
         <button type="button" class="btn btn-ghost btn-sm" data-home-go="sync">🔄 Sync &amp; Pacote</button>
       </div>
     </div>
   `;
 
+  for (const b of host.querySelectorAll("[data-home-audio]")) {
+    b.addEventListener("click", () => {
+      switchTab("study");
+      selectStudyMode("audio");
+    });
+  }
   for (const b of host.querySelectorAll("[data-home-go]")) {
     b.addEventListener("click", () => switchTab(b.dataset.homeGo));
   }
@@ -1824,6 +1840,22 @@ async function init() {
       updateSyncPanel();
       if (navigator.onLine) syncPendingOnlyInBackground(true);
     },
+  });
+
+  // Theme toggle (dark <-> warm paper)
+  const applyPWATheme = (t) => {
+    const next = t === "paper" ? "paper" : "dark";
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem("mlab_theme", next); } catch {}
+    const btn = $("btn-pwa-theme-toggle");
+    if (btn) {
+      btn.textContent = next === "paper" ? "🌙 Modo Escuro" : "📜 Papel Quente";
+      btn.setAttribute("aria-pressed", String(next === "paper"));
+    }
+  };
+  applyPWATheme(document.documentElement.dataset.theme || "dark");
+  $("btn-pwa-theme-toggle")?.addEventListener("click", () => {
+    applyPWATheme(document.documentElement.dataset.theme === "paper" ? "dark" : "paper");
   });
 
   await loadGoFSRS();

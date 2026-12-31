@@ -8,6 +8,7 @@ templ Layout(title, activeNav string, body templ.Component) {
 			<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
 			<meta name="theme-color" content="#0b1120"/>
 			<title>{ title } · Mandarim Lab</title>
+			<script>try{document.documentElement.dataset.theme=localStorage.getItem("mlab_theme")||"dark";}catch(e){}</script>
 			<link rel="stylesheet" href="/static/css/app.css"/>
 			<script src="/static/js/htmx.min.js" defer></script>
 			<script src="/static/js/nav.js" defer></script>
@@ -60,7 +61,13 @@ templ Layout(title, activeNav string, body templ.Component) {
 					<nav class="nav">
 						<a class={ "nav-link", templ.KV("active", activeNav == "dashboard") } href="/">Início</a>
 						<div class="nav-chat-wrap">
-							<a id="nav-study-btn" class={ "nav-link", templ.KV("active", activeNav == "study") } href="/study">Estudar</a>
+							<a id="nav-study-btn" class={ "nav-link", templ.KV("active", activeNav == "study") } href="/study">
+								if activeNav == "study" {
+									Estudar ▾
+								} else {
+									Estudar
+								}
+							</a>
 							if activeNav == "study" {
 								<div id="study-nav-popover" class="chat-nav-popover hidden" aria-label="Modos de estudo" data-gamepad-layer>
 									<a class="chat-pop-item" href="/study"><span>▶</span><strong>Cards</strong></a>
@@ -77,7 +84,11 @@ templ Layout(title, activeNav string, body templ.Component) {
 								data-chat-nav="1"
 								data-chat-active={ boolStr(activeNav == "charai" || activeNav == "tutor") }
 							>
-								Chat
+								if activeNav == "charai" || activeNav == "tutor" {
+									Chat ▾
+								} else {
+									Chat
+								}
 							</a>
 							if activeNav == "charai" || activeNav == "tutor" {
 								<div id="chat-nav-popover" class="chat-nav-popover hidden" role="menu" aria-label="Menu do Chat" data-gamepad-layer>
@@ -146,6 +157,12 @@ templ Layout(title, activeNav string, body templ.Component) {
 					<button id="btn-app-drawer-close" class="app-drawer-close" type="button" aria-label="Fechar menu (Esc)" title="Fechar (Esc ou Tab)">✕</button>
 				</div>
 				<nav class="app-menu-panel" role="navigation" aria-label="Menu principal do Mandarim Lab">
+					<div class="app-menu-group">
+						<div class="app-menu-group-title">Aparência</div>
+						<div class="theme-toggle-row">
+							<button id="btn-theme-toggle" type="button" class="btn btn-ghost btn-sm" style="width:100%;" aria-pressed="false">📜 Papel Quente</button>
+						</div>
+					</div>
 					<div class="app-menu-group">
 						<div class="app-menu-group-title">Áudio</div>
 						<div class="audio-controls">
@@ -294,7 +311,7 @@ templ Layout(title, activeNav string, body templ.Component) {
 					</div>
 				</div>
 			</aside>
-			<main class="container">
+			<main class={ "container", templ.KV("is-wide", isWideSection(activeNav)) }>
 				@body
 			</main>
 			<dialog id="gamepad-menu" class="gamepad-menu" aria-labelledby="gamepad-menu-title">

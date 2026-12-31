@@ -41,9 +41,9 @@ templ StudyStage(card *supabase.StudyCard, stats supabase.DashboardStats, mode s
 				</span>
 			} else {
 			<div class="mode-tabs">
-				<a class={ "btn btn-sm", templ.KV("btn-primary", mode == "all"), templ.KV("btn-ghost", mode != "all") } href="/study?mode=all">Hanzi-First</a>
+				<a class={ "btn btn-sm", templ.KV("btn-blue", mode == "all"), templ.KV("btn-ghost", mode != "all") } href="/study?mode=all">Hanzi-First</a>
 				<a class={ "btn btn-sm", templ.KV("btn-blue", mode == "hanzi"), templ.KV("btn-ghost", mode != "hanzi") } href="/study?mode=hanzi">Só Hanzi</a>
-				<a class={ "btn btn-sm", templ.KV("btn-primary", mode == "vocab"), templ.KV("btn-ghost", mode != "vocab") } href="/study?mode=vocab">Só Palavras</a>
+				<a class={ "btn btn-sm", templ.KV("btn-blue", mode == "vocab"), templ.KV("btn-ghost", mode != "vocab") } href="/study?mode=vocab">Só Palavras</a>
 			</div>
 			<div style="font-size: 12px; color: var(--muted);">
 				<span>Hanzi: <strong class="num-new">{ fmt.Sprintf("%d", stats.HanziNew) }</strong>+<strong class="num-learn">{ fmt.Sprintf("%d", stats.HanziLearning) }</strong>+<strong class="num-due">{ fmt.Sprintf("%d", stats.HanziDue) }</strong></span>
@@ -125,7 +125,7 @@ templ studyHanziCard(card *supabase.StudyCard, cfg domain.UserSettings, mode str
 		</div>
 
 		<div id="reveal-bar" class="reveal-bar">
-			<button id="btn-show-answer" class="btn btn-primary" type="button" data-gamepad-grade>Mostrar Resposta (Espaço / F) <kbd class="gamepad-hint gamepad-study-command">A B X Y</kbd></button>
+			<button id="btn-show-answer" class="btn btn-primary" type="button" data-gamepad-grade>Mostrar Resposta (Espaço) <kbd class="gamepad-hint gamepad-study-command">A B X Y</kbd></button>
 		</div>
 
 		<div id="card-back" class="card-back hidden">
@@ -238,7 +238,7 @@ templ studyVocabCard(card *supabase.StudyCard, cfg domain.UserSettings, mode str
 		</div>
 
 		<div id="reveal-bar" class="reveal-bar">
-			<button id="btn-show-answer" class="btn btn-primary" type="button" data-gamepad-grade>Mostrar Resposta (Espaço / F) <kbd class="gamepad-hint gamepad-study-command">A B X Y</kbd></button>
+			<button id="btn-show-answer" class="btn btn-primary" type="button" data-gamepad-grade>Mostrar Resposta (Espaço) <kbd class="gamepad-hint gamepad-study-command">A B X Y</kbd></button>
 		</div>
 
 		<div id="card-back" class="card-back hidden">

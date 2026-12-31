@@ -166,7 +166,7 @@ func StudyStage(card *supabase.StudyCard, stats supabase.DashboardStats, mode st
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var7 = []any{"btn btn-sm", templ.KV("btn-primary", mode == "all"), templ.KV("btn-ghost", mode != "all")}
+				var templ_7745c5c3_Var7 = []any{"btn btn-sm", templ.KV("btn-blue", mode == "all"), templ.KV("btn-ghost", mode != "all")}
 				templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_ElementWriter, templ_7745c5c3_Var7...)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
@@ -246,7 +246,7 @@ func StudyStage(card *supabase.StudyCard, stats supabase.DashboardStats, mode st
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var11 = []any{"btn btn-sm", templ.KV("btn-primary", mode == "vocab"), templ.KV("btn-ghost", mode != "vocab")}
+				var templ_7745c5c3_Var11 = []any{"btn btn-sm", templ.KV("btn-blue", mode == "vocab"), templ.KV("btn-ghost", mode != "vocab")}
 				templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_ElementWriter, templ_7745c5c3_Var11...)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
@@ -670,7 +670,7 @@ func studyHanziCard(card *supabase.StudyCard, cfg domain.UserSettings, mode stri
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 56, "</div><div id=\"reveal-bar\" class=\"reveal-bar\"><button id=\"btn-show-answer\" class=\"btn btn-primary\" type=\"button\" data-gamepad-grade>Mostrar Resposta (Espaço / F) <kbd class=\"gamepad-hint gamepad-study-command\">A B X Y</kbd></button></div><div id=\"card-back\" class=\"card-back hidden\"><div class=\"pinyin-row\"><span>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 56, "</div><div id=\"reveal-bar\" class=\"reveal-bar\"><button id=\"btn-show-answer\" class=\"btn btn-primary\" type=\"button\" data-gamepad-grade>Mostrar Resposta (Espaço) <kbd class=\"gamepad-hint gamepad-study-command\">A B X Y</kbd></button></div><div id=\"card-back\" class=\"card-back hidden\"><div class=\"pinyin-row\"><span>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1194,7 +1194,7 @@ func studyVocabCard(card *supabase.StudyCard, cfg domain.UserSettings, mode stri
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 112, "</div><div id=\"reveal-bar\" class=\"reveal-bar\"><button id=\"btn-show-answer\" class=\"btn btn-primary\" type=\"button\" data-gamepad-grade>Mostrar Resposta (Espaço / F) <kbd class=\"gamepad-hint gamepad-study-command\">A B X Y</kbd></button></div><div id=\"card-back\" class=\"card-back hidden\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 112, "</div><div id=\"reveal-bar\" class=\"reveal-bar\"><button id=\"btn-show-answer\" class=\"btn btn-primary\" type=\"button\" data-gamepad-grade>Mostrar Resposta (Espaço) <kbd class=\"gamepad-hint gamepad-study-command\">A B X Y</kbd></button></div><div id=\"card-back\" class=\"card-back hidden\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

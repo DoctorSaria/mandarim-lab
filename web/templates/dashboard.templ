@@ -18,20 +18,33 @@ templ DashboardContent(stats supabase.DashboardStats, cov coverage.Report, flash
 			<div class="flash">{ flash }</div>
 		}
 
-		<div class="grid-3" style="margin-bottom: 16px;">
-			<div class="card">
-				<span class="stat-lbl">Revisões Hoje</span>
-				<span class="stat-num">{ fmt.Sprintf("%d", stats.ReviewedToday) }</span>
+		<section class="card dash-hero">
+			<div style="min-width: 0; flex: 1;">
+				<div class="stat-lbl">Pronto para hoje</div>
+				<div class="dash-hero-actions">
+					<a class="btn btn-primary" href="/study">▶ Estudar Agora ({ fmt.Sprintf("%d", stats.HanziNew+stats.HanziLearning+stats.HanziDue+stats.VocabNewEligible+stats.VocabLearning+stats.VocabDue) })</a>
+					<a class="btn btn-blue btn-sm" href="/study?mode=audio">🔊 Escuta</a>
+					<a class="btn btn-ghost btn-sm" href="/study?mode=hanzi">Só Hanzi</a>
+					<a class="btn btn-ghost btn-sm" href="/study?mode=vocab">Só Palavras</a>
+					<a class="btn btn-ghost btn-sm" href="/reader">📖 Leitor</a>
+					<a class="btn btn-ghost btn-sm" href="/grammar">🎓 Curso</a>
+				</div>
 			</div>
-			<div class="card">
-				<span class="stat-lbl">Sequência (Dias)</span>
-				<span class="stat-num num-learn">{ fmt.Sprintf("%d", stats.StreakDays) }</span>
+			<div class="dash-hero-kpis">
+				<div class="dash-mini-kpi">
+					<span class="stat-lbl">Hoje</span>
+					<span class="stat-num">{ fmt.Sprintf("%d", stats.ReviewedToday) }</span>
+				</div>
+				<div class="dash-mini-kpi">
+					<span class="stat-lbl">Sequência</span>
+					<span class="stat-num num-learn">{ fmt.Sprintf("%dd", stats.StreakDays) }</span>
+				</div>
+				<div class="dash-mini-kpi">
+					<span class="stat-lbl">Gate Hanzi</span>
+					<span class="stat-num num-due">{ fmt.Sprintf("%d/%d", stats.HanziReadyTotal, stats.TotalHanziCards) }</span>
+				</div>
 			</div>
-			<div class="card">
-				<span class="stat-lbl">Hanzi Liberando Gate</span>
-				<span class="stat-num num-due">{ fmt.Sprintf("%d / %d", stats.HanziReadyTotal, stats.TotalHanziCards) }</span>
-			</div>
-		</div>
+		</section>
 
 		<section class="card cov-mini-card" style="margin-bottom: 16px;">
 			<div class="cov-mini-head">
@@ -76,7 +89,7 @@ templ DashboardContent(stats supabase.DashboardStats, cov coverage.Report, flash
 			</div>
 		</section>
 
-		<div class="grid-2">
+		<div class="grid-2" style="margin-bottom: 16px;">
 			<section class="card">
 				<h2 class="card-title">1 · Fila de Hanzi (Prioridade)</h2>
 				<div class="stat-row">
@@ -118,12 +131,6 @@ templ DashboardContent(stats supabase.DashboardStats, cov coverage.Report, flash
 					}
 				</div>
 			</section>
-		</div>
-
-		<div class="cta-bar">
-			<a class="btn btn-primary" href="/study">▶ Estudar Agora (Hanzi-First)</a>
-			<a class="btn btn-blue" href="/study?mode=hanzi">Só Hanzi</a>
-			<a class="btn btn-ghost" href="/study?mode=vocab">Só Palavras</a>
 		</div>
 
 		<section class="card fsrs-health-card" style="margin-bottom: 16px;">

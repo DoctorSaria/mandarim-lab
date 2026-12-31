@@ -8,14 +8,116 @@
   --muted: #94a3b8;
   --gold: #fbbf24;
   --crimson: #e11d48;
-  --blue: #3b82f6;
+  --blue: #2563eb;
   --green: #22c55e;
   --tone-1: #fb7185;
   --tone-2: #fbbf24;
   --tone-3: #4ade80;
   --tone-4: #60a5fa;
   --tone-5: #94a3b8;
+  --font-zh: "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Source Han Sans SC", sans-serif;
 }
+
+html[data-theme="paper"] {
+  --bg: #f5efe3;
+  --surface: #fbf8f1;
+  --surface-2: #ede4d3;
+  --border: #d6c8b2;
+  --text: #1c1917;
+  --muted: #57534e;
+  --gold: #b45309;
+  --crimson: #be123c;
+  --blue: #1d4ed8;
+  --green: #15803d;
+  --tone-1: #be123c;
+  --tone-2: #b45309;
+  --tone-3: #15803d;
+  --tone-4: #1d4ed8;
+  --tone-5: #57534e;
+}
+
+html[data-theme="paper"] a { color: #1d4ed8; }
+html[data-theme="paper"] .card,
+html[data-theme="paper"] .flashcard,
+html[data-theme="paper"] .cov-mini-card,
+html[data-theme="paper"] .cov-hero-box,
+html[data-theme="paper"] .cov-band-card,
+html[data-theme="paper"] .cov-impact-row,
+html[data-theme="paper"] .gram-use-card,
+html[data-theme="paper"] .gram-example-card,
+html[data-theme="paper"] .gram-quiz-card,
+html[data-theme="paper"] .charai-expand-box,
+html[data-theme="paper"] .charai-copy-bar,
+html[data-theme="paper"] .app-drawer {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+}
+html[data-theme="paper"] .topbar {
+  background: rgba(251, 248, 241, 0.94);
+  backdrop-filter: blur(8px);
+}
+html[data-theme="paper"] .input,
+html[data-theme="paper"] select,
+html[data-theme="paper"] textarea,
+html[data-theme="paper"] .topbar-search-input {
+  background: #fffdf8;
+  color: var(--text);
+  border-color: var(--border);
+}
+html[data-theme="paper"] .btn-ghost {
+  background: var(--surface-2);
+  color: var(--text);
+  border-color: var(--border);
+}
+html[data-theme="paper"] .btn-ghost:hover { background: #e3d6be; }
+html[data-theme="paper"] .nav-link.active {
+  background: #1d4ed8;
+  color: #ffffff;
+}
+html[data-theme="paper"] .badge {
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: #292524;
+}
+html[data-theme="paper"] .gram-example-zh,
+html[data-theme="paper"] .gram-detail-title,
+html[data-theme="paper"] .cov-glyph-link,
+html[data-theme="paper"] .glyph-huge,
+html[data-theme="paper"] .word-huge {
+  color: #1c1917;
+}
+html[data-theme="paper"] .cov-meter-track {
+  background: #e5dac6;
+  border-color: var(--border);
+}
+html[data-theme="paper"] .gram-pattern-box {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #fcd34d;
+}
+html[data-theme="paper"] .gram-pitfall-box {
+  background: #fff1f2;
+  border-color: #fda4af;
+}
+html[data-theme="paper"] .gram-pitfall-box strong { color: #be123c; }
+html[data-theme="paper"] .gram-pitfall-box p { color: #881337; }
+html[data-theme="paper"] .cov-freq-badge {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #f59e0b;
+}
+html[data-theme="paper"] .gram-lesson-item {
+  background: var(--surface-2);
+  color: var(--text);
+}
+html[data-theme="paper"] .gram-lesson-item.active {
+  background: rgba(29, 78, 216, 0.14);
+  border-color: #1d4ed8;
+}
+html[data-theme="paper"] .num-new { color: #1d4ed8; }
+html[data-theme="paper"] .num-learn { color: #b45309; }
+html[data-theme="paper"] .num-due { color: #15803d; }
 
 * { box-sizing: border-box; }
 
@@ -457,10 +559,17 @@ a:hover { text-decoration: underline; }
 .btn:hover { text-decoration: none; }
 .btn:active { transform: scale(0.98); }
 
-.btn-primary { background: var(--crimson); color: #fff; }
-.btn-primary:hover { background: #be123c; }
+.btn-primary {
+  background: linear-gradient(135deg, #f59e0b, #eab308);
+  color: #0b1120;
+  border-color: rgba(251, 191, 36, 0.6);
+}
+.btn-primary:hover { background: linear-gradient(135deg, #d97706, #ca8a04); }
 
-.btn-blue { background: #2563eb; color: #fff; }
+.btn-danger { background: var(--crimson); color: #fff; }
+.btn-danger:hover { background: #be123c; }
+
+.btn-blue { background: var(--blue); color: #fff; }
 .btn-blue:hover { background: #1d4ed8; }
 
 .btn-ghost {
@@ -4296,3 +4405,147 @@ th { color: var(--muted); font-size: 12px; text-transform: uppercase; }
 }
 .charai-expand-status.is-ok { color: #86efac; }
 .charai-expand-status.is-err { color: #fda4af; }
+
+/* Polimento Global: Tipografia, Workspace Largo, Hero Dashboard, Pleco 2 Colunas & Jogos Compactos */
+.container.is-wide {
+  max-width: 1260px;
+}
+
+.stat-num,
+.kpi-num,
+.cov-mini-pct,
+.cov-hero-num,
+.cov-rank,
+.cov-share-col,
+.forecast-num,
+td {
+  font-variant-numeric: tabular-nums;
+}
+
+.glyph-huge,
+.word-huge,
+.gram-example-zh,
+.cov-glyph-link,
+.reader-surface,
+.charai-cjk {
+  font-family: var(--font-zh);
+}
+
+.cov-axis-lbl,
+.cov-status-pill,
+.cov-pillar-rank,
+.cov-pillar-pct,
+.cov-sim-sub,
+.gram-item-meta .badge {
+  font-size: 11px;
+}
+
+@media (hover: none) {
+  .study-shortcuts-bar { display: none; }
+}
+
+.theme-toggle-row {
+  padding: 6px 0;
+}
+
+/* Hero Diário do Dashboard */
+.dash-hero {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  border-color: rgba(251, 191, 36, 0.3);
+  background: linear-gradient(135deg, var(--surface) 0%, var(--surface-2) 100%);
+}
+.dash-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 10px;
+}
+.dash-hero-kpis {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.dash-mini-kpi {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.35);
+  border: 1px solid var(--border);
+  min-width: 96px;
+}
+html[data-theme="paper"] .dash-mini-kpi {
+  background: rgba(255, 253, 248, 0.8);
+}
+
+/* Dicionário Pleco — 2 colunas no desktop */
+.dict-detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 310px;
+  gap: 18px;
+  align-items: start;
+}
+.dict-detail-aside .dict-writing-section {
+  grid-template-columns: 1fr;
+  justify-items: center;
+}
+.dict-detail-aside {
+  position: sticky;
+  top: 76px;
+}
+#pleco-overlay .dict-detail-grid {
+  grid-template-columns: 1fr;
+}
+#pleco-overlay .dict-detail-aside {
+  position: static;
+}
+@media (max-width: 920px) {
+  .dict-detail-grid {
+    grid-template-columns: 1fr;
+  }
+  .dict-detail-aside {
+    position: static;
+  }
+}
+
+/* Jogos — Config compacta dobrável */
+.game-config-details {
+  margin-top: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  padding: 8px 12px;
+}
+.game-config-summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  list-style: none;
+}
+.game-config-summary::-webkit-details-marker { display: none; }
+.game-config-body {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+/* Char AI — botões compactos no switcher */
+.charai-persona-switcher {
+  flex-wrap: wrap;
+}
+.charai-tool-btn.is-active {
+  border-color: var(--gold);
+  color: var(--gold);
+}

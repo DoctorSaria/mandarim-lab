@@ -286,6 +286,8 @@ export function initCharAIModule({ openPlecoQuery, playAudio, openInReader, getD
   let activePop = ""; // "" | "level"
   let editingPersonaID = "";
   let lastPWAPersonaSnapshot = null;
+  let showPWACopyBar = false;
+  let showPWAExpandBox = false;
   let bannerText = "";
   let bannerErr = false;
   let escBound = false;
@@ -636,14 +638,16 @@ export function initCharAIModule({ openPlecoQuery, playAudio, openInReader, getD
             </div>
             <button id="pwa-charai-modal-close" type="button" class="btn btn-ghost btn-sm">✕</button>
           </div>
-          <div style="display:flex; gap:6px; padding:8px 16px; border-bottom:1px solid var(--border); background:rgba(15,23,42,0.45);">
-            <select id="pwa-cp-switcher" class="input" style="flex:1; padding:6px 8px; font-size:12.5px;">
+          <div style="display:flex; gap:5px; flex-wrap:wrap; padding:8px 14px; border-bottom:1px solid var(--border); background:rgba(15,23,42,0.45);">
+            <select id="pwa-cp-switcher" class="input" style="flex:1; min-width:130px; padding:6px 8px; font-size:12.5px;">
               <option value="" ${!editingPersonaID ? "selected" : ""}>✨ Nova persona (em branco)</option>
               ${personas.map((x) => `<option value="${escapeHTML(x.id)}" ${x.id === editingPersonaID ? "selected" : ""}>${escapeHTML(x.name)}</option>`).join("")}
             </select>
+            ${personas.length ? `<button id="pwa-cp-toggle-copy" type="button" class="btn btn-ghost btn-sm ${showPWACopyBar ? "btn-blue" : ""}">📋</button>` : ""}
+            <button id="pwa-cp-toggle-exp" type="button" class="btn btn-ghost btn-sm ${showPWAExpandBox ? "btn-blue" : ""}">✨</button>
             <button id="pwa-cp-new" type="button" class="btn btn-blue btn-sm">＋ Nova</button>
           </div>
-          ${personas.length ? `
+          ${personas.length && showPWACopyBar ? `
             <div id="pwa-cp-copy-bar" class="pwa-charai-copy-bar">
               <span style="font-size:11px; color:var(--muted); font-weight:700;">📋 Copiar:</span>
               <select id="pwa-cp-copy-src" class="input" style="max-width:140px; padding:3px 6px; font-size:11.5px;">
@@ -658,6 +662,7 @@ export function initCharAIModule({ openPlecoQuery, playAudio, openInReader, getD
             </div>` : ""}
           <form id="pwa-charai-persona-form" class="pwa-charai-modal-form">
             <div class="pwa-charai-modal-body">
+              ${showPWAExpandBox ? `
               <div class="pwa-charai-expand-box">
                 <strong style="font-size:12px; color:#bfdbfe; display:block; margin-bottom:5px;">✨ Complexificar / Criar com Venice</strong>
                 <input id="pwa-cp-exp-instr" class="input" type="text" placeholder="Direção opcional (ex.: mais misterioso, mais fofo)..." style="margin-bottom:6px; font-size:12px;" />
@@ -674,7 +679,7 @@ export function initCharAIModule({ openPlecoQuery, playAudio, openInReader, getD
                   <button id="pwa-cp-exp-undo" type="button" class="btn btn-ghost btn-sm ${lastPWAPersonaSnapshot ? "" : "hidden"}">↩</button>
                 </div>
                 <div id="pwa-cp-exp-status" class="charai-expand-status" role="status"></div>
-              </div>
+              </div>` : ""}
               <div class="field">
                 <label for="pwa-cp-user">Seu nome (usuário)</label>
                 <input id="pwa-cp-user" class="input" type="text" value="${escapeHTML(editingPersona ? (editingPersona.user_name || defUser) : defUser)}" placeholder="${escapeHTML(defUser)}" />
@@ -1308,6 +1313,14 @@ export function initCharAIModule({ openPlecoQuery, playAudio, openInReader, getD
     root.querySelector("#pwa-cp-new")?.addEventListener("click", () => {
       editingPersonaID = "";
       lastPWAPersonaSnapshot = null;
+      render();
+    });
+    root.querySelector("#pwa-cp-toggle-copy")?.addEventListener("click", () => {
+      showPWACopyBar = !showPWACopyBar;
+      render();
+    });
+    root.querySelector("#pwa-cp-toggle-exp")?.addEventListener("click", () => {
+      showPWAExpandBox = !showPWAExpandBox;
       render();
     });
     root.querySelector("#pwa-cp-copy-bar")?.addEventListener("click", (e) => {

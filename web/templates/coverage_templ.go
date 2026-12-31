@@ -106,7 +106,7 @@ func CoverageContent(report coverage.Report, activeTab string, defaultPace int, 
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var5 = []any{"btn btn-sm", templ.KV("btn-primary", activeTab != "words"), templ.KV("btn-ghost", activeTab == "words")}
+			var templ_7745c5c3_Var5 = []any{"btn btn-sm", templ.KV("btn-blue", activeTab != "words"), templ.KV("btn-ghost", activeTab == "words")}
 			templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_ElementWriter, templ_7745c5c3_Var5...)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
@@ -185,7 +185,7 @@ func CoverageContent(report coverage.Report, activeTab string, defaultPace int, 
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var10 = []any{"btn btn-sm", templ.KV("btn-primary", activeTab == "words"), templ.KV("btn-ghost", activeTab != "words")}
+			var templ_7745c5c3_Var10 = []any{"btn btn-sm", templ.KV("btn-blue", activeTab == "words"), templ.KV("btn-ghost", activeTab != "words")}
 			templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_ElementWriter, templ_7745c5c3_Var10...)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err

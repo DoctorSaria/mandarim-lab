@@ -134,6 +134,15 @@ func isMenuSection(activeNav string) bool {
 	}
 }
 
+func isWideSection(activeNav string) bool {
+	switch activeNav {
+	case "charai", "tutor", "grammar", "dictionary", "reader":
+		return true
+	default:
+		return false
+	}
+}
+
 func formatCovPct(v float64) string {
 	s := fmt.Sprintf("%.1f%%", v)
 	if v > 0 && v < 10 {

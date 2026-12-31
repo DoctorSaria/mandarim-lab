@@ -57,6 +57,25 @@
     }
   }
 
+  function applyTheme(theme) {
+    const t = theme === "paper" ? "paper" : "dark";
+    document.documentElement.dataset.theme = t;
+    try { localStorage.setItem("mlab_theme", t); } catch {}
+    const btn = document.getElementById("btn-theme-toggle");
+    if (btn) {
+      btn.textContent = t === "paper" ? "🌙 Modo Escuro" : "📜 Papel Quente";
+      btn.setAttribute("aria-pressed", String(t === "paper"));
+    }
+  }
+
+  applyTheme(document.documentElement.dataset.theme || "dark");
+  document.addEventListener("click", (ev) => {
+    if (ev.target && ev.target.closest("#btn-theme-toggle")) {
+      const next = document.documentElement.dataset.theme === "paper" ? "dark" : "paper";
+      applyTheme(next);
+    }
+  });
+
   window.MandarimNav = {
     openDrawer,
     closeDrawer,

@@ -303,6 +303,9 @@ templ DictionaryEntryDetail(d DictionaryEntryData) {
 
 		<div id={ entryFeedbackID(d) } style="margin-top: 8px;"></div>
 
+		<div class="dict-detail-grid">
+			<div class="dict-detail-main">
+
 		if len(d.PoS) > 0 {
 			<div class="pos-list" style="justify-content: flex-start;">
 				for _, p := range d.PoS {
@@ -319,130 +322,6 @@ templ DictionaryEntryDetail(d DictionaryEntryData) {
 						<li>{ m }</li>
 					}
 				</ul>
-			</div>
-		}
-
-		if len(d.Hanzi) > 0 {
-			<div style="margin-top: 16px;">
-				<div style="font-size: 11.5px; color: #fde68a; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; margin-bottom: 6px;">
-					Camada 1 · Hanzi &amp; Prática de Escrita Livre
-				</div>
-				<div class="hanzi-chips-row" style="margin-top: 0; margin-bottom: 10px;">
-					for _, h := range d.Hanzi {
-						<button
-							type="button"
-							class={ "hanzi-chip-btn", templ.KV("active-dict-tile", h.Literal == d.FocusChar) }
-							hx-get={ "/dictionary/entry?q=" + url.QueryEscape(d.Surface) + "&char=" + url.QueryEscape(h.Literal) + entryTargetQuery(d) + dictionarySentenceQuery(d) }
-							hx-target={ entryTargetSel(d) }
-							hx-swap="innerHTML"
-						>
-							<span class="hz-lit">{ h.Literal }</span>
-							<span>{ joinStrings(firstNStrings(h.PinyinReadings, 1), "") }</span>
-						</button>
-					}
-				</div>
-			</div>
-		}
-
-		if d.ActiveDetail != nil {
-			<div class="dict-writing-section">
-				<div class="writing-pad-wrap" data-writing-pad data-size="210">
-					<div class="writing-pad-stage">
-						if paths := parseStrokePaths(d.ActiveDetail.StrokesSVG); len(paths) > 0 {
-							<svg class="writing-pad-guide js-pad-guide" viewBox="0 0 1024 1024">
-								<line x1="0" y1="512" x2="1024" y2="512" stroke="#334155" stroke-dasharray="18 18" stroke-width="6"/>
-								<line x1="512" y1="0" x2="512" y2="1024" stroke="#334155" stroke-dasharray="18 18" stroke-width="6"/>
-								<g transform="scale(1, -1) translate(0, -900)">
-									for i, p := range paths {
-										<path data-stroke={ fmt.Sprintf("%d", i) } d={ p } fill="#94a3b8" opacity="0.85"></path>
-									}
-								</g>
-							</svg>
-						} else {
-							<div class="writing-pad-fallback">{ d.ActiveDetail.Literal }</div>
-						}
-						<canvas class="writing-pad-canvas js-pad-canvas"></canvas>
-					</div>
-					<div class="writing-pad-controls">
-						<button type="button" class="btn btn-ghost btn-sm js-pad-animate">▶ Traços</button>
-						<button type="button" class="btn btn-ghost btn-sm js-pad-toggle-guide">👁 Ocultar Guia</button>
-						<button type="button" class="btn btn-ghost btn-sm js-pad-undo">↩</button>
-						<button type="button" class="btn btn-ghost btn-sm js-pad-clear">Limpar</button>
-					</div>
-				</div>
-
-				<div>
-					<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px;">
-						<strong style="font-size: 28px; color: #fef3c7;">{ d.ActiveDetail.Literal }</strong>
-						<span style="color: #93c5fd;">{ joinStrings(d.ActiveDetail.PinyinReadings, " · ") }</span>
-						if d.ActiveDetail.Radical != "" {
-							<span class="badge">Radical { d.ActiveDetail.Radical }</span>
-						}
-						if d.ActiveDetail.StrokeCount > 0 {
-							<span class="badge">{ fmt.Sprintf("%d traços", d.ActiveDetail.StrokeCount) }</span>
-						}
-						if d.ActiveDetail.Decomposition != "" {
-							<span class="badge">IDS { d.ActiveDetail.Decomposition }</span>
-						}
-						if d.HanziFreq != nil {
-							<a class="badge cov-freq-badge" href="/coverage?tab=hanzi" title={ fmt.Sprintf("Ranking #%d no corpus · aparece %s das vezes", d.HanziFreq.Rank, formatSharePct(d.HanziFreq.SharePct)) }>
-								📊 #{ fmt.Sprintf("%d", d.HanziFreq.Rank) } · { formatSharePct(d.HanziFreq.SharePct) }
-							</a>
-						}
-					</div>
-					if len(d.ActiveDetail.MeaningsEN) > 0 {
-						<p style="margin: 0 0 10px; font-size: 13.5px; color: #e2e8f0;">
-							{ joinStrings(d.ActiveDetail.MeaningsEN, "; ") }
-						</p>
-					}
-					if d.ActiveDetail.CardStatus != "" && d.ActiveDetail.CardStatus != "none" {
-						<span class="badge" style="border-color: rgba(34, 197, 94, 0.55); color: #86efac; padding: 5px 10px;">
-							✓ Hanzi { d.ActiveDetail.Literal } já nos cards
-						</span>
-					} else {
-						<form hx-post="/dictionary/mine-hanzi" hx-target={ entryFeedbackSel(d) } hx-swap="innerHTML">
-							<input type="hidden" name="literal" value={ d.ActiveDetail.Literal }/>
-							if d.Sentence != "" {
-								<input type="hidden" name="sentence" value={ d.Sentence }/>
-							} else {
-								<input type="hidden" name="sentence" value={ d.Surface }/>
-							}
-							<button class="btn btn-blue btn-sm" type="submit">
-								＋ Incluir Hanzi ({ d.ActiveDetail.Literal })
-							</button>
-						</form>
-					}
-				</div>
-			</div>
-		}
-
-		if len(d.Confusables) > 0 {
-			<div class="confusables-box">
-				<div class="confusables-head"><strong>⚠️ Não Confunda { d.FocusChar } com:</strong></div>
-				<div class="confusables-list">
-					for _, c := range d.Confusables {
-						<div class="confusable-item">
-							<button
-								type="button"
-								class="confusable-char-btn"
-								hx-get={ "/dictionary/entry?q=" + url.QueryEscape(c.Literal) + entryTargetQuery(d) }
-								hx-target={ entryTargetSel(d) }
-								hx-swap="innerHTML"
-							>{ c.Literal }</button>
-							<div>
-								<div class="confusable-meta">
-									<strong>{ c.Pinyin }</strong>
-									if c.Meaning != "" {
-										<span> — { c.Meaning }</span>
-									}
-								</div>
-								if c.NotePT != "" {
-									<div class="confusable-note">{ c.NotePT }</div>
-								}
-							</div>
-						</div>
-					}
-				</div>
 			</div>
 		}
 
@@ -500,5 +379,132 @@ templ DictionaryEntryDetail(d DictionaryEntryData) {
 				</div>
 			</div>
 		}
+			</div>
+			<aside class="dict-detail-aside">
+				if len(d.Hanzi) > 0 {
+					<div>
+						<div style="font-size: 11.5px; color: #fde68a; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; margin-bottom: 6px;">
+							Camada 1 · Hanzi &amp; Escrita Livre
+						</div>
+						<div class="hanzi-chips-row" style="margin-top: 0; margin-bottom: 10px;">
+							for _, h := range d.Hanzi {
+								<button
+									type="button"
+									class={ "hanzi-chip-btn", templ.KV("active-dict-tile", h.Literal == d.FocusChar) }
+									hx-get={ "/dictionary/entry?q=" + url.QueryEscape(d.Surface) + "&char=" + url.QueryEscape(h.Literal) + entryTargetQuery(d) + dictionarySentenceQuery(d) }
+									hx-target={ entryTargetSel(d) }
+									hx-swap="innerHTML"
+								>
+									<span class="hz-lit">{ h.Literal }</span>
+									<span>{ joinStrings(firstNStrings(h.PinyinReadings, 1), "") }</span>
+								</button>
+							}
+						</div>
+					</div>
+				}
+
+				if d.ActiveDetail != nil {
+					<div class="dict-writing-section">
+						<div class="writing-pad-wrap" data-writing-pad data-size="210">
+							<div class="writing-pad-stage">
+								if paths := parseStrokePaths(d.ActiveDetail.StrokesSVG); len(paths) > 0 {
+									<svg class="writing-pad-guide js-pad-guide" viewBox="0 0 1024 1024">
+										<line x1="0" y1="512" x2="1024" y2="512" stroke="#334155" stroke-dasharray="18 18" stroke-width="6"/>
+										<line x1="512" y1="0" x2="512" y2="1024" stroke="#334155" stroke-dasharray="18 18" stroke-width="6"/>
+										<g transform="scale(1, -1) translate(0, -900)">
+											for i, p := range paths {
+												<path data-stroke={ fmt.Sprintf("%d", i) } d={ p } fill="#94a3b8" opacity="0.85"></path>
+											}
+										</g>
+									</svg>
+								} else {
+									<div class="writing-pad-fallback">{ d.ActiveDetail.Literal }</div>
+								}
+								<canvas class="writing-pad-canvas js-pad-canvas"></canvas>
+							</div>
+							<div class="writing-pad-controls">
+								<button type="button" class="btn btn-ghost btn-sm js-pad-animate">▶ Traços</button>
+								<button type="button" class="btn btn-ghost btn-sm js-pad-toggle-guide">👁 Guia</button>
+								<button type="button" class="btn btn-ghost btn-sm js-pad-undo">↩</button>
+								<button type="button" class="btn btn-ghost btn-sm js-pad-clear">Limpar</button>
+							</div>
+						</div>
+
+						<div style="width: 100%;">
+							<div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 6px;">
+								<strong style="font-size: 26px; color: #fef3c7;">{ d.ActiveDetail.Literal }</strong>
+								<span style="color: #93c5fd;">{ joinStrings(d.ActiveDetail.PinyinReadings, " · ") }</span>
+								if d.ActiveDetail.Radical != "" {
+									<span class="badge">Radical { d.ActiveDetail.Radical }</span>
+								}
+								if d.ActiveDetail.StrokeCount > 0 {
+									<span class="badge">{ fmt.Sprintf("%d traços", d.ActiveDetail.StrokeCount) }</span>
+								}
+								if d.ActiveDetail.Decomposition != "" {
+									<span class="badge">IDS { d.ActiveDetail.Decomposition }</span>
+								}
+								if d.HanziFreq != nil {
+									<a class="badge cov-freq-badge" href="/coverage?tab=hanzi" title={ fmt.Sprintf("Ranking #%d no corpus · aparece %s das vezes", d.HanziFreq.Rank, formatSharePct(d.HanziFreq.SharePct)) }>
+										📊 #{ fmt.Sprintf("%d", d.HanziFreq.Rank) } · { formatSharePct(d.HanziFreq.SharePct) }
+									</a>
+								}
+							</div>
+							if len(d.ActiveDetail.MeaningsEN) > 0 {
+								<p style="margin: 0 0 10px; font-size: 13px; color: var(--text);">
+									{ joinStrings(d.ActiveDetail.MeaningsEN, "; ") }
+								</p>
+							}
+							if d.ActiveDetail.CardStatus != "" && d.ActiveDetail.CardStatus != "none" {
+								<span class="badge" style="border-color: rgba(34, 197, 94, 0.55); color: #86efac; padding: 5px 10px;">
+									✓ Hanzi { d.ActiveDetail.Literal } já nos cards
+								</span>
+							} else {
+								<form hx-post="/dictionary/mine-hanzi" hx-target={ entryFeedbackSel(d) } hx-swap="innerHTML">
+									<input type="hidden" name="literal" value={ d.ActiveDetail.Literal }/>
+									if d.Sentence != "" {
+										<input type="hidden" name="sentence" value={ d.Sentence }/>
+									} else {
+										<input type="hidden" name="sentence" value={ d.Surface }/>
+									}
+									<button class="btn btn-blue btn-sm" type="submit">
+										＋ Incluir Hanzi ({ d.ActiveDetail.Literal })
+									</button>
+								</form>
+							}
+						</div>
+					</div>
+				}
+
+				if len(d.Confusables) > 0 {
+					<div class="confusables-box">
+						<div class="confusables-head"><strong>⚠️ Não Confunda { d.FocusChar } com:</strong></div>
+						<div class="confusables-list">
+							for _, c := range d.Confusables {
+								<div class="confusable-item">
+									<button
+										type="button"
+										class="confusable-char-btn"
+										hx-get={ "/dictionary/entry?q=" + url.QueryEscape(c.Literal) + entryTargetQuery(d) }
+										hx-target={ entryTargetSel(d) }
+										hx-swap="innerHTML"
+									>{ c.Literal }</button>
+									<div>
+										<div class="confusable-meta">
+											<strong>{ c.Pinyin }</strong>
+											if c.Meaning != "" {
+												<span> — { c.Meaning }</span>
+											}
+										</div>
+										if c.NotePT != "" {
+											<div class="confusable-note">{ c.NotePT }</div>
+										}
+									</div>
+								</div>
+							}
+						</div>
+					</div>
+				}
+			</aside>
+		</div>
 	</div>
 }

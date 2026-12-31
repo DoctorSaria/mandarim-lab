@@ -7,6 +7,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <title>Mandarim Lab — PWA Offline</title>
+    <script>try{document.documentElement.dataset.theme=localStorage.getItem("mlab_theme")||"dark";}catch(e){}</script>
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/png" href="./icons/icon-192.png" />
     <link rel="apple-touch-icon" href="./icons/icon-192.png" />
@@ -64,6 +65,10 @@
         <button id="pwa-drawer-close" class="btn btn-ghost btn-sm" type="button" aria-label="Fechar menu">✕</button>
       </div>
       <div class="pwa-drawer-body">
+        <div class="pwa-drawer-group">
+          <div class="pwa-drawer-group-title">Aparência</div>
+          <button id="btn-pwa-theme-toggle" type="button" class="btn btn-ghost btn-sm" style="width:100%;" aria-pressed="false">📜 Papel Quente</button>
+        </div>
         <div class="pwa-drawer-group">
           <div class="pwa-drawer-group-title">Áudio</div>
           <div class="audio-controls">
@@ -297,21 +302,28 @@
               <span id="pwa-game-xp-label" style="font-size:11px; color:var(--muted); white-space:nowrap;">0 / 250 XP</span>
             </div>
 
-            <div class="game-pill-row">
-              <button type="button" class="game-pill active" data-pwa-format="mixed">🎯 Mista</button>
-              <button type="button" class="game-pill" data-pwa-format="assemble">🧩 Montagem</button>
-              <button type="button" class="game-pill" data-pwa-format="cloze">🕳️ Lacuna</button>
-              <button type="button" class="game-pill" data-pwa-format="typing">⌨️ Digitação</button>
-            </div>
+            <details class="game-config-details">
+              <summary class="game-config-summary" style="display:flex; justify-content:space-between; align-items:center;">
+                <span>⚙️ Formato &amp; Faixa ▾</span>
+                <button type="button" class="btn btn-blue btn-sm" id="pwa-btn-custom-toggle" onclick="event.stopPropagation();">＋ Frase</button>
+              </summary>
+              <div class="game-config-body">
+                <div class="game-pill-row">
+                  <button type="button" class="game-pill active" data-pwa-format="mixed">🎯 Mista</button>
+                  <button type="button" class="game-pill" data-pwa-format="assemble">🧩 Montagem</button>
+                  <button type="button" class="game-pill" data-pwa-format="cloze">🕳️ Lacuna</button>
+                  <button type="button" class="game-pill" data-pwa-format="typing">⌨️ Digitação</button>
+                </div>
 
-            <div class="game-pill-row" style="margin-top:6px;">
-              <button type="button" class="game-pill active" data-pwa-track="auto">✨ Auto</button>
-              <button type="button" class="game-pill" data-pwa-track="consolidation">🟢 90–100%</button>
-              <button type="button" class="game-pill" data-pwa-track="expansion">🟡 i+1</button>
-              <button type="button" class="game-pill" data-pwa-track="challenge">🔥 Desafio</button>
-              <button type="button" class="game-pill" data-pwa-track="custom">📌 Minhas (<span id="pwa-game-custom-cnt">0</span>)</button>
-              <button type="button" class="btn btn-blue btn-sm" id="pwa-btn-custom-toggle" style="margin-left:auto;">＋ Frase</button>
-            </div>
+                <div class="game-pill-row" style="margin-top:6px;">
+                  <button type="button" class="game-pill active" data-pwa-track="auto">✨ Auto</button>
+                  <button type="button" class="game-pill" data-pwa-track="consolidation">🟢 90–100%</button>
+                  <button type="button" class="game-pill" data-pwa-track="expansion">🟡 i+1</button>
+                  <button type="button" class="game-pill" data-pwa-track="challenge">🔥 Desafio</button>
+                  <button type="button" class="game-pill" data-pwa-track="custom">📌 Minhas (<span id="pwa-game-custom-cnt">0</span>)</button>
+                </div>
+              </div>
+            </details>
 
             <div id="pwa-custom-panel" class="hidden" style="margin-top:10px; padding-top:10px; border-top:1px solid var(--border);">
               <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px;">

@@ -38,6 +38,13 @@
       if (trackInput) trackInput.value = urlObj.searchParams.get("track") || "all";
     }
 
+    // Move active highlight immediately when selecting a lesson from the sidebar.
+    const lessonBtn = e.target.closest(".gram-lesson-item");
+    if (lessonBtn) {
+      document.querySelectorAll(".gram-lesson-item.active").forEach((el) => el.classList.remove("active"));
+      lessonBtn.classList.add("active");
+    }
+
     // TTS speak example button.
     const speakBtn = e.target.closest("[data-gram-speak]");
     if (speakBtn) {
@@ -130,5 +137,27 @@
         btn.textContent = "✨ Gerar e Salvar Aula";
       }
     }
+  });
+
+  // Sync sidebar active item and status icon when #grammar-detail swaps via HTMX.
+  document.addEventListener("htmx:afterSwap", (e) => {
+    const detail = document.getElementById("grammar-detail");
+    if (!detail || (e.detail?.target?.id !== "grammar-detail" && !detail.contains(e.detail?.target))) return;
+    const id = detail.dataset.lessonId;
+    if (!id) return;
+    const badgesText = detail.querySelector(".gram-detail-head")?.textContent || "";
+    const isMastered = badgesText.includes("✓ Dominada");
+    const isStudying = !isMastered && badgesText.includes("● Estudando");
+    document.querySelectorAll(".gram-lesson-item").forEach((btn) => {
+      const hxGet = btn.getAttribute("hx-get") || "";
+      const match = hxGet.endsWith("/" + encodeURIComponent(id)) || hxGet.endsWith("/" + id);
+      if (!match) return;
+      document.querySelectorAll(".gram-lesson-item.active").forEach((el) => el.classList.remove("active"));
+      btn.classList.add("active");
+      btn.classList.toggle("is-mastered", isMastered);
+      btn.classList.toggle("is-studying", isStudying);
+      const ico = btn.querySelector(".gram-item-status");
+      if (ico) ico.textContent = isMastered ? "✓" : isStudying ? "●" : "○";
+    });
   });
 })();

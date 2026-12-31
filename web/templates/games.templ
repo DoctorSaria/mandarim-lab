@@ -38,29 +38,35 @@ templ gamesBody(stats supabase.DashboardStats, prog supabase.GameProgressSummary
 				</span>
 			</div>
 
-			<div class="game-toolbar-group" style="margin-top: 12px;">
-				<span class="game-toolbar-lbl">Formato:</span>
-				<div class="games-mode-tabs">
-					<button type="button" class="game-mode-btn active" data-game-format="mixed">🎯 Jornada Mista</button>
-					<button type="button" class="game-mode-btn" data-game-format="assemble">🧩 Montagem</button>
-					<button type="button" class="game-mode-btn" data-game-format="cloze">🕳️ Lacuna</button>
-					<button type="button" class="game-mode-btn" data-game-format="typing">⌨️ Digitação (Hanzi/Pinyin)</button>
+			<details class="game-config-details">
+				<summary class="game-config-summary">
+					<span>⚙️ Formato &amp; Faixa de Dificuldade ▾</span>
+					<button type="button" class="btn btn-blue btn-sm" id="btn-toggle-custom-panel" onclick="event.stopPropagation();">＋ Adicionar Frase</button>
+				</summary>
+				<div class="game-config-body">
+					<div class="game-toolbar-group">
+						<span class="game-toolbar-lbl">Formato:</span>
+						<div class="games-mode-tabs">
+							<button type="button" class="game-mode-btn active" data-game-format="mixed">🎯 Jornada Mista</button>
+							<button type="button" class="game-mode-btn" data-game-format="assemble">🧩 Montagem</button>
+							<button type="button" class="game-mode-btn" data-game-format="cloze">🕳️ Lacuna</button>
+							<button type="button" class="game-mode-btn" data-game-format="typing">⌨️ Digitação (Hanzi/Pinyin)</button>
+						</div>
+					</div>
+					<div class="game-toolbar-group" style="margin-top: 8px;">
+						<span class="game-toolbar-lbl">Faixa:</span>
+						<div class="games-mode-tabs" style="flex: 1;">
+							<button type="button" class="game-track-btn active" data-game-track="auto">✨ Avançar (Auto)</button>
+							<button type="button" class="game-track-btn" data-game-track="consolidation">🟢 Consolidação (90–100%)</button>
+							<button type="button" class="game-track-btn" data-game-track="expansion">🟡 Expansão i+1 (70–90%)</button>
+							<button type="button" class="game-track-btn" data-game-track="challenge">🔥 Desafio</button>
+							<button type="button" class="game-track-btn" data-game-track="custom">
+								📌 Minhas Frases (<span id="game-custom-count">{ fmt.Sprintf("%d", prog.CustomCount) }</span>)
+							</button>
+						</div>
+					</div>
 				</div>
-			</div>
-
-			<div class="game-toolbar-group" style="margin-top: 8px;">
-				<span class="game-toolbar-lbl">Faixa:</span>
-				<div class="games-mode-tabs" style="flex: 1;">
-					<button type="button" class="game-track-btn active" data-game-track="auto">✨ Avançar (Auto)</button>
-					<button type="button" class="game-track-btn" data-game-track="consolidation">🟢 Consolidação (90–100%)</button>
-					<button type="button" class="game-track-btn" data-game-track="expansion">🟡 Expansão i+1 (70–90%)</button>
-					<button type="button" class="game-track-btn" data-game-track="challenge">🔥 Desafio</button>
-					<button type="button" class="game-track-btn" data-game-track="custom">
-						📌 Minhas Frases (<span id="game-custom-count">{ fmt.Sprintf("%d", prog.CustomCount) }</span>)
-					</button>
-				</div>
-				<button type="button" class="btn btn-blue btn-sm" id="btn-toggle-custom-panel">＋ Adicionar Frase</button>
-			</div>
+			</details>
 
 			<div id="custom-sentence-panel" class="game-custom-panel hidden">
 				<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;">

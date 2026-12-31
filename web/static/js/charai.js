@@ -282,8 +282,10 @@
 
       const copyBar = qs("charai-persona-copy-bar");
       const copySel = qs("charai-copy-source");
+      const copyToggle = qs("charai-toggle-copy");
+      if (copyToggle) copyToggle.classList.toggle("hidden", personas.length === 0);
       if (copyBar && copySel) {
-        copyBar.classList.toggle("hidden", personas.length === 0);
+        if (personas.length === 0) copyBar.classList.add("hidden");
         const prev = copySel.value;
         copySel.innerHTML = personas
           .map((p) => `<option value="${escapeHTML(p.id)}">${escapeHTML(p.name)}</option>`)
@@ -1053,6 +1055,21 @@
       renderPersonasSelect("");
       populatePersonaForm(null);
       qs("charai-persona-name")?.focus();
+    });
+    qs("charai-toggle-copy")?.addEventListener("click", () => {
+      const bar = qs("charai-persona-copy-bar");
+      const btn = qs("charai-toggle-copy");
+      if (!bar) return;
+      const open = bar.classList.toggle("hidden") === false;
+      btn?.classList.toggle("is-active", open);
+    });
+    qs("charai-toggle-expand")?.addEventListener("click", () => {
+      const box = qs("charai-venice-expand-box");
+      const btn = qs("charai-toggle-expand");
+      if (!box) return;
+      const open = box.classList.toggle("hidden") === false;
+      btn?.classList.toggle("is-active", open);
+      if (open) qs("charai-expand-instr")?.focus();
     });
     qs("charai-persona-copy-bar")?.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-copy-scope]");

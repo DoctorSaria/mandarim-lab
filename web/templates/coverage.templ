@@ -28,7 +28,7 @@ templ CoverageContent(report coverage.Report, activeTab string, defaultPace int,
 				</div>
 				<div class="cov-tabs" role="tablist" aria-label="Tipo de cobertura">
 					<a
-						class={ "btn btn-sm", templ.KV("btn-primary", activeTab != "words"), templ.KV("btn-ghost", activeTab == "words") }
+						class={ "btn btn-sm", templ.KV("btn-blue", activeTab != "words"), templ.KV("btn-ghost", activeTab == "words") }
 						href={ templ.SafeURL("/coverage?tab=hanzi&profile=" + report.Profile) }
 						hx-get={ "/coverage?tab=hanzi&profile=" + report.Profile }
 						hx-target="#coverage-content"
@@ -36,7 +36,7 @@ templ CoverageContent(report coverage.Report, activeTab string, defaultPace int,
 						hx-push-url="true"
 					>Hanzi ({ formatCovPct(report.HanziKnownPct) })</a>
 					<a
-						class={ "btn btn-sm", templ.KV("btn-primary", activeTab == "words"), templ.KV("btn-ghost", activeTab != "words") }
+						class={ "btn btn-sm", templ.KV("btn-blue", activeTab == "words"), templ.KV("btn-ghost", activeTab != "words") }
 						href={ templ.SafeURL("/coverage?tab=words&profile=" + report.Profile) }
 						hx-get={ "/coverage?tab=words&profile=" + report.Profile }
 						hx-target="#coverage-content"

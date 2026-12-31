@@ -145,10 +145,12 @@ templ CharAIView(status llm.MaskedProfileStatus, storeAvailable bool, defaultUse
 				<button id="charai-persona-close" type="button" class="app-drawer-close" aria-label="Fechar editor (Esc)" title="Fechar (Esc)">✕</button>
 			</div>
 			<div class="charai-persona-switcher">
-				<select id="charai-persona-select" class="input" style="flex:1;"></select>
+				<select id="charai-persona-select" class="input" style="flex:1; min-width:160px;"></select>
+				<button id="charai-toggle-copy" type="button" class="btn btn-ghost btn-sm charai-tool-btn" title="Copiar características de outro personagem">📋 Copiar</button>
+				<button id="charai-toggle-expand" type="button" class="btn btn-ghost btn-sm charai-tool-btn" title="Complexificar ou criar com Venice">✨ Venice</button>
 				<button id="charai-persona-new-btn" type="button" class="btn btn-blue btn-sm">＋ Nova persona</button>
 			</div>
-			<div id="charai-persona-copy-bar" class="charai-copy-bar">
+			<div id="charai-persona-copy-bar" class="charai-copy-bar hidden">
 				<span class="charai-copy-lbl">📋 Copiar de:</span>
 				<select id="charai-copy-source" class="input charai-copy-select"></select>
 				<button type="button" class="btn btn-ghost btn-sm" data-copy-scope="all">Tudo</button>
@@ -160,7 +162,7 @@ templ CharAIView(status llm.MaskedProfileStatus, storeAvailable bool, defaultUse
 			</div>
 			<form id="charai-persona-form" class="charai-modal-form">
 				<div class="charai-modal-body">
-					<div id="charai-venice-expand-box" class="charai-expand-box">
+					<div id="charai-venice-expand-box" class="charai-expand-box hidden">
 						<div class="charai-expand-head">
 							<strong>✨ Complexificar / Criar com Venice</strong>
 							<small>Usa sua base atual sem contradizê-la.</small>

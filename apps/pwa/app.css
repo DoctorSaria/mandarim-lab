@@ -14,7 +14,63 @@
   --tone-3: #4ade80;
   --tone-4: #60a5fa;
   --tone-5: #94a3b8;
+  --font-zh: "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Source Han Sans SC", sans-serif;
 }
+
+html[data-theme="paper"] {
+  --bg: #f5efe3;
+  --surface: #fbf8f1;
+  --surface-2: #ede4d3;
+  --border: #d6c8b2;
+  --text: #1c1917;
+  --muted: #57534e;
+  --gold: #b45309;
+  --crimson: #be123c;
+  --blue: #1d4ed8;
+  --green: #15803d;
+  --tone-1: #be123c;
+  --tone-2: #b45309;
+  --tone-3: #15803d;
+  --tone-4: #1d4ed8;
+  --tone-5: #57534e;
+}
+html[data-theme="paper"] .topbar { background: rgba(251, 248, 241, 0.94); }
+html[data-theme="paper"] .card,
+html[data-theme="paper"] .cov-mini-card,
+html[data-theme="paper"] .cov-hero-box,
+html[data-theme="paper"] .cov-band-card,
+html[data-theme="paper"] .cov-impact-row,
+html[data-theme="paper"] .gram-use-card,
+html[data-theme="paper"] .gram-example-card,
+html[data-theme="paper"] .gram-quiz-card,
+html[data-theme="paper"] .pwa-drawer {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+}
+html[data-theme="paper"] .input,
+html[data-theme="paper"] select,
+html[data-theme="paper"] textarea {
+  background: #fffdf8;
+  color: var(--text);
+  border-color: var(--border);
+}
+html[data-theme="paper"] .btn-ghost {
+  background: var(--surface-2);
+  color: var(--text);
+  border-color: var(--border);
+}
+html[data-theme="paper"] .badge {
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: #292524;
+}
+html[data-theme="paper"] .gram-example-zh,
+html[data-theme="paper"] .cov-glyph-btn { color: #1c1917; }
+html[data-theme="paper"] .cov-meter-track { background: #e5dac6; border-color: var(--border); }
+html[data-theme="paper"] .gram-pattern-box { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
+html[data-theme="paper"] .gram-lesson-item { background: var(--surface-2); color: var(--text); }
+html[data-theme="paper"] .gram-lesson-item.active { background: rgba(29, 78, 216, 0.14); border-color: #1d4ed8; }
 
 * { box-sizing: border-box; }
 
@@ -301,7 +357,12 @@ body {
   cursor: pointer;
 }
 .btn:disabled { opacity: 0.55; cursor: wait; }
-.btn-primary { background: var(--crimson); color: #ffffff; }
+.btn-primary {
+  background: linear-gradient(135deg, #f59e0b, #eab308);
+  color: #0b1120;
+  border-color: rgba(251, 191, 36, 0.6);
+}
+.btn-danger { background: var(--crimson); color: #ffffff; }
 .btn-blue { background: var(--blue); color: #ffffff; }
 .btn-ghost {
   background: var(--surface-2);
@@ -1903,3 +1964,45 @@ body {
 .charai-expand-status { margin-top: 5px; font-size: 11.5px; color: var(--muted); }
 .charai-expand-status.is-ok { color: #86efac; }
 .charai-expand-status.is-err { color: #fda4af; }
+
+/* Polimento Global PWA */
+.stat-num, .kpi-num, .cov-rank, .cov-share-col, .bnav-badge {
+  font-variant-numeric: tabular-nums;
+}
+.gram-example-zh, .cov-glyph-btn {
+  font-family: var(--font-zh);
+}
+.cov-axis-lbl, .cov-share-col span, .cov-sim-sub, .bnav-badge {
+  font-size: 11px;
+}
+.game-config-details {
+  margin-top: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  padding: 7px 10px;
+}
+.game-config-summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+  list-style: none;
+}
+.game-config-summary::-webkit-details-marker { display: none; }
+.game-config-body {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.pwa-home-hero {
+  display: grid;
+  gap: 10px;
+  border-color: rgba(251, 191, 36, 0.3);
+  background: linear-gradient(135deg, var(--surface) 0%, var(--surface-2) 100%);
+}
+.pwa-home-hero-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
