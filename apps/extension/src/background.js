@@ -1136,6 +1136,16 @@ async function handleMessage(msg, sender) {
       }
       return { ok: true };
     }
+    case "MEDIA_SEARCH_LYRICS": {
+      if (isCloud) {
+        throw new Error("A busca de letras .lrc (LRCLIB + NetEase) usa o servidor local Mandarim Lab.");
+      }
+      const data = await apiFetchJSON("/api/v1/media/search-lyrics", {
+        method: "POST",
+        body: JSON.stringify(msg.payload || {}),
+      });
+      return { ok: true, data };
+    }
     case "MEDIA_TRANSLATE_LYRICS": {
       if (isCloud) {
         throw new Error("A tradução de músicas com Gemini usa o servidor local Mandarim Lab. Alterne para PC Local ou cole a tradução.");

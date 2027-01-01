@@ -15,10 +15,12 @@ const geminiAPIRevision = "2026-05-20"
 
 // TutorChatRequest configures a streaming chat call for the isolated Tutor profile.
 type TutorChatRequest struct {
-	Model             string
-	SystemInstruction string
-	Messages          []ChatMessage
-	ResponseMode      string
+	Model                 string
+	SystemInstruction     string
+	Messages              []ChatMessage
+	ResponseMode          string
+	VideoURI              string // Optional public YouTube URL for Gemini multimodal understanding
+	ThinkingLevelOverride string // Optional explicit thinking_level ("minimal"|"low"|"medium"|"high")
 }
 
 // IsGeminiBaseURL reports whether baseURL points to the official Google Gemini API host.
@@ -157,14 +159,39 @@ func (c *Client) StreamTutorChat(ctx context.Context, cfg ProfileConfig, req Tut
 	}
 
 	endpoint := resolveGeminiInteractionsEndpoint(cfg.BaseURL)
+	var inputPayload any = buildGeminiInput(req.Messages)
+	videoURI := strings.TrimSpace(req.VideoURI)
+	if videoURI != "" {
+		var userText strings.Builder
+		for _, m := range req.Messages {
+			if strings.EqualFold(strings.TrimSpace(m.Role), "user") {
+				if userText.Len() > 0 {
+					userText.WriteString("\n")
+				}
+				userText.WriteString(strings.TrimSpace(m.Content))
+			}
+		}
+		inputPayload = []any{
+			map[string]string{"type": "video", "uri": videoURI},
+			map[string]string{"type": "text", "text": userText.String()},
+		}
+	}
+	thinkingLevel := strings.TrimSpace(req.ThinkingLevelOverride)
+	if thinkingLevel == "" {
+		if videoURI != "" {
+			thinkingLevel = "high"
+		} else {
+			thinkingLevel = GeminiThinkingLevel(model, req.ResponseMode)
+		}
+	}
 	payload := geminiInteractionPayload{
 		Model:             model,
 		SystemInstruction: strings.TrimSpace(req.SystemInstruction),
-		Input:             buildGeminiInput(req.Messages),
+		Input:             inputPayload,
 		Stream:            true,
 		Store:             false,
 	}
-	payload.GenerationConfig.ThinkingLevel = GeminiThinkingLevel(model, req.ResponseMode)
+	payload.GenerationConfig.ThinkingLevel = thinkingLevel
 
 	bodyBytes, err := json.Marshal(payload)
 	if err != nil {
@@ -257,7 +284,7 @@ func (c *Client) StreamTutorChat(ctx context.Context, cfg ProfileConfig, req Tut
 					fmt.Errorf("erro durante streaming Gemini: %s", safeSanitizeError(ev.Interaction.Error.Message, apiKey))
 			}
 		}
-		if eventType == "step.delta" && ev.Delta != nil && ev.Delta.Type == "text" && ev.Delta.Text != "" {
+		if (eventType == "step.delta" || eventType == "content.delta") && ev.Delta != nil && ev.Delta.Type == "text" && ev.Delta.Text != "" {
 			fullText.WriteString(ev.Delta.Text)
 			if onDelta != nil {
 				if err := onDelta(ev.Delta.Text); err != nil {

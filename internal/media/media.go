@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 const MaxCues = 600
@@ -45,7 +46,74 @@ var (
 	lrcTagRe = regexp.MustCompile(`\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]`)
 	srtTime  = regexp.MustCompile(`(\d{2}):(\d{2}):(\d{2})[,.](\d{1,3})\s*-->\s*(\d{2}):(\d{2}):(\d{2})[,.](\d{1,3})`)
 	metaTag  = regexp.MustCompile(`^\[(ti|ar|al|by|offset|re|ve|length|verse|chorus|bridge|intro|outro|hook|pre-chorus|refrao|refrão|ponte)[^\]]*\]$`)
+	creditRe = regexp.MustCompile(`^(作词|作詞|作曲|编曲|編曲|混音|母带|母帶|制作人?|製作人?|演唱|歌手|词|詞|曲|监制|監製|策划|策劃|吉他|贝斯|鼓|弦乐|和声|合声|录音|錄音|统筹|統籌|企划|出品|发行|發行|监制|OP|SP|Lyrics?|Music|Composed?|Arranged?|Mixed|Mastered|Producer|Vocal)\s*[:：]`)
+	noiseRe  = regexp.MustCompile(`(?i)^[\s♪♫♩♬🎵🎶\-—_.*~()\[\]【】（）]*(music|音乐|音樂|纯音乐|純音樂|纯音乐[，, ]*请欣赏|純音樂[，, ]*請欣賞|instrumental|interlude|间奏|間奏|前奏|尾奏|intro|outro|applause|laughter|sigh|gasp|cheering|silence|音效|掌声|笑声)?[\s♪♫♩♬🎵🎶\-—_.*~()\[\]【】（）]*$`)
 )
+
+// HasHanzi reports whether s contains at least one CJK Han ideograph.
+func HasHanzi(s string) bool {
+	for _, r := range s {
+		if unicode.Is(unicode.Han, r) {
+			return true
+		}
+	}
+	return false
+}
+
+// IsNoiseCueText reports whether a subtitle/lyric line is empty, instrumental, sound effect, or song metadata/credit.
+func IsNoiseCueText(s string) bool {
+	t := strings.TrimSpace(s)
+	if t == "" {
+		return true
+	}
+	if creditRe.MatchString(t) {
+		return true
+	}
+	if noiseRe.MatchString(t) {
+		return true
+	}
+	hasWord := false
+	for _, r := range t {
+		if unicode.IsLetter(r) || unicode.Is(unicode.Han, r) {
+			hasWord = true
+			break
+		}
+	}
+	return !hasWord
+}
+
+// EnforceLanguageRules drops noise/instrumental lines and strips Pinyin/PT from purely non-Mandarin lines.
+func EnforceLanguageRules(cues []Cue) []Cue {
+	out := make([]Cue, 0, len(cues))
+	for _, c := range cues {
+		c.Zh = strings.TrimSpace(c.Zh)
+		if IsNoiseCueText(c.Zh) {
+			continue
+		}
+		if !HasHanzi(c.Zh) {
+			c.Pinyin = ""
+			c.Pt = ""
+		} else {
+			c.Pinyin = strings.TrimSpace(c.Pinyin)
+			c.Pt = strings.TrimSpace(c.Pt)
+		}
+		c.StartSec = round2(c.StartSec)
+		c.EndSec = round2(c.EndSec)
+		if c.EndSec <= c.StartSec {
+			c.EndSec = round2(c.StartSec + 4.0)
+		}
+		out = append(out, c)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		return out[i].StartSec < out[j].StartSec
+	})
+	for i := range out {
+		if i+1 < len(out) && out[i+1].StartSec > out[i].StartSec && out[i].EndSec > out[i+1].StartSec {
+			out[i].EndSec = out[i+1].StartSec
+		}
+	}
+	return out
+}
 
 // NormalizeMediaURL extracts a canonical key for YouTube, YouTube Music, Shorts, and Bilibili URLs.
 func NormalizeMediaURL(rawURL string) (platform, videoID, trackKey, canonicalURL string, ok bool) {
@@ -139,37 +207,9 @@ func SanitizeTrack(t Track) (Track, error) {
 		t.Title = string([]rune(t.Title)[:180])
 	}
 
-	clean := make([]Cue, 0, len(t.Cues))
-	for _, c := range t.Cues {
-		zh := strings.TrimSpace(c.Zh)
-		py := strings.TrimSpace(c.Pinyin)
-		pt := strings.TrimSpace(c.Pt)
-		if zh == "" && pt == "" {
-			continue
-		}
-		start := round2(c.StartSec)
-		end := round2(c.EndSec)
-		if end <= start {
-			end = round2(start + 4.0)
-		}
-		clean = append(clean, Cue{
-			StartSec: start,
-			EndSec:   end,
-			Zh:       zh,
-			Pinyin:   py,
-			Pt:       pt,
-		})
-		if len(clean) >= MaxCues {
-			break
-		}
-	}
-	sort.SliceStable(clean, func(i, j int) bool {
-		return clean[i].StartSec < clean[j].StartSec
-	})
-	for i := range clean {
-		if i+1 < len(clean) && clean[i+1].StartSec > clean[i].StartSec && clean[i].EndSec > clean[i+1].StartSec {
-			clean[i].EndSec = clean[i+1].StartSec
-		}
+	clean := EnforceLanguageRules(t.Cues)
+	if len(clean) > MaxCues {
+		clean = clean[:MaxCues]
 	}
 	t.Cues = clean
 	if t.DurationSec < 0 {

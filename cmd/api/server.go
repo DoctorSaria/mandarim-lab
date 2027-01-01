@@ -243,6 +243,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/media/tracks/{key}", s.handleMediaTrackGetAPI)
 	mux.HandleFunc("POST /api/v1/media/tracks", s.handleMediaTrackSaveAPI)
 	mux.HandleFunc("DELETE /api/v1/media/tracks/{key}", s.handleMediaTrackDeleteAPI)
+	mux.HandleFunc("POST /api/v1/media/search-lyrics", s.handleMediaSearchLyricsAPI)
 	mux.HandleFunc("POST /api/v1/media/translate-lyrics", s.handleMediaTranslateLyricsAPI)
 	mux.HandleFunc("POST /api/v1/cards/mine-hanzi", s.handleMineHanzi)
 	mux.HandleFunc("POST /api/v1/cards/mine-vocab", s.handleMineVocab)

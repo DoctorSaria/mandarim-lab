@@ -151,6 +151,28 @@ func TestStreamTutorChatGeminiInteractions(t *testing.T) {
 			t.Fatalf("expected consecutive user messages coalesced into 2 text parts, got %#v", parts)
 		}
 	}
+	// VideoURI multimodal input sends [{"type":"video","uri":...},{"type":"text","text":...}] and thinking_level="high".
+	gotPayload = nil
+	_, err = client.StreamTutorChat(context.Background(), cfg, TutorChatRequest{
+		SystemInstruction: "Transcribe video",
+		VideoURI:          "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+		Messages:          []ChatMessage{{Role: "user", Content: "Return JSON cues"}},
+	}, nil)
+	if err != nil {
+		t.Fatalf("video StreamTutorChat error: %v", err)
+	}
+	vidParts, ok := gotPayload["input"].([]any)
+	if !ok || len(vidParts) != 2 {
+		t.Fatalf("expected multimodal input of len 2, got %#v", gotPayload["input"])
+	}
+	firstVid, _ := vidParts[0].(map[string]any)
+	if firstVid["type"] != "video" || firstVid["uri"] != "https://www.youtube.com/watch?v=dQw4w9WgXcQ" {
+		t.Fatalf("unexpected video part: %#v", firstVid)
+	}
+	genCfgVid, _ := gotPayload["generation_config"].(map[string]any)
+	if genCfgVid["thinking_level"] != "high" {
+		t.Fatalf("expected thinking_level=high for video input, got %+v", genCfgVid)
+	}
 }
 
 func TestSecretStoreTutorAndCharAIIsolation(t *testing.T) {

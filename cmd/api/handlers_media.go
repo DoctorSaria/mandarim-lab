@@ -152,18 +152,53 @@ func (s *Server) handleMediaTrackDeleteAPI(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": key})
 }
 
+type mediaSearchReq struct {
+	Query       string  `json:"query"`
+	Title       string  `json:"title"`
+	Artist      string  `json:"artist"`
+	DurationSec float64 `json:"duration_sec"`
+}
+
+func (s *Server) handleMediaSearchLyricsAPI(w http.ResponseWriter, r *http.Request) {
+	var req mediaSearchReq
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32*1024)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "JSON inválido"})
+		return
+	}
+	sCtx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+	defer cancel()
+	cands, usedQ, err := media.SearchLyrics(sCtx, nil, req.Query, req.Title, req.Artist, req.DurationSec)
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]any{
+			"error":      err.Error(),
+			"query_used": usedQ,
+			"candidates": []media.LyricsCandidate{},
+		})
+		return
+	}
+	if cands == nil {
+		cands = []media.LyricsCandidate{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"query_used": usedQ,
+		"candidates": cands,
+	})
+}
+
 type mediaTranslateReq struct {
-	URL         string      `json:"url"`
-	Title       string      `json:"title"`
-	Artist      string      `json:"artist"`
-	RawLyrics   string      `json:"raw_lyrics"`
-	DurationSec float64     `json:"duration_sec"`
-	Cues        []media.Cue `json:"cues"`
+	URL           string      `json:"url"`
+	Title         string      `json:"title"`
+	Artist        string      `json:"artist"`
+	RawLyrics     string      `json:"raw_lyrics"`
+	DurationSec   float64     `json:"duration_sec"`
+	Cues          []media.Cue `json:"cues"`
+	Mode          string      `json:"mode"` // "auto" | "translate_cues" | "watch_youtube" | "align_youtube"
+	HasTimestamps bool        `json:"has_timestamps"`
 }
 
 func (s *Server) handleMediaTranslateLyricsAPI(w http.ResponseWriter, r *http.Request) {
-	// Extend write deadline so full-song Gemini translations do not hit the 30s server default.
-	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(95 * time.Second))
+	// Extend write deadline so multimodal YouTube analysis and full-song translations never hit the 30s default.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(150 * time.Second))
 	var req mediaTranslateReq
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 512*1024)).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "JSON inválido"})
@@ -172,48 +207,132 @@ func (s *Server) handleMediaTranslateLyricsAPI(w http.ResponseWriter, r *http.Re
 	req.Title = strings.TrimSpace(req.Title)
 	req.Artist = strings.TrimSpace(req.Artist)
 	req.RawLyrics = strings.TrimSpace(req.RawLyrics)
+	req.Mode = strings.ToLower(strings.TrimSpace(req.Mode))
+	if req.Mode == "" {
+		req.Mode = "auto"
+	}
 
+	plat, _, _, canonURL, isValidURL := media.NormalizeMediaURL(req.URL)
+	isYouTube := isValidURL && plat == "youtube"
+
+	// Build seed cues and strip noise/instrumental/credit lines up front.
 	seedCues := req.Cues
+	hasRealTimestamps := req.HasTimestamps
 	if len(seedCues) == 0 && req.RawLyrics != "" {
-		seedCues = media.ParseLyricsInput(req.RawLyrics, req.DurationSec)
+		// Detect whether raw lyrics actually carry LRC/SRT timestamps.
+		if strings.Contains(req.RawLyrics, "-->") || (strings.Contains(req.RawLyrics, "[") && strings.Contains(req.RawLyrics, ":") && strings.Contains(req.RawLyrics, "]")) {
+			parsedTimed := media.ParseLRC(req.RawLyrics)
+			if strings.Contains(req.RawLyrics, "-->") {
+				parsedTimed = media.ParseSRT(req.RawLyrics)
+			}
+			if len(parsedTimed) > 0 {
+				seedCues = parsedTimed
+				hasRealTimestamps = true
+			}
+		}
+		if len(seedCues) == 0 {
+			seedCues = media.ParseLyricsInput(req.RawLyrics, req.DurationSec)
+		}
 	}
-	if len(seedCues) > 160 {
-		seedCues = seedCues[:160]
+	cleanSeed := make([]media.Cue, 0, len(seedCues))
+	for _, c := range seedCues {
+		c.Zh = strings.TrimSpace(c.Zh)
+		if !media.IsNoiseCueText(c.Zh) {
+			cleanSeed = append(cleanSeed, c)
+		}
 	}
-	if len(seedCues) == 0 && req.Title == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "cole a letra/legenda ou informe o título do vídeo/música"})
-		return
+	seedCues = cleanSeed
+	if len(seedCues) > 180 {
+		seedCues = seedCues[:180]
+	}
+
+	// Decide execution flow (NEVER invent lyrics from title alone).
+	useYouTubeVideo := false
+	effectiveMode := req.Mode
+	switch req.Mode {
+	case "watch_youtube":
+		if !isYouTube {
+			writeJSON(w, http.StatusBadRequest, map[string]string{
+				"error": "O modo 'Assistir vídeo' está disponível apenas para URLs públicas do YouTube. Use 'Buscar .lrc' ou cole a letra.",
+			})
+			return
+		}
+		useYouTubeVideo = true
+		seedCues = nil
+	case "align_youtube":
+		if !isYouTube {
+			effectiveMode = "translate_cues"
+		} else {
+			useYouTubeVideo = true
+		}
+	case "translate_cues":
+		if len(seedCues) == 0 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{
+				"error": "Nenhuma letra real foi enviada. Use '🔎 Buscar .lrc' ou cole a letra/SRT.",
+			})
+			return
+		}
+	default: // "auto"
+		if len(seedCues) > 0 && hasRealTimestamps {
+			effectiveMode = "translate_cues"
+		} else if len(seedCues) > 0 && isYouTube {
+			effectiveMode = "align_youtube"
+			useYouTubeVideo = true
+		} else if len(seedCues) == 0 && isYouTube {
+			effectiveMode = "watch_youtube"
+			useYouTubeVideo = true
+		} else if len(seedCues) == 0 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{
+				"error": "Para evitar letras inventadas, use '🔎 Buscar .lrc na Internet' ou cole a letra/SRT.",
+			})
+			return
+		} else {
+			effectiveMode = "translate_cues"
+		}
 	}
 
 	userID := userIDFromContext(r.Context())
 	if s.llmClient != nil {
 		if cfg, _, err := s.tutorConfigForCall(r.Context(), userID); err == nil {
-			cues, source, llmErr := s.translateCuesWithGemini(r.Context(), cfg, req, seedCues)
+			videoURI := ""
+			if useYouTubeVideo {
+				videoURI = canonURL
+			}
+			cues, source, llmErr := s.translateCuesWithGemini(r.Context(), cfg, req, effectiveMode, videoURI, seedCues)
 			if llmErr == nil && len(cues) > 0 {
 				writeJSON(w, http.StatusOK, map[string]any{
 					"cues":   cues,
 					"source": source,
+					"mode":   effectiveMode,
 				})
 				return
 			}
-			// If user explicitly provided no lyrics and Gemini failed, surface the error clearly.
-			if len(seedCues) == 0 && llmErr != nil {
-				writeJSON(w, http.StatusBadGateway, map[string]string{"error": llmErr.Error()})
+			if useYouTubeVideo || len(seedCues) == 0 {
+				errMsg := "Gemini não retornou legendas válidas para este vídeo."
+				if llmErr != nil {
+					errMsg = llmErr.Error()
+				}
+				writeJSON(w, http.StatusBadGateway, map[string]string{"error": errMsg})
 				return
 			}
-		} else if len(seedCues) == 0 {
+		} else if useYouTubeVideo || len(seedCues) == 0 {
 			writeJSON(w, http.StatusPreconditionRequired, map[string]string{
-				"error": "Configure sua chave Gemini em Chat → Tutor AI → Opções para gerar letras automaticamente (ou cole a letra/LRC para traduzir localmente).",
+				"error": "Configure sua chave Gemini em Chat → Tutor AI → Opções para analisar o vídeo ou traduzir letras.",
 			})
 			return
 		}
 	}
 
-	// Offline/local fallback when seedCues exist (uses CTranslate2 if available + Pinyin from local dictionary engine).
+	// Offline/local fallback when seedCues exist (skips non-Mandarin lines completely).
 	if len(seedCues) > 0 {
 		out := make([]media.Cue, len(seedCues))
 		copy(out, seedCues)
 		for i := range out {
+			if !media.HasHanzi(out[i].Zh) {
+				out[i].Pinyin = ""
+				out[i].Pt = ""
+				continue
+			}
 			if out[i].Pinyin == "" && s.engine != nil {
 				if toks := s.engine.Segment(out[i].Zh, nil); len(toks) > 0 {
 					var pys []string
@@ -240,45 +359,70 @@ func (s *Server) handleMediaTranslateLyricsAPI(w http.ResponseWriter, r *http.Re
 				}
 			}
 		}
+		out = media.EnforceLanguageRules(out)
 		writeJSON(w, http.StatusOK, map[string]any{
 			"cues":   out,
 			"source": "local",
+			"mode":   effectiveMode,
 			"note":   "Gerado localmente (configure Gemini em /tutor para tradução poética/musical mais natural).",
 		})
 		return
 	}
 
 	writeJSON(w, http.StatusPreconditionRequired, map[string]string{
-		"error": "Não foi possível gerar legendas. Cole a letra em mandarim ou configure a chave Gemini em /tutor.",
+		"error": "Não foi possível gerar legendas. Use '🔎 Buscar .lrc' ou configure a chave Gemini em /tutor.",
 	})
 }
 
-func (s *Server) translateCuesWithGemini(ctx context.Context, cfg llm.ProfileConfig, req mediaTranslateReq, seedCues []media.Cue) ([]media.Cue, string, error) {
-	sysPrompt := `Você é um tradutor especialista em músicas e vídeos em Mandarim (Putonghua Mainland) para brasileiros (PT-BR).
-Responda EXCLUSIVAMENTE com um array JSON válido (sem texto extra) no formato:
-[{"start_sec":0,"end_sec":4,"zh":"简体字","pinyin":"pīnyīn com tons","pt":"tradução natural em PT-BR"}]
-Regras:
-- Converta caracteres tradicionais para Mandarim Simplificado (简体字).
-- Use Pinyin Putonghua com marcas tonais (ā á ǎ à) e sandhi natural quando evidente.
-- Traduza de forma natural e fiel para PT-BR.
-- Se receber versos com start_sec/end_sec, PRESERVE exatamente esses timestamps e a quantidade de linhas.
-- Se não receber a letra, forneça os versos conhecidos mais importantes da música com timestamps aproximados (máximo 45 versos). Se não conhecer a letra, responda [].`
+func (s *Server) translateCuesWithGemini(ctx context.Context, cfg llm.ProfileConfig, req mediaTranslateReq, mode, videoURI string, seedCues []media.Cue) ([]media.Cue, string, error) {
+	sysPrompt := `Você é um especialista em legendagem e tradução de músicas e vídeos em Mandarim (Putonghua Mainland) para brasileiros (PT-BR).
+Responda EXCLUSIVAMENTE com um array JSON válido (sem texto extra nem markdown fora do JSON):
+[{"start_sec":0,"end_sec":4,"zh":"...","pinyin":"...","pt":"..."}]
+
+REGRAS ESTRITAS DE IDIOMA E HIGIENE:
+1. NUNCA invente versos ou letras que não existam no gabarito ou no áudio/vídeo real.
+2. NUNCA crie linhas para intros instrumentais, solos, pausas, efeitos sonoros, [Music] ou créditos (作词/作曲/编曲/演唱).
+3. Linha 100% em Mandarim: converta para Mandarim Simplificado (简体字), gere Pinyin Putonghua com tons/sandhi (ā á ǎ à) e tradução natural em PT-BR.
+4. Linha MISTA (Mandarim + outro idioma, ex.: inglês): mantenha o texto em outro idioma INTACTO em "zh" (converta apenas os caracteres chineses para simplificado), gere "pinyin" SOMENTE para os caracteres chineses, e em "pt" traduza a parte em Mandarim mantendo a expressão estrangeira natural se fizer sentido.
+5. Linha 100% em OUTRO idioma (sem nenhum caractere chinês, ex.: inglês): mantenha "zh" EXATAMENTE no idioma original, com "pinyin": "" e "pt": "" (NÃO traduza e NÃO invente Pinyin).`
 
 	var userMsg string
-	if len(seedCues) > 0 {
+	sourceLabel := "gemini"
+	switch mode {
+	case "watch_youtube":
+		sourceLabel = "gemini_video"
+		userMsg = fmt.Sprintf(`Assista e ouça este vídeo do YouTube (%s, título: %q, artista: %q, duração: %.0fs).
+Extraia a letra/fala REAL com timestamps precisos em segundos (start_sec e end_sec). Se houver legenda ou caligrafia chinesa embutida na tela, USE-A para acertar cada caractere com exatidão!
+- Deixe fora qualquer trecho puramente instrumental, silêncio ou efeito sonoro.
+- Use o idioma real de cada verso (versos em inglês/outro idioma ficam no original com pinyin="" e pt="").
+- Retorne apenas o array JSON.`, videoURI, req.Title, req.Artist, req.DurationSec)
+	case "align_youtube":
+		sourceLabel = "gemini_video"
+		var lines []string
+		for _, c := range seedCues {
+			lines = append(lines, c.Zh)
+		}
+		userMsg = fmt.Sprintf(`Assista e ouça este vídeo do YouTube (%s, duração: %.0fs) e alinhe exatamente os timestamps (start_sec e end_sec em segundos) da letra REAL abaixo.
+Se houver legenda embutida na tela, use-a também para conferir o momento exato de entrada e saída de cada verso.
+Aplique rigorosamente as regras de idioma (Mandarim -> simplificado + pinyin + PT-BR; só outro idioma -> original com pinyin="" e pt=""; misto -> pinyin só no mandarim).
+Retorne apenas o array JSON.
+
+LETRA REAL:
+%s`, videoURI, req.DurationSec, strings.Join(lines, "\n"))
+	default:
 		b, _ := json.Marshal(seedCues)
-		userMsg = fmt.Sprintf("Título: %s\nArtista: %s\nTraduza e adicione Pinyin preservando start_sec/end_sec:\n%s", req.Title, req.Artist, string(b))
-	} else {
-		userMsg = fmt.Sprintf("Título do vídeo/música: %s\nArtista: %s\nURL: %s\nDuração aproximada: %.0fs\nGere legendas em Mandarim Simplificado + Pinyin + PT-BR.", req.Title, req.Artist, req.URL, req.DurationSec)
+		userMsg = fmt.Sprintf("Título: %s\nArtista: %s\nProcesse cada linha abaixo PRESERVANDO EXATAMENTE start_sec e end_sec (pode omitir linhas de crédito/ruído se escaparam).\nAplique rigorosamente as regras de idioma (Mandarim -> simplificado + pinyin + PT-BR; só outro idioma -> original com pinyin=\"\" e pt=\"\"; misto -> pinyin só no mandarim):\n%s", req.Title, req.Artist, string(b))
 	}
 
-	callCtx, cancel := context.WithTimeout(ctx, 80*time.Second)
+	callCtx, cancel := context.WithTimeout(ctx, 130*time.Second)
 	defer cancel()
 	res, err := s.llmClient.StreamTutorChat(callCtx, cfg, llm.TutorChatRequest{
-		Model:             cfg.Model,
-		SystemInstruction: sysPrompt,
-		Messages:          []llm.ChatMessage{{Role: "user", Content: userMsg}},
-		ResponseMode:      "detailed",
+		Model:                 cfg.Model,
+		SystemInstruction:     sysPrompt,
+		Messages:              []llm.ChatMessage{{Role: "user", Content: userMsg}},
+		ResponseMode:          "detailed",
+		VideoURI:              videoURI,
+		ThinkingLevelOverride: "high",
 	}, nil)
 	if err != nil {
 		return nil, "", fmt.Errorf("erro Gemini: %w", err)
@@ -287,8 +431,8 @@ Regras:
 	if err != nil {
 		return nil, "", fmt.Errorf("resposta Gemini inválida: %w", err)
 	}
-	// Preserve original timestamps when seedCues count matches
-	if len(seedCues) > 0 && len(parsed) == len(seedCues) {
+	// Preserve exact LRC/SRT timestamps when running pure translation mode with matching count.
+	if mode == "translate_cues" && len(seedCues) > 0 && len(parsed) == len(seedCues) {
 		for i := range parsed {
 			parsed[i].StartSec = seedCues[i].StartSec
 			parsed[i].EndSec = seedCues[i].EndSec
@@ -297,5 +441,6 @@ Regras:
 			}
 		}
 	}
-	return parsed, "gemini", nil
+	parsed = media.EnforceLanguageRules(parsed)
+	return parsed, sourceLabel, nil
 }

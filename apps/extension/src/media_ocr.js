@@ -33,6 +33,8 @@
   let lrSyncMode = false;
   let lrSyncCursor = 0;
   let lrSidebarOpen = false;
+  let lrHasSyncedSeed = false;
+  let lrSearchCandidates = [];
   let lrTimeTimer = null;
   let lrNavTimer = null;
   let lrLastHref = "";
@@ -383,6 +385,74 @@
     .lr-textarea { min-height: 140px; resize: vertical; line-height: 1.45; }
     .lr-msg { font-size: 11.5px; color: #93c5fd; min-height: 16px; }
     .lr-msg.err { color: #fca5a5; }
+    .lr-foreign-line {
+      font-size: 16.5px;
+      font-style: italic;
+      color: #cbd5e1;
+      text-align: center;
+      line-height: 1.35;
+      letter-spacing: 0.01em;
+    }
+    .lr-offset-bar {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+      padding: 6px 10px;
+      border-bottom: 1px solid #1e293b;
+      background: rgba(15, 23, 42, 0.55);
+      font-size: 10.5px;
+      color: #94a3b8;
+    }
+    .lr-step-title {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #fbbf24;
+      margin-top: 2px;
+    }
+    .lr-cand-list {
+      display: grid;
+      gap: 6px;
+      max-height: 170px;
+      overflow-y: auto;
+    }
+    .lr-cand-card {
+      text-align: left;
+      border: 1px solid #334155;
+      background: #0b1120;
+      border-radius: 9px;
+      padding: 7px 9px;
+      color: #f8fafc;
+      cursor: pointer;
+      display: grid;
+      gap: 3px;
+    }
+    .lr-cand-card:hover {
+      border-color: #fbbf24;
+      background: rgba(251, 191, 36, 0.08);
+    }
+    .lr-cand-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-size: 12px;
+    }
+    .lr-cand-prev {
+      font-size: 11px;
+      color: #94a3b8;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .ocr-btn.ok {
+      background: rgba(21, 128, 61, 0.35);
+      border-color: rgba(74, 222, 128, 0.6);
+      color: #bbf7d0;
+    }
   `;
 
   function ensureHost() {
@@ -795,32 +865,52 @@
     ensureHost();
     const text = cue?.zh || "";
     if (!text) return;
-    const tokens = await segmentTextCached(text);
-    currentYTAnalyze = { text, tokens, cue, cueIdx };
-    renderYTBar(cue, tokens);
+    const mu = mediaUtils();
+    const hasZh = mu ? mu.hasHanzi(text) : CJK_RE.test(text);
+    const tokens = hasZh ? await segmentTextCached(text) : null;
+    currentYTAnalyze = { text, tokens, cue, cueIdx, hasZh };
+    renderYTBar(cue, tokens, hasZh);
   }
 
-  function renderYTBar(cue, tokens) {
+  function renderYTBar(cue, tokens, hasZhOverride) {
     ensureHost();
     const text = cue?.zh || "";
-    const list = Array.isArray(tokens) && tokens.length > 0 ? tokens : [{ text, start_rune: 0, is_chinese: true }];
-    const toksHTML = list
-      .map((t) => {
-        if (!t.is_chinese) {
-          return `<span style="color:#cbd5e1;font-size:17px;">${escapeHTML(t.text)}</span>`;
-        }
-        const cls = tokenColorClass(t);
-        return `<button class="tok-btn ${cls}" type="button" data-yt-start="${t.start_rune || 0}">${escapeHTML(t.text)}</button>`;
-      })
-      .join("");
+    const mu = mediaUtils();
+    const hasZh = typeof hasZhOverride === "boolean" ? hasZhOverride : (mu ? mu.hasHanzi(text) : CJK_RE.test(text));
+    let mainHTML = "";
+    let pyHTML = "";
+    let ptHTML = "";
 
-    const pyHTML = lrShowPinyin && cue?.pinyin ? `<div class="lr-pinyin">${escapeHTML(cue.pinyin)}</div>` : "";
-    const ptHTML = lrShowPT && cue?.pt ? `<div class="lr-pt">${escapeHTML(cue.pt)}</div>` : "";
+    if (!hasZh) {
+      // Verso 100% em outro idioma: exibe no original discreto, SEM Pinyin e SEM tradução.
+      mainHTML = `<div class="lr-foreign-line">${escapeHTML(text)}</div>`;
+    } else {
+      const list = Array.isArray(tokens) && tokens.length > 0 ? tokens : [{ text, start_rune: 0, is_chinese: true }];
+      const toksHTML = list
+        .map((t) => {
+          if (!t.is_chinese) {
+            return `<span style="color:#cbd5e1;font-size:17px;">${escapeHTML(t.text)}</span>`;
+          }
+          const cls = tokenColorClass(t);
+          return `<button class="tok-btn ${cls}" type="button" data-yt-start="${t.start_rune || 0}">${escapeHTML(t.text)}</button>`;
+        })
+        .join("");
+      mainHTML = `<div class="yt-tokens">${toksHTML}</div>`;
+      pyHTML = lrShowPinyin && cue?.pinyin ? `<div class="lr-pinyin">${escapeHTML(cue.pinyin)}</div>` : "";
+      ptHTML = lrShowPT && cue?.pt ? `<div class="lr-pt">${escapeHTML(cue.pt)}</div>` : "";
+    }
+
     const badgeCls = lrSourceLabel === "Salva" ? "lr-badge saved" : "lr-badge";
-    const badgeTxt = lrSourceLabel ? `<span class="${badgeCls}">${lrSourceLabel === "Salva" ? "✓ Salva" : escapeHTML(lrSourceLabel)}</span>` : "";
+    const badgeLabel =
+      lrSourceLabel === "Salva"
+        ? "✓ Salva"
+        : lrSourceLabel === "gemini_video"
+          ? "🎬 Gemini Vídeo"
+          : lrSourceLabel;
+    const badgeTxt = badgeLabel ? `<span class="${badgeCls}">${escapeHTML(badgeLabel)}</span>` : "";
 
     ytBarEl.innerHTML = `
-      <div class="yt-tokens">${toksHTML}</div>
+      ${mainHTML}
       ${pyHTML}
       ${ptHTML}
       <div class="yt-meta">
@@ -831,7 +921,7 @@
         <button class="ocr-btn ${lrAutoPause ? "active" : ""}" data-lr-act="autopause" type="button" title="Auto-pausar ao fim de cada verso">⏸</button>
         <button class="ocr-btn ${lrShowPinyin ? "active" : ""}" data-lr-act="toggle-py" type="button" style="padding:1px 6px;font-size:10.5px;">Py</button>
         <button class="ocr-btn ${lrShowPT ? "active" : ""}" data-lr-act="toggle-pt" type="button" style="padding:1px 6px;font-size:10.5px;">PT</button>
-        <button class="ocr-btn" data-lr-act="tr" type="button" style="padding:1px 6px;font-size:10.5px;">🌐</button>
+        ${hasZh ? `<button class="ocr-btn" data-lr-act="tr" type="button" style="padding:1px 6px;font-size:10.5px;">🌐</button>` : ""}
         <button class="ocr-btn" data-lr-act="list" type="button" style="padding:1px 6px;font-size:10.5px;">📋</button>
         <button class="ocr-btn primary" data-lr-act="studio" type="button" style="padding:1px 6px;font-size:10.5px;">✨ IA</button>
         <button class="ocr-btn" data-lr-act="hide" type="button" style="padding:1px 6px;font-size:10.5px;">✕</button>
@@ -1010,6 +1100,18 @@
         ${lrCues.length ? `<button class="ocr-btn" type="button" data-sb-act="save">💾 Salvar</button>` : ""}
         <button class="ocr-btn ${lrAutoPause ? "active" : ""}" type="button" data-sb-act="autopause">⏸ Auto</button>
       </div>
+      ${
+        lrCues.length
+          ? `<div class="lr-offset-bar">
+               <span>Tempo:</span>
+               <button class="ocr-btn" type="button" data-sb-offset="-1" style="padding:2px 6px;font-size:10.5px;">-1s</button>
+               <button class="ocr-btn" type="button" data-sb-offset="-0.5" style="padding:2px 6px;font-size:10.5px;">-0.5s</button>
+               <button class="ocr-btn" type="button" data-sb-offset="0.5" style="padding:2px 6px;font-size:10.5px;">+0.5s</button>
+               <button class="ocr-btn" type="button" data-sb-offset="1" style="padding:2px 6px;font-size:10.5px;">+1s</button>
+               <button class="ocr-btn ok" type="button" data-sb-act="align-first" style="padding:2px 6px;font-size:10.5px;" title="Desloca toda a letra para que o 1º verso comece no segundo atual do vídeo">🎯 Alinhar 1º aqui</button>
+             </div>`
+          : ""
+      }
       <div id="mlab-lr-sb-msg" class="lr-msg" style="padding:0 10px;"></div>
       <div class="lr-sb-list" id="mlab-lr-sb-list">${rowsHTML}</div>
     `;
@@ -1033,9 +1135,37 @@
   }
 
   async function handleSidebarClick(e) {
+    const offsetBtn = e.target.closest("[data-sb-offset]");
+    if (offsetBtn && lrCues.length) {
+      const mu = mediaUtils();
+      const delta = Number(offsetBtn.dataset.sbOffset) || 0;
+      if (mu && delta) {
+        lrCues = mu.shiftCuesOffset(lrCues, delta);
+        lrActiveCueIdx = -1;
+        renderSidebar();
+        syncVideoTimeLoop();
+        const msg = shadowRoot.getElementById("mlab-lr-sb-msg");
+        if (msg) msg.textContent = `Tempo ajustado em ${delta > 0 ? "+" : ""}${delta}s (clique 💾 Salvar para gravar).`;
+      }
+      return;
+    }
     const sbAct = e.target.closest("[data-sb-act]");
     if (sbAct) {
       const a = sbAct.dataset.sbAct;
+      if (a === "align-first" && lrCues.length) {
+        const mu = mediaUtils();
+        const video = getActiveVideoEl();
+        if (mu && video) {
+          const delta = Math.round(((Number(video.currentTime) || 0) - (Number(lrCues[0].start_sec) || 0)) * 100) / 100;
+          lrCues = mu.shiftCuesOffset(lrCues, delta);
+          lrActiveCueIdx = -1;
+          renderSidebar();
+          syncVideoTimeLoop();
+          const msg = shadowRoot.getElementById("mlab-lr-sb-msg");
+          if (msg) msg.textContent = `🎯 1º verso alinhado (${delta > 0 ? "+" : ""}${delta}s). Clique 💾 Salvar para gravar!`;
+        }
+        return;
+      }
       if (a === "close") {
         lrSidebarOpen = false;
         renderSidebar();
@@ -1085,26 +1215,62 @@
     }
   }
 
+  function renderSearchCandidates() {
+    const host = shadowRoot?.getElementById("lr-md-cands");
+    if (!host) return;
+    const mu = mediaUtils();
+    if (!lrSearchCandidates.length) {
+      host.innerHTML = "";
+      return;
+    }
+    host.innerHTML = lrSearchCandidates
+      .map((c, idx) => {
+        const dur = c.duration_sec ? (mu ? mu.formatTimestamp(c.duration_sec) : `${Math.round(c.duration_sec)}s`) : "";
+        const syncBadge = c.has_synced
+          ? `<span class="lr-badge saved">⏱ .LRC</span>`
+          : `<span class="lr-badge">📄 Letra</span>`;
+        const provBadge = `<span class="lr-badge">${c.provider === "netease" ? "NetEase" : "LRCLIB"}</span>`;
+        const prev = Array.isArray(c.preview) && c.preview.length ? c.preview.slice(0, 2).join(" / ") : "";
+        return `
+          <button class="lr-cand-card" type="button" data-md-cand="${idx}">
+            <div class="lr-cand-top">
+              <strong>${escapeHTML(c.title || "")}${c.artist ? ` — ${escapeHTML(c.artist)}` : ""}</strong>
+              <span style="display:flex;gap:4px;align-items:center;">${dur ? `<span style="color:#94a3b8;font-size:10.5px;">${dur}</span>` : ""}${syncBadge}${provBadge}</span>
+            </div>
+            ${prev ? `<div class="lr-cand-prev">${escapeHTML(prev)}</div>` : ""}
+          </button>`;
+      })
+      .join("");
+  }
+
   function openStudioModal() {
     ensureHost();
     if (!lrModalEl) return;
     const defaultTitle = lrTrackTitle || getPageVideoTitle() || "";
+    const isYT = lrTarget?.platform === "youtube";
     const existingRaw = lrCues
       .map((c) => {
         const mu = mediaUtils();
         return mu ? `[${mu.formatTimestamp(c.start_sec)}.00]${c.zh}` : c.zh;
       })
       .join("\n");
+    lrHasSyncedSeed = existingRaw.includes("[");
 
     lrModalEl.innerHTML = `
       <div class="lr-modal" role="dialog" aria-modal="true">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-          <strong style="font-size:15px;color:#fde68a;">🎵 Estúdio de Música &amp; Legenda Forçada (IA)</strong>
+          <strong style="font-size:15px;color:#fde68a;">🎵 Estúdio de Letras Reais &amp; Legendas</strong>
           <button class="ocr-btn" type="button" data-md-act="close">✕</button>
         </div>
-        <div style="font-size:11.5px;color:#94a3b8;">
-          Cole uma letra em mandarim, arquivo <strong>.lrc</strong> / <strong>.srt</strong>, extraia da descrição ou peça ao <strong>Gemini</strong> para gerar e traduzir. Depois salve o link no Mandarim Lab!
+
+        <div class="lr-step-title">1. Buscar letra real na internet (LRCLIB + NetEase)</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <input id="lr-md-search-q" class="lr-input" style="flex:1;min-width:180px;" type="text" placeholder="Nome da música e artista (ex.: 黄霄雲 望亭台)" value="${escapeHTML(defaultTitle)}" />
+          <button class="ocr-btn active" type="button" id="lr-md-btn-search" data-md-act="search-lrc">🔎 Buscar .lrc</button>
         </div>
+        <div id="lr-md-cands" class="lr-cand-list"></div>
+
+        <div class="lr-step-title">2. Conferir / colar letra ou .lrc</div>
         <div style="display:grid;grid-template-columns:2fr 1fr;gap:8px;">
           <input id="lr-md-title" class="lr-input" type="text" placeholder="Título da música/vídeo" value="${escapeHTML(defaultTitle)}" />
           <input id="lr-md-artist" class="lr-input" type="text" placeholder="Artista (opcional)" value="${escapeHTML(lrTrackArtist)}" />
@@ -1113,15 +1279,22 @@
           <button class="ocr-btn" type="button" data-md-act="extract-desc">📄 Extrair da descrição</button>
           <button class="ocr-btn" type="button" data-md-act="use-loaded">📜 Usar linhas atuais (${lrCues.length})</button>
         </div>
-        <textarea id="lr-md-lyrics" class="lr-textarea" placeholder="Cole a letra em 简体字/繁體字, .lrc ([00:12.00]你好...) ou .srt aqui... (ou deixe vazio e clique em Traduzir com Gemini)">${escapeHTML(existingRaw)}</textarea>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="ocr-btn primary" type="button" id="lr-md-btn-ai" data-md-act="translate-ai">✨ Traduzir / Gerar com Gemini</button>
-          <button class="ocr-btn" type="button" data-md-act="load-raw">⚡ Só carregar texto</button>
-          <button class="ocr-btn" type="button" data-md-act="save">💾 Salvar Link + Legenda</button>
+        <textarea id="lr-md-lyrics" class="lr-textarea" placeholder="A letra .lrc real aparecerá aqui ao escolher um resultado acima (ou cole manualmente .lrc / .srt / texto)...">${escapeHTML(existingRaw)}</textarea>
+
+        <div class="lr-step-title">3. Traduzir / sincronizar com Gemini &amp; salvar</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="ocr-btn primary" type="button" id="lr-md-btn-ai" data-md-act="translate-ai">✨ Traduzir letra acima</button>
+          ${isYT ? `<button class="ocr-btn active" type="button" id="lr-md-btn-watch" data-md-act="watch-yt" title="Envia o vídeo real do YouTube para o Gemini ouvir e ler qualquer legenda embutida">🎬 Assistir YouTube (IA)</button>` : ""}
+          <button class="ocr-btn" type="button" data-md-act="load-raw">⚡ Só carregar</button>
+          <button class="ocr-btn ok" type="button" data-md-act="save">💾 Salvar</button>
+        </div>
+        <div style="font-size:10.5px;color:#94a3b8;">
+          Versos 100% em outro idioma (ex.: inglês) ficam no original sem tradução. Partes instrumentais ficam ocultas automaticamente.
         </div>
         <div id="lr-md-msg" class="lr-msg"></div>
       </div>
     `;
+    renderSearchCandidates();
     lrModalEl.classList.remove("hidden");
   }
 
@@ -1131,6 +1304,28 @@
 
   async function handleModalClick(e) {
     if (e.target === lrModalEl) return closeStudioModal();
+
+    const candBtn = e.target.closest("[data-md-cand]");
+    if (candBtn) {
+      const cand = lrSearchCandidates[Number(candBtn.dataset.mdCand)];
+      if (!cand) return;
+      const lyricsEl = shadowRoot.getElementById("lr-md-lyrics");
+      const titleEl = shadowRoot.getElementById("lr-md-title");
+      const artistEl = shadowRoot.getElementById("lr-md-artist");
+      const msgEl = shadowRoot.getElementById("lr-md-msg");
+      if (lyricsEl) lyricsEl.value = cand.has_synced ? cand.synced_lrc : (cand.plain_lyrics || "");
+      if (titleEl && !titleEl.value.trim()) titleEl.value = cand.title || "";
+      if (artistEl && cand.artist) artistEl.value = cand.artist;
+      lrHasSyncedSeed = Boolean(cand.has_synced);
+      if (msgEl) {
+        msgEl.textContent = cand.has_synced
+          ? `✓ .LRC sincronizado carregado (${cand.provider}). Clique em ✨ Traduzir letra acima!`
+          : `✓ Letra real sem tempo carregada (${cand.provider}). Clique em ✨ Traduzir letra acima para alinhar pelo vídeo!`;
+        msgEl.className = "lr-msg";
+      }
+      return;
+    }
+
     const actBtn = e.target.closest("[data-md-act]");
     if (!actBtn) return;
     const act = actBtn.dataset.mdAct;
@@ -1138,12 +1333,49 @@
     const titleEl = shadowRoot.getElementById("lr-md-title");
     const artistEl = shadowRoot.getElementById("lr-md-artist");
     const lyricsEl = shadowRoot.getElementById("lr-md-lyrics");
+    const searchQEl = shadowRoot.getElementById("lr-md-search-q");
 
     if (act === "close") return closeStudioModal();
+    if (act === "search-lrc") {
+      const btn = shadowRoot.getElementById("lr-md-btn-search");
+      const video = getActiveVideoEl();
+      if (btn) btn.disabled = true;
+      if (msgEl) {
+        msgEl.textContent = "Buscando letras reais em LRCLIB e NetEase Cloud Music...";
+        msgEl.className = "lr-msg";
+      }
+      const resp = await sendMsg({
+        type: "MEDIA_SEARCH_LYRICS",
+        payload: {
+          query: (searchQEl?.value || "").trim(),
+          title: (titleEl?.value || "").trim() || getPageVideoTitle(),
+          artist: (artistEl?.value || "").trim(),
+          duration_sec: video ? Math.round(video.duration || 0) : 0,
+        },
+      });
+      if (btn) btn.disabled = false;
+      if (!resp.ok) {
+        if (msgEl) {
+          msgEl.textContent = resp.error || "Falha ao buscar letras.";
+          msgEl.className = "lr-msg err";
+        }
+        return;
+      }
+      lrSearchCandidates = Array.isArray(resp.data?.candidates) ? resp.data.candidates : [];
+      renderSearchCandidates();
+      if (msgEl) {
+        msgEl.textContent = lrSearchCandidates.length
+          ? `✓ ${lrSearchCandidates.length} resultado(s) para "${resp.data.query_used}". Clique no correto acima!`
+          : `Nenhuma letra encontrada para "${resp.data.query_used || ""}". Tente simplificar o nome ou use 🎬 Assistir YouTube (IA).`;
+        msgEl.className = lrSearchCandidates.length ? "lr-msg" : "lr-msg err";
+      }
+      return;
+    }
     if (act === "extract-desc") {
       const desc = extractPageDescriptionLyrics();
       if (desc && lyricsEl) {
         lyricsEl.value = desc;
+        lrHasSyncedSeed = /\[\d{1,2}:\d{2}/.test(desc);
         if (msgEl) {
           msgEl.textContent = "✓ Texto chinês extraído da descrição!";
           msgEl.className = "lr-msg";
@@ -1158,6 +1390,7 @@
       if (lyricsEl && lrCues.length) {
         const mu = mediaUtils();
         lyricsEl.value = lrCues.map((c) => `${mu ? `[${mu.formatTimestamp(c.start_sec)}.00]` : ""}${c.zh}`).join("\n");
+        lrHasSyncedSeed = true;
       }
       return;
     }
@@ -1180,26 +1413,45 @@
       lrSidebarOpen = true;
       updateLauncherDot();
       renderSidebar();
-      showCueOnBar(lrCues[0], 0);
+      syncVideoTimeLoop();
       if (msgEl) {
-        msgEl.textContent = `✓ ${cues.length} linhas carregadas! Use ⏱ Sync na lista para ajustar tempos.`;
+        msgEl.textContent = `✓ ${cues.length} linhas carregadas! Use -0.5s/+0.5s ou 🎯 Alinhar 1º aqui na lista.`;
         msgEl.className = "lr-msg";
       }
       return;
     }
-    if (act === "translate-ai") {
-      const btn = shadowRoot.getElementById("lr-md-btn-ai");
+    if (act === "watch-yt" || act === "translate-ai") {
+      const isWatch = act === "watch-yt";
+      const btn = shadowRoot.getElementById(isWatch ? "lr-md-btn-watch" : "lr-md-btn-ai");
+      const btnOther = shadowRoot.getElementById(isWatch ? "lr-md-btn-ai" : "lr-md-btn-watch");
       const title = (titleEl?.value || "").trim() || getPageVideoTitle();
       const artist = (artistEl?.value || "").trim();
-      const raw = (lyricsEl?.value || "").trim();
+      const raw = isWatch ? "" : (lyricsEl?.value || "").trim();
       const video = getActiveVideoEl();
+      const mu = mediaUtils();
+      const seedCues = !isWatch && raw && mu ? mu.parseAnyLyrics(raw, video?.duration || 0) : [];
+      const hasTimed = !isWatch && (lrHasSyncedSeed || /\[\d{1,2}:\d{2}/.test(raw) || raw.includes("-->"));
+
+      if (!isWatch && !seedCues.length && lrTarget?.platform !== "youtube") {
+        if (msgEl) {
+          msgEl.textContent = "Use 🔎 Buscar .lrc ou cole a letra real antes de traduzir.";
+          msgEl.className = "lr-msg err";
+        }
+        return;
+      }
+
       if (btn) btn.disabled = true;
+      if (btnOther) btnOther.disabled = true;
       if (msgEl) {
-        msgEl.textContent = "Gerando Pinyin Putonghua + tradução PT-BR...";
+        msgEl.textContent = isWatch
+          ? "🎬 Gemini assistindo/ouvindo o vídeo do YouTube (pode levar 20–60s)..."
+          : hasTimed
+            ? "Traduzindo letra sincronizada (Pinyin Putonghua + PT-BR)..."
+            : "🎬 Gemini alinhando a letra real ao vídeo do YouTube (20–60s)...";
         msgEl.className = "lr-msg";
       }
-      const mu = mediaUtils();
-      const seedCues = raw && mu ? mu.parseAnyLyrics(raw, video?.duration || 0) : [];
+
+      const mode = isWatch ? "watch_youtube" : (hasTimed ? "translate_cues" : "auto");
       const resp = await sendMsg({
         type: "MEDIA_TRANSLATE_LYRICS",
         payload: {
@@ -1209,12 +1461,15 @@
           raw_lyrics: raw,
           duration_sec: video ? Math.round(video.duration || 0) : 0,
           cues: seedCues,
+          mode,
+          has_timestamps: hasTimed,
         },
       });
       if (btn) btn.disabled = false;
+      if (btnOther) btnOther.disabled = false;
       if (!resp.ok || !Array.isArray(resp.data?.cues) || !resp.data.cues.length) {
         if (msgEl) {
-          msgEl.textContent = resp.error || "Não foi possível traduzir agora.";
+          msgEl.textContent = resp.error || "Não foi possível obter legendas reais agora.";
           msgEl.className = "lr-msg err";
         }
         return;
@@ -1222,13 +1477,18 @@
       lrTrackTitle = title;
       lrTrackArtist = artist;
       lrCues = resp.data.cues;
-      lrSourceLabel = resp.data.source === "gemini" ? "Gemini" : "Local";
+      lrSourceLabel =
+        resp.data.source === "gemini_video"
+          ? "gemini_video"
+          : resp.data.source === "gemini"
+            ? "Gemini"
+            : "Local";
       lrSidebarOpen = true;
       updateLauncherDot();
       renderSidebar();
-      showCueOnBar(lrCues[0], 0);
+      syncVideoTimeLoop();
       if (msgEl) {
-        msgEl.textContent = `✓ ${lrCues.length} versos traduzidos (${lrSourceLabel})! Clique em 💾 Salvar Link + Legenda.`;
+        msgEl.textContent = `✓ ${lrCues.length} versos prontos (${lrSourceLabel})! Clique em 💾 Salvar para gravar neste link.`;
         msgEl.className = "lr-msg";
       }
       return;
@@ -1255,12 +1515,21 @@
 
     const now = Number(video.currentTime) || 0;
     const idx = mu.findActiveCueIndex(lrCues, now);
-    if (idx !== lrActiveCueIdx && idx >= 0) {
+    if (idx < 0) {
+      // Instrumental / pausa / silêncio: oculta a legenda para não ficar congelada na tela.
+      if (lrActiveCueIdx !== -1 || (ytBarEl && !ytBarEl.classList.contains("hidden"))) {
+        lrActiveCueIdx = -1;
+        hideYTBar();
+        highlightSidebarActive();
+      }
+      return;
+    }
+    if (idx !== lrActiveCueIdx) {
       lrActiveCueIdx = idx;
       lrAutoPausedForIdx = -1;
       showCueOnBar(lrCues[idx], idx);
       highlightSidebarActive();
-    } else if (idx >= 0 && ytBarEl && !ytBarEl.classList.contains("hidden")) {
+    } else if (ytBarEl && !ytBarEl.classList.contains("hidden")) {
       positionYTBar();
       const cue = lrCues[idx];
       if (lrAutoPause && !video.paused && lrAutoPausedForIdx !== idx && cue?.end_sec && now >= cue.end_sec - 0.12) {
@@ -1277,7 +1546,7 @@
       return;
     }
     // Saved / AI / Bilibili API cues take priority over live DOM caption scraping.
-    if (lrSourceLabel === "Salva" || lrSourceLabel === "Gemini" || lrSourceLabel === "Local" || lrSourceLabel === "Manual" || lrSourceLabel === "Bilibili CC") {
+    if (lrSourceLabel === "Salva" || lrSourceLabel === "Gemini" || lrSourceLabel === "gemini_video" || lrSourceLabel === "Local" || lrSourceLabel === "Manual" || lrSourceLabel === "Bilibili CC") {
       return;
     }
     const text = extractNativeCaptionText();
@@ -1313,6 +1582,8 @@
     lrSourceLabel = "";
     lrActiveCueIdx = -1;
     lrAutoPausedForIdx = -1;
+    lrSearchCandidates = [];
+    lrHasSyncedSeed = false;
     lastCaptionText = "";
     lrLauncherEl?.classList.remove("hidden");
     updateLauncherDot();

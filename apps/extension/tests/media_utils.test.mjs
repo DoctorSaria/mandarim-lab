@@ -12,6 +12,8 @@ const {
   findActiveCueIndex,
   formatTimestamp,
   buildTimestampURL,
+  hasHanzi,
+  shiftCuesOffset,
 } = require("../src/media_utils.js");
 
 test("detectVideoTarget recognizes YouTube, YT Music, Shorts and Bilibili", () => {
@@ -71,4 +73,24 @@ test("findActiveCueIndex, formatTimestamp and buildTimestampURL", () => {
   assert.equal(formatTimestamp(125), "02:05");
   assert.equal(buildTimestampURL("https://www.youtube.com/watch?v=abc", "youtube", 42), "https://www.youtube.com/watch?v=abc&t=42s");
   assert.equal(buildTimestampURL("https://www.bilibili.com/video/BV1", "bilibili", 42), "https://www.bilibili.com/video/BV1?t=42");
+});
+
+test("hasHanzi and shiftCuesOffset handle multilingual and offset adjustments", () => {
+  assert.equal(hasHanzi("望亭台静立"), true);
+  assert.equal(hasHanzi("我想要 fly away"), true);
+  assert.equal(hasHanzi("Never let go"), false);
+
+  const cues = [
+    { start_sec: 1.0, end_sec: 4.0, zh: "A" },
+    { start_sec: 5.5, end_sec: 9.0, zh: "B" },
+  ];
+  const plus = shiftCuesOffset(cues, 2.5);
+  assert.equal(plus[0].start_sec, 3.5);
+  assert.equal(plus[0].end_sec, 6.5);
+  assert.equal(plus[1].start_sec, 8.0);
+
+  const minus = shiftCuesOffset(cues, -3.0);
+  assert.equal(minus[0].start_sec, 0);
+  assert.equal(minus[0].end_sec, 1.0);
+  assert.equal(minus[1].start_sec, 2.5);
 });

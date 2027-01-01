@@ -205,6 +205,21 @@
     return canonicalUrl;
   }
 
+  function hasHanzi(text) {
+    return /[\u3400-\u9fff\uf900-\ufaff]/.test(String(text || ""));
+  }
+
+  function shiftCuesOffset(cues, deltaSec) {
+    if (!Array.isArray(cues)) return [];
+    const delta = Number(deltaSec) || 0;
+    return cues.map((c) => {
+      const start = round2(Math.max(0, (Number(c.start_sec) || 0) + delta));
+      const rawEnd = (Number(c.end_sec) || (Number(c.start_sec) || 0) + 4) + delta;
+      const end = round2(Math.max(start + 0.5, rawEnd));
+      return { ...c, start_sec: start, end_sec: end };
+    });
+  }
+
   const api = {
     detectVideoTarget,
     parseLRC,
@@ -214,6 +229,8 @@
     findActiveCueIndex,
     formatTimestamp,
     buildTimestampURL,
+    hasHanzi,
+    shiftCuesOffset,
   };
 
   if (root) {
