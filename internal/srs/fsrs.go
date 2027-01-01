@@ -3,6 +3,7 @@ package srs
 import (
 	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/rubuska/mandarim-lab/internal/domain"
@@ -309,7 +310,7 @@ func (s *Scheduler) PreviewRatings(card domain.Card, now time.Time) [4]RatingPre
 	return out
 }
 
-// FormatInterval formats a future due timestamp relative to now in compact Portuguese units.
+// FormatInterval formats a future due timestamp relative to now in unambiguous Portuguese units.
 func FormatInterval(dueAt, now time.Time) string {
 	d := dueAt.Sub(now)
 	if d <= 0 {
@@ -320,20 +321,34 @@ func FormatInterval(dueAt, now time.Time) string {
 		if mins < 1 {
 			mins = 1
 		}
-		return fmt.Sprintf("%dm", mins)
+		return fmt.Sprintf("%d min", mins)
 	}
 	hours := d.Hours()
 	if hours < 24 {
-		return fmt.Sprintf("%dh", int(math.Round(hours)))
+		return fmt.Sprintf("%d h", int(math.Round(hours)))
 	}
 	days := hours / 24.0
 	if days < 30 {
-		return fmt.Sprintf("%dd", int(math.Round(days)))
+		n := int(math.Round(days))
+		if n <= 1 {
+			return "1 dia"
+		}
+		return fmt.Sprintf("%d dias", n)
 	}
 	if days < 365 {
-		return fmt.Sprintf("%.1fm", days/30.0)
+		months := days / 30.0
+		s := strings.ReplaceAll(fmt.Sprintf("%.1f", months), ".", ",")
+		if s == "1,0" {
+			return "1,0 mês"
+		}
+		return fmt.Sprintf("%s meses", s)
 	}
-	return fmt.Sprintf("%.1fa", days/365.0)
+	years := days / 365.0
+	s := strings.ReplaceAll(fmt.Sprintf("%.1f", years), ".", ",")
+	if s == "1,0" {
+		return "1,0 ano"
+	}
+	return fmt.Sprintf("%s anos", s)
 }
 
 func clampFloat(v, minV, maxV float64) float64 {

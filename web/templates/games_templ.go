@@ -57,14 +57,14 @@ func gamesBody(stats supabase.DashboardStats, prog supabase.GameProgressSummary)
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div data-games-root><div class=\"card\" style=\"margin-bottom: 16px;\"><div style=\"display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;\"><div><h1 class=\"card-title\" style=\"font-size: 20px; margin-bottom: 4px;\">Jornada Progressiva de Frases</h1><p style=\"margin: 0; color: var(--muted); font-size: 13px;\">Frases reais <strong>sem repetição</strong> (PT-BR prioritário + EN para ampliar cobertura <code>i+1</code>), pronúncia <strong>Putonghua</strong> e mineração direta para o seu SRS.</p></div><div style=\"display: flex; gap: 8px; flex-wrap: wrap; align-items: center;\"><span class=\"badge hanzi\">Nv. <strong id=\"game-level\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div data-games-root><div class=\"card\" style=\"margin-bottom: 16px;\"><div style=\"display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;\"><div><h1 class=\"card-title\" style=\"font-size: 20px; margin-bottom: 4px;\">Jornada Progressiva de Frases</h1><p style=\"margin: 0; color: var(--muted); font-size: 13px;\">Frases reais <strong>sem repetição</strong> (PT-BR prioritário + EN para ampliar cobertura <code>i+1</code>), pronúncia <strong>Putonghua</strong> e mineração direta para o seu SRS.</p></div><div style=\"display: flex; gap: 8px; flex-wrap: wrap; align-items: center;\"><span class=\"badge gamepad-hint\" title=\"Pressione View/Select para alternar entre Palco e Navegação\">🎮 Modo: <strong data-gamepad-game-mode>Palco</strong></span> <span class=\"badge hanzi\">Nv. <strong id=\"game-level\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var3 string
 		templ_7745c5c3_Var3, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", prog.Level))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/games.templ`, Line: 24, Col: 90}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/games.templ`, Line: 25, Col: 90}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var3))
 		if templ_7745c5c3_Err != nil {
@@ -77,7 +77,7 @@ func gamesBody(stats supabase.DashboardStats, prog supabase.GameProgressSummary)
 		var templ_7745c5c3_Var4 string
 		templ_7745c5c3_Var4, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", prog.MasteredCount))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/games.templ`, Line: 25, Col: 101}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/games.templ`, Line: 26, Col: 101}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var4))
 		if templ_7745c5c3_Err != nil {
@@ -90,7 +90,7 @@ func gamesBody(stats supabase.DashboardStats, prog supabase.GameProgressSummary)
 		var templ_7745c5c3_Var5 string
 		templ_7745c5c3_Var5, templ_7745c5c3_Err = templruntime.SanitizeStyleAttributeValues(pctAttr(prog.LevelXP, prog.NextLevelXP))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/games.templ`, Line: 34, Col: 102}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/games.templ`, Line: 35, Col: 102}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var5))
 		if templ_7745c5c3_Err != nil {
@@ -103,7 +103,7 @@ func gamesBody(stats supabase.DashboardStats, prog supabase.GameProgressSummary)
 		var templ_7745c5c3_Var6 string
 		templ_7745c5c3_Var6, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d / %d XP", prog.LevelXP, prog.NextLevelXP))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/games.templ`, Line: 37, Col: 64}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/games.templ`, Line: 38, Col: 64}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var6))
 		if templ_7745c5c3_Err != nil {
@@ -116,7 +116,7 @@ func gamesBody(stats supabase.DashboardStats, prog supabase.GameProgressSummary)
 		var templ_7745c5c3_Var7 string
 		templ_7745c5c3_Var7, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", prog.CustomCount))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/games.templ`, Line: 64, Col: 94}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/games.templ`, Line: 65, Col: 94}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var7))
 		if templ_7745c5c3_Err != nil {

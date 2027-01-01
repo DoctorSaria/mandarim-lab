@@ -782,7 +782,7 @@ func Layout(title, activeNav string, body templ.Component) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var37 = []any{"app-menu-item", templ.KV("active", activeNav == "game_hud")}
+			var templ_7745c5c3_Var37 = []any{"app-menu-item", templ.KV("active", activeNav == "media_library")}
 			templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_ElementWriter, templ_7745c5c3_Var37...)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
@@ -796,7 +796,7 @@ func Layout(title, activeNav string, body templ.Component) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 67, "\" href=\"/game-hud\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 67, "\" href=\"/media-library\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -810,7 +810,7 @@ func Layout(title, activeNav string, body templ.Component) templ.Component {
 			}
 			templ.ReleaseBuffer(templ_7745c5c3_Buffer)
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 68, "><span class=\"app-menu-ico\">🖥️</span> <span><strong>Game HUD (Overlay)</strong> <small>Perfis, atalhos e captura de jogos</small></span></a> ")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 68, "><span class=\"app-menu-ico\">🎵</span> <span><strong>Músicas &amp; Vídeos</strong> <small>Legendas forçadas (YouTube &amp; Bilibili)</small></span></a> ")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -822,7 +822,7 @@ func Layout(title, activeNav string, body templ.Component) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var39 = []any{"app-menu-item", templ.KV("active", activeNav == "charai")}
+			var templ_7745c5c3_Var39 = []any{"app-menu-item", templ.KV("active", activeNav == "game_hud")}
 			templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_ElementWriter, templ_7745c5c3_Var39...)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
@@ -836,7 +836,7 @@ func Layout(title, activeNav string, body templ.Component) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 70, "\" href=\"/charai\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 70, "\" href=\"/game-hud\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -850,7 +850,7 @@ func Layout(title, activeNav string, body templ.Component) templ.Component {
 			}
 			templ.ReleaseBuffer(templ_7745c5c3_Buffer)
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 71, "><span class=\"app-menu-ico\">💬</span> <span><strong>Char AI</strong> <small>Conversa &amp; roleplay em Mandarim</small></span></a> ")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 71, "><span class=\"app-menu-ico\">🖥️</span> <span><strong>Game HUD (Overlay)</strong> <small>Perfis, atalhos e captura de jogos</small></span></a> ")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -862,7 +862,7 @@ func Layout(title, activeNav string, body templ.Component) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var41 = []any{"app-menu-item", templ.KV("active", activeNav == "tutor")}
+			var templ_7745c5c3_Var41 = []any{"app-menu-item", templ.KV("active", activeNav == "charai")}
 			templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_ElementWriter, templ_7745c5c3_Var41...)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
@@ -876,7 +876,7 @@ func Layout(title, activeNav string, body templ.Component) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 73, "\" href=\"/tutor\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 73, "\" href=\"/charai\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -890,7 +890,7 @@ func Layout(title, activeNav string, body templ.Component) templ.Component {
 			}
 			templ.ReleaseBuffer(templ_7745c5c3_Buffer)
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 74, "><span class=\"app-menu-ico\">🤖</span> <span><strong>Tutor AI (Gemini)</strong> <small>Análise contextual &amp; estudo livre</small></span></a> <a class=\"app-menu-item\" href=\"/test-page\"><span class=\"app-menu-ico\">🧪</span> <span><strong>Bancada Raio-X</strong> <small>Página de teste da extensão Brave</small></span></a></div><div class=\"app-menu-group\"><div class=\"app-menu-group-title\">App &amp; Sistema</div><a class=\"app-menu-item\" href=\"/pwa/\"><span class=\"app-menu-ico\">📱</span> <span><strong>App Mobile (PWA)</strong> <small>Estudo offline no celular</small></span></a> ")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 74, "><span class=\"app-menu-ico\">💬</span> <span><strong>Char AI</strong> <small>Conversa &amp; roleplay em Mandarim</small></span></a> ")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -902,7 +902,7 @@ func Layout(title, activeNav string, body templ.Component) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var43 = []any{"app-menu-item", templ.KV("active", activeNav == "settings")}
+			var templ_7745c5c3_Var43 = []any{"app-menu-item", templ.KV("active", activeNav == "tutor")}
 			templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_ElementWriter, templ_7745c5c3_Var43...)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
@@ -916,7 +916,7 @@ func Layout(title, activeNav string, body templ.Component) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 76, "\" href=\"/settings\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 76, "\" href=\"/tutor\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -930,7 +930,7 @@ func Layout(title, activeNav string, body templ.Component) templ.Component {
 			}
 			templ.ReleaseBuffer(templ_7745c5c3_Buffer)
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 77, "><span class=\"app-menu-ico\">⚙️</span> <span><strong>Configurações</strong> <small>FSRS, Gate Hanzi-First e pareamento</small></span></a></div></nav><div class=\"app-drawer-shortcuts\"><div class=\"app-menu-group-title\">Atalhos (1 Mão)</div><div class=\"shortcut-grid\"><span><kbd>Tab</kbd> Menu</span> <span><kbd>Ctrl+Espaço</kbd> Buscar Pleco</span> <span><kbd>Esc</kbd> Fechar</span> <span><kbd>Alt+Z</kbd> Teclado 汉字</span> <span><kbd>Espaço</kbd> / <kbd>F</kbd> Virar</span> <span><kbd>E</kbd> / <kbd>R</kbd> Áudio</span> <span><kbd>W</kbd> Frase</span> <span><kbd>Q</kbd> Traços</span> <span><kbd>1–4</kbd> / <kbd>A S D F</kbd> Avaliar</span></div></div></aside>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 77, "><span class=\"app-menu-ico\">🤖</span> <span><strong>Tutor AI (Gemini)</strong> <small>Análise contextual &amp; estudo livre</small></span></a> <a class=\"app-menu-item\" href=\"/test-page\"><span class=\"app-menu-ico\">🧪</span> <span><strong>Bancada Raio-X</strong> <small>Página de teste da extensão Brave</small></span></a></div><div class=\"app-menu-group\"><div class=\"app-menu-group-title\">App &amp; Sistema</div><a class=\"app-menu-item\" href=\"/pwa/\"><span class=\"app-menu-ico\">📱</span> <span><strong>App Mobile (PWA)</strong> <small>Estudo offline no celular</small></span></a> ")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -938,11 +938,11 @@ func Layout(title, activeNav string, body templ.Component) templ.Component {
 			templ_7745c5c3_ElementWriter := templ_7745c5c3_Buffer
 			templ_7745c5c3_Buffer := templ.GetBuffer()
 			var templ_7745c5c3_ElementScripts []templ.ComponentScript
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 78, "<main class=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 78, "<a class=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var45 = []any{"container", templ.KV("is-wide", isWideSection(activeNav))}
+			var templ_7745c5c3_Var45 = []any{"app-menu-item", templ.KV("active", activeNav == "settings")}
 			templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_ElementWriter, templ_7745c5c3_Var45...)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
@@ -956,7 +956,7 @@ func Layout(title, activeNav string, body templ.Component) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 79, "\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 79, "\" href=\"/settings\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -970,7 +970,47 @@ func Layout(title, activeNav string, body templ.Component) templ.Component {
 			}
 			templ.ReleaseBuffer(templ_7745c5c3_Buffer)
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 80, ">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 80, "><span class=\"app-menu-ico\">⚙️</span> <span><strong>Configurações</strong> <small>FSRS, Gate Hanzi-First e pareamento</small></span></a></div></nav><div class=\"app-drawer-shortcuts\"><div class=\"app-menu-group-title\">Atalhos (1 Mão)</div><div class=\"shortcut-grid\"><span><kbd>Tab</kbd> Menu</span> <span><kbd>Ctrl+Espaço</kbd> Buscar Pleco</span> <span><kbd>Esc</kbd> Fechar</span> <span><kbd>Alt+Z</kbd> Teclado 汉字</span> <span><kbd>Espaço</kbd> / <kbd>F</kbd> Virar</span> <span><kbd>E</kbd> / <kbd>R</kbd> Áudio</span> <span><kbd>W</kbd> Frase</span> <span><kbd>Q</kbd> Traços</span> <span><kbd>1–4</kbd> / <kbd>A S D F</kbd> Avaliar</span></div></div></aside>")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		{
+			templ_7745c5c3_ElementWriter := templ_7745c5c3_Buffer
+			templ_7745c5c3_Buffer := templ.GetBuffer()
+			var templ_7745c5c3_ElementScripts []templ.ComponentScript
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 81, "<main class=\"")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var47 = []any{"container", templ.KV("is-wide", isWideSection(activeNav))}
+			templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_ElementWriter, templ_7745c5c3_Var47...)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var48 string
+			templ_7745c5c3_Var48, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.CSSClasses(templ_7745c5c3_Var47).String()).Resolve(ctx)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/layout.templ`, Line: 1, Col: 0}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var48)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 82, "\"")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templ.RenderScriptItems(ctx, templ_7745c5c3_ElementWriter, templ_7745c5c3_ElementScripts...)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteTo(templ_7745c5c3_ElementWriter)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ.ReleaseBuffer(templ_7745c5c3_Buffer)
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 83, ">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -978,7 +1018,7 @@ func Layout(title, activeNav string, body templ.Component) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 81, "</main><dialog id=\"gamepad-menu\" class=\"gamepad-menu\" aria-labelledby=\"gamepad-menu-title\"><h2 id=\"gamepad-menu-title\" class=\"card-title\">Menu rápido</h2><nav aria-label=\"Atalhos do controle\"><a class=\"btn btn-ghost\" href=\"/\">Início</a> <a class=\"btn btn-ghost\" href=\"/coverage\">Cobertura</a> <a class=\"btn btn-ghost\" href=\"/grammar\">Curso</a> <a class=\"btn btn-ghost\" href=\"/study\" autofocus>Cards</a> <a class=\"btn btn-ghost\" href=\"/study?mode=audio\">Escuta</a> <a class=\"btn btn-ghost\" href=\"/dictionary\">Pleco</a> <a class=\"btn btn-ghost\" href=\"/reader\">Leitor</a> <a class=\"btn btn-ghost\" href=\"/games\">Jogos</a> <a class=\"btn btn-ghost\" href=\"/charai\">Char AI</a> <a class=\"btn btn-ghost\" href=\"/tutor\">Tutor AI</a> <button class=\"btn btn-ghost\" type=\"button\" data-gamepad-close>Fechar</button></nav></dialog><div id=\"pleco-overlay-backdrop\" class=\"pleco-overlay-backdrop hidden\" aria-hidden=\"true\"></div><section id=\"pleco-overlay\" class=\"pleco-overlay hidden\" role=\"dialog\" aria-modal=\"true\" aria-label=\"Dicionário Rápido Pleco\" aria-hidden=\"true\"><div class=\"pleco-overlay-head\"><span class=\"pleco-overlay-badge\">📚 Pleco</span> <input id=\"pleco-overlay-search\" class=\"input pleco-overlay-search\" type=\"search\" autocomplete=\"off\" placeholder=\"Pesquisar outra palavra, Hanzi ou pinyin...\" aria-label=\"Pesquisar no Pleco sobreposto\"> <button id=\"pleco-overlay-mode-btn\" type=\"button\" class=\"btn btn-ghost btn-sm\" title=\"Alternar entre modo sobreposto e página normal\">🪟 Sobreposto</button> <a id=\"pleco-overlay-full-link\" class=\"btn btn-ghost btn-sm\" href=\"/dictionary\" title=\"Abrir na página completa do dicionário\">↗ Página</a> <button id=\"pleco-overlay-close\" type=\"button\" class=\"app-drawer-close\" aria-label=\"Fechar Pleco (Esc)\" title=\"Fechar (Esc)\">✕</button></div><div id=\"pleco-overlay-quickhits\" class=\"pleco-overlay-quickhits hidden\"></div><div id=\"pleco-context\" class=\"pleco-context\" aria-label=\"Palavras da frase\" hidden></div><div id=\"pleco-tutor-bar\" class=\"pleco-tutor-bar\" hidden><div class=\"tutor-menu-wrap\"><button id=\"pleco-tutor-btn\" type=\"button\" class=\"btn btn-blue btn-sm\">🤖 Tutor ▾</button><div id=\"pleco-tutor-menu\" class=\"tutor-lens-popover hidden\" role=\"menu\"></div></div><span id=\"pleco-tutor-scope\" class=\"tutor-privacy-pill\">🔒 Só esta frase</span><div class=\"pleco-tutor-ask-row\"><input id=\"pleco-tutor-q\" class=\"input\" type=\"text\" placeholder=\"Perguntar sobre este trecho…\"> <button id=\"pleco-tutor-ask-btn\" type=\"button\" class=\"btn btn-primary btn-sm\">➤</button></div></div><div id=\"pleco-tutor-panel\" class=\"tutor-inline-panel\" hidden></div><div id=\"pleco-overlay-body\" class=\"pleco-overlay-body\"><div class=\"card\" style=\"text-align: center; padding: 28px 16px; color: var(--muted);\">Digite acima ou pressione <kbd>Ctrl+Espaço</kbd> para pesquisar no Pleco sem sair da tela atual.</div></div></section></body></html>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 84, "</main><dialog id=\"gamepad-menu\" class=\"gamepad-menu\" aria-labelledby=\"gamepad-menu-title\"><h2 id=\"gamepad-menu-title\" class=\"card-title\">Menu rápido</h2><nav aria-label=\"Atalhos do controle\"><a class=\"btn btn-ghost\" href=\"/\">Início</a> <a class=\"btn btn-ghost\" href=\"/coverage\">Cobertura</a> <a class=\"btn btn-ghost\" href=\"/grammar\">Curso</a> <a class=\"btn btn-ghost\" href=\"/study\" autofocus>Cards</a> <a class=\"btn btn-ghost\" href=\"/study?mode=audio\">Escuta</a> <a class=\"btn btn-ghost\" href=\"/dictionary\">Pleco</a> <a class=\"btn btn-ghost\" href=\"/reader\">Leitor</a> <a class=\"btn btn-ghost\" href=\"/games\">Jogos</a> <a class=\"btn btn-ghost\" href=\"/media-library\">Músicas</a> <a class=\"btn btn-ghost\" href=\"/charai\">Char AI</a> <a class=\"btn btn-ghost\" href=\"/tutor\">Tutor AI</a> <button class=\"btn btn-ghost\" type=\"button\" data-gamepad-close>Fechar</button></nav></dialog><div id=\"pleco-overlay-backdrop\" class=\"pleco-overlay-backdrop hidden\" aria-hidden=\"true\"></div><section id=\"pleco-overlay\" class=\"pleco-overlay hidden\" role=\"dialog\" aria-modal=\"true\" aria-label=\"Dicionário Rápido Pleco\" aria-hidden=\"true\" data-gamepad-layer><div class=\"pleco-overlay-head\"><span class=\"pleco-overlay-badge\">📚 Pleco</span> <input id=\"pleco-overlay-search\" class=\"input pleco-overlay-search\" type=\"search\" autocomplete=\"off\" placeholder=\"Pesquisar outra palavra, Hanzi ou pinyin...\" aria-label=\"Pesquisar no Pleco sobreposto\"> <button id=\"pleco-overlay-mode-btn\" type=\"button\" class=\"btn btn-ghost btn-sm\" title=\"Alternar entre modo sobreposto e página normal\">🪟 Sobreposto</button> <a id=\"pleco-overlay-full-link\" class=\"btn btn-ghost btn-sm\" href=\"/dictionary\" title=\"Abrir na página completa do dicionário\">↗ Página</a> <button id=\"pleco-overlay-close\" type=\"button\" class=\"app-drawer-close\" aria-label=\"Fechar Pleco (Esc)\" title=\"Fechar (Esc)\">✕</button></div><div id=\"pleco-overlay-quickhits\" class=\"pleco-overlay-quickhits hidden\"></div><div id=\"pleco-overlay-memory\" class=\"pleco-memory-bar\"></div><div id=\"pleco-context\" class=\"pleco-context\" aria-label=\"Palavras da frase\" hidden></div><div id=\"pleco-tutor-bar\" class=\"pleco-tutor-bar\" hidden><div class=\"tutor-menu-wrap\"><button id=\"pleco-tutor-btn\" type=\"button\" class=\"btn btn-blue btn-sm\">🤖 Tutor ▾</button><div id=\"pleco-tutor-menu\" class=\"tutor-lens-popover hidden\" role=\"menu\"></div></div><span id=\"pleco-tutor-scope\" class=\"tutor-privacy-pill\">🔒 Só esta frase</span><div class=\"pleco-tutor-ask-row\"><input id=\"pleco-tutor-q\" class=\"input\" type=\"text\" placeholder=\"Perguntar sobre este trecho…\"> <button id=\"pleco-tutor-ask-btn\" type=\"button\" class=\"btn btn-primary btn-sm\">➤</button></div></div><div id=\"pleco-tutor-panel\" class=\"tutor-inline-panel\" hidden></div><div id=\"pleco-overlay-body\" class=\"pleco-overlay-body\"><div class=\"card\" style=\"text-align: center; padding: 28px 16px; color: var(--muted);\">Digite acima ou pressione <kbd>Ctrl+Espaço</kbd> para pesquisar no Pleco sem sair da tela atual.</div></div></section></body></html>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

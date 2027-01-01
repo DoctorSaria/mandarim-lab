@@ -73,6 +73,7 @@ import {
   renderCoverageTab,
 } from "./coverage.js";
 import { initGrammarModule } from "./grammar.js";
+import { initMediaModule } from "./media.js";
 
 let dictModule = null;
 let gamesModule = null;
@@ -80,6 +81,7 @@ let readerModule = null;
 let charAIModule = null;
 let tutorModule = null;
 let grammarModule = null;
+let mediaModule = null;
 let imeModule = null;
 
 let settings = null;
@@ -649,6 +651,7 @@ function switchTab(tabName) {
   $("pane-home")?.classList.toggle("hidden", activeTab !== "home");
   $("pane-coverage")?.classList.toggle("hidden", activeTab !== "coverage");
   $("pane-grammar")?.classList.toggle("hidden", activeTab !== "grammar");
+  $("pane-media")?.classList.toggle("hidden", activeTab !== "media");
   $("pane-study")?.classList.toggle("hidden", activeTab !== "study");
   $("pane-games")?.classList.toggle("hidden", activeTab !== "games");
   $("pane-reader")?.classList.toggle("hidden", activeTab !== "reader");
@@ -661,6 +664,7 @@ function switchTab(tabName) {
   if (activeTab === "home") renderHomeDashboard();
   if (activeTab === "coverage") refreshCoverageTab();
   if (activeTab === "grammar") grammarModule?.refresh();
+  if (activeTab === "media") mediaModule?.refresh();
   if (activeTab === "study" && !currentCard) pickAndRenderNext();
   if (activeTab === "dict") dictModule?.refresh();
   if (activeTab === "games") gamesModule?.start();
@@ -1464,6 +1468,15 @@ async function init() {
       audio: playCurrentStudyAudio,
       undo: () => resolveStudyDraft(true),
     } : null,
+    game: () => activeTab === "games" && gamesModule?.gamepad?.active() ? gamesModule.gamepad : null,
+    plecoAudio: (layer) => {
+      const btn = (layer || document).querySelector("[data-pleco-speak], .dict-audio-btn");
+      if (btn) {
+        btn.click();
+        return true;
+      }
+      return false;
+    },
     close: (layer) => {
       if (layer?.id === "pwa-pleco-overlay") return closePlecoOverlay();
       if (layer?.id === "pwa-drawer") return closeDrawer();
@@ -1839,6 +1852,17 @@ async function init() {
     onSyncRequested: () => {
       updateSyncPanel();
       if (navigator.onLine) syncPendingOnlyInBackground(true);
+    },
+  });
+  mediaModule = initMediaModule({
+    playAudio: playPronunciation,
+    onLibraryChange: () => {
+      updateSyncPanel();
+      if (navigator.onLine) syncPendingOnlyInBackground(true);
+    },
+    openReader: async (text) => {
+      switchTab("reader");
+      await readerModule?.openText?.(text, "Letra de música/vídeo");
     },
   });
 

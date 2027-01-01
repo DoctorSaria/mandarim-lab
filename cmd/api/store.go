@@ -11,6 +11,7 @@ import (
 	"github.com/rubuska/mandarim-lab/internal/domain"
 	"github.com/rubuska/mandarim-lab/internal/grammar"
 	"github.com/rubuska/mandarim-lab/internal/localdb"
+	"github.com/rubuska/mandarim-lab/internal/media"
 	"github.com/rubuska/mandarim-lab/internal/srs"
 	"github.com/rubuska/mandarim-lab/internal/supabase"
 )
@@ -117,6 +118,14 @@ type GrammarStore interface {
 	DeleteGrammarLesson(ctx context.Context, userID, id string) error
 	ListGrammarProgress(ctx context.Context, userID string) (map[string]grammar.Progress, error)
 	SaveGrammarProgress(ctx context.Context, userID, lessonID string, p grammar.Progress) error
+}
+
+// MediaStore abstracts saved translated songs/videos (Language Reactor library).
+type MediaStore interface {
+	ListMediaTracks(ctx context.Context, userID string) ([]media.Track, error)
+	GetMediaTrack(ctx context.Context, userID, trackKey string) (media.Track, bool, error)
+	SaveMediaTrack(ctx context.Context, userID string, track media.Track) (media.Track, error)
+	DeleteMediaTrack(ctx context.Context, userID, trackKey string) error
 }
 
 // APIStore abstracts SQLite/PostgreSQL queries for HTTP handlers and testability.

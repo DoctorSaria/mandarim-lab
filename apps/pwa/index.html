@@ -123,6 +123,10 @@
             <span>🎮</span>
             <span><strong>Jornada de Frases</strong><small>Montagem, lacuna e digitação</small></span>
           </button>
+          <button class="pwa-drawer-item" type="button" data-tab="media">
+            <span>🎵</span>
+            <span><strong>Músicas &amp; Vídeos</strong><small>Letras traduzidas sincronizadas</small></span>
+          </button>
           <button class="pwa-drawer-item" type="button" data-tab="charai">
             <span>💬</span>
             <span><strong>Char AI</strong><small>Conversa &amp; roleplay em Mandarim</small></span>
@@ -287,6 +291,7 @@
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
               <h2 class="card-title" style="margin:0;">Jornada de Frases</h2>
               <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                <span class="badge gamepad-hint" title="Pressione View/Select para alternar entre Palco e Navegação">🎮 Modo: <strong data-gamepad-game-mode>Palco</strong></span>
                 <span class="badge hanzi">Nv. <strong id="pwa-game-level">1</strong></span>
                 <span class="badge">Vencidas: <strong id="pwa-game-mastered">0</strong></span>
                 <span class="badge">Pts: <strong id="pwa-game-score">0</strong></span>
@@ -348,6 +353,11 @@
           <div id="pwa-reader-root"></div>
         </div>
 
+        <!-- Aba 3a: Músicas & Vídeos Traduzidos -->
+        <div id="pane-media" class="hidden">
+          <div id="pwa-media-root"></div>
+        </div>
+
         <!-- Aba 3b: Char AI (100% Local) -->
         <div id="pane-charai" class="hidden">
           <div id="pwa-charai-root"></div>
@@ -379,6 +389,7 @@
               </select>
               <button id="dict-pwa-search-btn" class="btn btn-primary btn-sm" type="button">🔍</button>
             </div>
+            <div id="dict-pwa-memory" class="pleco-memory-bar" style="margin-top:8px;"></div>
           </div>
           <div id="dict-pwa-detail" class="hidden"></div>
           <div id="dict-pwa-results"></div>
@@ -462,13 +473,14 @@
     </main>
 
     <div id="pwa-pleco-overlay-backdrop" class="pwa-pleco-backdrop hidden" aria-hidden="true"></div>
-    <section id="pwa-pleco-overlay" class="pwa-pleco-sheet hidden" role="dialog" aria-modal="true" aria-label="Busca rápida no Pleco" aria-hidden="true">
+    <section id="pwa-pleco-overlay" class="pwa-pleco-sheet hidden" role="dialog" aria-modal="true" aria-label="Busca rápida no Pleco" aria-hidden="true" data-gamepad-layer>
       <div class="pwa-pleco-head">
         <span style="font-size:12px; font-weight:800; color:var(--gold); white-space:nowrap;">📚 Pleco</span>
         <input id="pwa-pleco-quick-q" class="input" style="flex:1; min-width:120px; padding:7px 10px; font-size:13.5px;" type="search" placeholder="Hanzi, pinyin, PT/EN..." />
         <button id="pwa-pleco-mode-btn" type="button" class="btn btn-ghost btn-sm" title="Alternar modo sobreposto / aba">🪟</button>
         <button id="pwa-pleco-close" type="button" class="btn btn-ghost btn-sm" aria-label="Fechar Pleco">✕</button>
       </div>
+      <div id="pwa-pleco-memory" class="pleco-memory-bar"></div>
       <div id="pwa-pleco-context" class="pleco-context" aria-label="Palavras da frase" hidden></div>
       <div class="pwa-pleco-body">
         <div id="pwa-pleco-tutor-bar" class="pleco-tutor-bar" hidden>
@@ -528,6 +540,7 @@
         <button class="btn btn-ghost" type="button" data-gamepad-tab="dict">Pleco</button>
         <button class="btn btn-ghost" type="button" data-gamepad-tab="reader">Leitor</button>
         <button class="btn btn-ghost" type="button" data-gamepad-tab="games">Jogos</button>
+        <button class="btn btn-ghost" type="button" data-gamepad-tab="media">Músicas</button>
         <button class="btn btn-ghost" type="button" data-gamepad-tab="charai">Char AI</button>
         <button class="btn btn-ghost" type="button" data-gamepad-tab="tutor">Tutor AI</button>
         <button class="btn btn-ghost" type="button" data-gamepad-close>Fechar</button>

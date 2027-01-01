@@ -40,6 +40,7 @@ type Server struct {
 	charAIStore CharAIStore
 	tutorStore   TutorStore
 	grammarStore GrammarStore
+	mediaStore   MediaStore
 	llmSecrets   *llm.SecretStore
 	llmClient   *llm.Client
 	authMode    string
@@ -168,6 +169,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /grammar", s.handleGrammarPage)
 	mux.HandleFunc("GET /grammar/lesson/{id}", s.handleGrammarLessonPartial)
 	mux.HandleFunc("POST /grammar/progress", s.handleGrammarProgressPost)
+	mux.HandleFunc("GET /media-library", s.handleMediaLibraryPage)
 	mux.HandleFunc("GET /study", s.handleStudyPage)
 	mux.HandleFunc("POST /study/cards/{id}/review", s.handleSubmitReview)
 	mux.HandleFunc("POST /study/cards/{id}/confuse", s.handleAddConfusable)
@@ -236,6 +238,12 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/grammar/lessons", s.handleGrammarLessonCreateAPI)
 	mux.HandleFunc("DELETE /api/v1/grammar/lessons/{id}", s.handleGrammarLessonDeleteAPI)
 	mux.HandleFunc("POST /api/v1/grammar/generate", s.handleGrammarLessonGenerateAPI)
+	mux.HandleFunc("GET /api/v1/media/tracks", s.handleMediaTracksListAPI)
+	mux.HandleFunc("GET /api/v1/media/lookup", s.handleMediaTrackLookupAPI)
+	mux.HandleFunc("GET /api/v1/media/tracks/{key}", s.handleMediaTrackGetAPI)
+	mux.HandleFunc("POST /api/v1/media/tracks", s.handleMediaTrackSaveAPI)
+	mux.HandleFunc("DELETE /api/v1/media/tracks/{key}", s.handleMediaTrackDeleteAPI)
+	mux.HandleFunc("POST /api/v1/media/translate-lyrics", s.handleMediaTranslateLyricsAPI)
 	mux.HandleFunc("POST /api/v1/cards/mine-hanzi", s.handleMineHanzi)
 	mux.HandleFunc("POST /api/v1/cards/mine-vocab", s.handleMineVocab)
 	mux.HandleFunc("POST /api/v1/ocr/analyze", s.handleOCRAnalyze)

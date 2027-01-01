@@ -21,6 +21,7 @@ templ gamesBody(stats supabase.DashboardStats, prog supabase.GameProgressSummary
 					</p>
 				</div>
 				<div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+					<span class="badge gamepad-hint" title="Pressione View/Select para alternar entre Palco e Navegação">🎮 Modo: <strong data-gamepad-game-mode>Palco</strong></span>
 					<span class="badge hanzi">Nv. <strong id="game-level">{ fmt.Sprintf("%d", prog.Level) }</strong></span>
 					<span class="badge">Vencidas: <strong id="game-mastered">{ fmt.Sprintf("%d", prog.MasteredCount) }</strong></span>
 					<span class="badge hsk">Pontos: <strong id="game-score">0</strong></span>

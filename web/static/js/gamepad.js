@@ -7,6 +7,7 @@ export const ratingButtons = ["B", "X", "A", "Y"];
 const FOCUSABLE = "a[href], button, input, select, textarea, summary, [tabindex]";
 const STUDY_SELECTABLE = `:is(${FOCUSABLE}):not([data-gamepad-grade])`;
 const DIRECTIONS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+const AI_CHAT_SELECTOR = "#charai-app, #tutor-app, #pane-charai, #pane-tutor";
 
 function visible(element) {
   return Boolean(element?.getClientRects().length && !element.closest("[hidden], [aria-hidden=true], [inert]"));
@@ -16,7 +17,33 @@ function canSelect(element, selector) {
   return element?.matches(selector) && visible(element) && element.tabIndex >= 0 && !element.matches(":disabled");
 }
 
+function isAIChatTyping() {
+  const active = document.activeElement;
+  if (!active) return false;
+  if (!active.closest(AI_CHAT_SELECTOR)) return false;
+  const tag = active.tagName;
+  return tag === "TEXTAREA" || tag === "INPUT" || active.isContentEditable;
+}
+
+function isTextInputFocused() {
+  const active = document.activeElement;
+  if (!active) return false;
+  const tag = active.tagName;
+  return (tag === "TEXTAREA" || (tag === "INPUT" && active.type !== "button" && active.type !== "checkbox" && active.type !== "radio" && active.type !== "range") || active.isContentEditable);
+}
+
+function focusEl(el) {
+  if (!el) return;
+  try {
+    el.focus({ preventScroll: true });
+    el.scrollIntoView({ block: "nearest", inline: "nearest" });
+  } catch {
+    el.focus();
+  }
+}
+
 function browseFocus(root, direction, selector) {
+  if (!root) return;
   const targets = [...root.querySelectorAll(selector)].filter((el) => canSelect(el, selector));
   if (!targets.length) return;
   const current = document.activeElement;
@@ -29,7 +56,7 @@ function browseFocus(root, direction, selector) {
       const [, y] = center(el);
       return y >= 0 && y <= innerHeight;
     }) || targets[0];
-    first.focus();
+    focusEl(first);
     return;
   }
   const [x, y] = center(current);
@@ -47,7 +74,7 @@ function browseFocus(root, direction, selector) {
       next = candidate;
     }
   }
-  next?.focus();
+  if (next) focusEl(next);
 }
 
 function currentLayer(menu) {
@@ -69,14 +96,14 @@ function scrollContainer(root) {
   return document.scrollingElement;
 }
 
-export function bindGamepad({ study, close, ready = () => true }) {
+export function bindGamepad({ study, game = null, plecoAudio = null, close, ready = () => true }) {
   const menu = document.getElementById("gamepad-menu");
   if (!menu || typeof navigator.getGamepads !== "function") return;
 
   let frame = 0;
   let activePad = null;
   let selectingStudy = false;
-  const studyModeLabel = document.querySelector("[data-gamepad-study-mode]");
+  let gameStageMode = true;
   const held = new Map();
   let repeating = "";
   let repeatAt = 0;
@@ -85,15 +112,49 @@ export function bindGamepad({ study, close, ready = () => true }) {
     if (event.target === menu || event.target.closest("[data-gamepad-close], a, [data-gamepad-tab]")) menu.close();
   });
 
+  function syncModeLabels() {
+    const studyModeLabel = document.querySelector("[data-gamepad-study-mode]");
+    if (studyModeLabel) studyModeLabel.textContent = selectingStudy ? "Seleção" : "Estudo";
+    const gameModeLabel = document.querySelector("[data-gamepad-game-mode]");
+    if (gameModeLabel) gameModeLabel.textContent = gameStageMode ? "Palco" : "Navegação";
+    document.documentElement.classList.toggle("gamepad-game-stage", gameStageMode);
+  }
+
   function setStudySelection(selecting) {
     selectingStudy = selecting;
     document.documentElement.classList.toggle("gamepad-study-selecting", selecting);
-    if (studyModeLabel) studyModeLabel.textContent = selecting ? "Seleção" : "Estudo";
+    syncModeLabels();
     const focused = document.activeElement;
     if (!selecting && focused?.matches(FOCUSABLE)) focused.blur();
   }
 
+  function setGameStageMode(enabled) {
+    gameStageMode = enabled;
+    syncModeLabels();
+    const g = game?.();
+    if (enabled && g?.stageRoot) {
+      const stage = g.stageRoot();
+      if (stage && !stage.contains(document.activeElement)) {
+        browseFocus(stage, "down", FOCUSABLE);
+      }
+    }
+  }
+
+  function triggerLayerAudio(layer) {
+    if (plecoAudio && plecoAudio(layer)) return true;
+    const scope = layer || document;
+    const btn = scope.querySelector(
+      "[data-pleco-speak], [data-play-audio], [data-speak-word], .dict-audio-btn, .audio-btn"
+    );
+    if (btn && visible(btn)) {
+      btn.click();
+      return true;
+    }
+    return false;
+  }
+
   function command(name) {
+    if (isAIChatTyping() && name !== "LB") return;
     if (name === "LB") {
       if (menu.open) menu.close();
       else menu.showModal();
@@ -101,16 +162,26 @@ export function bindGamepad({ study, close, ready = () => true }) {
     }
 
     const layer = currentLayer(menu);
-    const actions = layer ? null : study();
+    const studyActions = layer ? null : study();
+    const gameActions = !layer && !studyActions && game ? game() : null;
+
     if (name in DIRECTIONS) {
-      if (!actions || selectingStudy) {
-        browseFocus(layer || document, name, actions ? STUDY_SELECTABLE : FOCUSABLE);
+      if (layer) {
+        browseFocus(layer, name, FOCUSABLE);
+      } else if (studyActions) {
+        if (selectingStudy) browseFocus(document, name, STUDY_SELECTABLE);
+      } else if (gameActions && gameStageMode && !isTextInputFocused()) {
+        const stage = gameActions.stageRoot?.();
+        if (stage) browseFocus(stage, name, FOCUSABLE);
+      } else if (!isAIChatTyping()) {
+        browseFocus(document, name, FOCUSABLE);
       }
       return;
     }
     const target = document.activeElement;
     if (layer) {
-      if (name === "A" && layer.contains(target)) target.click();
+      if (name === "A" && layer.contains(target) && canSelect(target, FOCUSABLE)) target.click();
+      if (name === "RB") triggerLayerAudio(layer);
       if (name === "B") {
         if (layer.matches("dialog")) layer.close();
         else close(layer);
@@ -118,20 +189,55 @@ export function bindGamepad({ study, close, ready = () => true }) {
       return;
     }
 
-    if (actions) {
+    if (studyActions) {
       if (name === "Select") return setStudySelection(!selectingStudy);
       if (selectingStudy) {
         if (name === "A" && canSelect(target, STUDY_SELECTABLE)) target.click();
         if (name === "B") setStudySelection(false);
         return;
       }
-      if (name === "RB") return actions.audio();
-      if (name === "LT") return actions.undo();
+      if (name === "RB") return studyActions.audio();
+      if (name === "LT") return studyActions.undo();
       const rating = ratingButtons.indexOf(name) + 1;
-      if (rating > 0) actions.answer(rating);
+      if (rating > 0) studyActions.answer(rating);
       return;
     }
-    if (name === "A" && target.matches(FOCUSABLE) && visible(target)) target.click();
+
+    if (gameActions) {
+      if (name === "Select") return setGameStageMode(!gameStageMode);
+      if (gameStageMode) {
+        const stage = gameActions.stageRoot?.();
+        if (name === "A") {
+          if (stage && stage.contains(target) && canSelect(target, FOCUSABLE)) target.click();
+          else if (stage) {
+            browseFocus(stage, "down", FOCUSABLE);
+            const next = document.activeElement;
+            if (stage.contains(next) && canSelect(next, FOCUSABLE)) next.click();
+          }
+          return;
+        }
+        if (name === "B") {
+          if (gameActions.undo?.()) return;
+          return;
+        }
+        if (name === "X") {
+          gameActions.submitOrNext?.();
+          return;
+        }
+        if (name === "Y" || name === "RB") {
+          gameActions.audio?.();
+          return;
+        }
+        return;
+      }
+      if (name === "A" && canSelect(target, FOCUSABLE)) target.click();
+      if (name === "B") setGameStageMode(true);
+      if (name === "RB") gameActions.audio?.();
+      return;
+    }
+
+    if (name === "A" && canSelect(target, FOCUSABLE)) target.click();
+    if (name === "RB") triggerLayerAudio(null);
     if (name === "B") close();
   }
 

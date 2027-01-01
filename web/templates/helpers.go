@@ -127,7 +127,7 @@ func maxInt(a, b int) int {
 
 func isMenuSection(activeNav string) bool {
 	switch activeNav {
-	case "coverage", "grammar", "reader", "radicals", "dictionary", "collection", "game_hud", "settings":
+	case "coverage", "grammar", "reader", "radicals", "dictionary", "collection", "game_hud", "media_library", "settings":
 		return true
 	default:
 		return false

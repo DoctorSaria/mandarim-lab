@@ -2006,3 +2006,38 @@ body {
   grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
+
+/* Pleco memória (recentes) & sugestões rápidas */
+.pleco-memory-bar {
+  display: grid;
+  gap: 5px;
+  font-size: 11.5px;
+}
+.pleco-mem-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.pleco-mem-lbl {
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 11px;
+  margin-right: 2px;
+}
+.pleco-mem-chip {
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.pleco-mem-chip.is-sug {
+  color: var(--gold);
+}
+#pwa-pleco-memory {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/rubuska/mandarim-lab/internal/domain"
 	"github.com/rubuska/mandarim-lab/internal/grammar"
+	"github.com/rubuska/mandarim-lab/internal/media"
 	"github.com/rubuska/mandarim-lab/internal/supabase"
 )
 
@@ -18,7 +19,7 @@ const learningTimeLayout = "2006-01-02T15:04:05.000Z"
 
 const learningSchema = `CREATE TABLE IF NOT EXISTS learning_items (
 	user_id TEXT NOT NULL,
-	kind TEXT NOT NULL CHECK (kind IN ('reader_text', 'custom_sentence', 'game_progress', 'grammar_lesson', 'grammar_progress')),
+	kind TEXT NOT NULL CHECK (kind IN ('reader_text', 'custom_sentence', 'game_progress', 'grammar_lesson', 'grammar_progress', 'media_track')),
 	item_id TEXT NOT NULL,
 	revision TEXT NOT NULL,
 	updated_at TEXT NOT NULL,
@@ -33,7 +34,7 @@ func (s *Store) upgradeLearningItemsSchema(ctx context.Context) error {
 	if errors.Is(err, sql.ErrNoRows) || err != nil {
 		return err
 	}
-	if strings.Contains(sqlDef, "grammar_lesson") {
+	if strings.Contains(sqlDef, "media_track") {
 		return nil
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -44,7 +45,7 @@ func (s *Store) upgradeLearningItemsSchema(ctx context.Context) error {
 	stmts := []string{
 		`CREATE TABLE learning_items_new (
 			user_id TEXT NOT NULL,
-			kind TEXT NOT NULL CHECK (kind IN ('reader_text', 'custom_sentence', 'game_progress', 'grammar_lesson', 'grammar_progress')),
+			kind TEXT NOT NULL CHECK (kind IN ('reader_text', 'custom_sentence', 'game_progress', 'grammar_lesson', 'grammar_progress', 'media_track')),
 			item_id TEXT NOT NULL,
 			revision TEXT NOT NULL,
 			updated_at TEXT NOT NULL,
@@ -168,6 +169,110 @@ func (s *Store) SaveGrammarProgress(ctx context.Context, userID, lessonID string
 		ID:     lessonID,
 		Data:   raw,
 	})
+	return err
+}
+
+// ListMediaTracks returns all saved translated songs/videos ordered by most recently updated.
+func (s *Store) ListMediaTracks(ctx context.Context, userID string) ([]media.Track, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT item_id, data, updated_at
+		FROM learning_items
+		WHERE user_id = ? AND kind = ? AND deleted = 0
+		ORDER BY updated_at DESC
+	`, userID, supabase.LearningMediaTrack)
+	if err != nil {
+		return nil, fmt.Errorf("listar faixas de mídia: %w", err)
+	}
+	defer rows.Close()
+	var out []media.Track
+	for rows.Next() {
+		var id, raw, updated string
+		if err := rows.Scan(&id, &raw, &updated); err != nil {
+			return nil, err
+		}
+		var t media.Track
+		if err := json.Unmarshal([]byte(raw), &t); err != nil {
+			continue
+		}
+		if t.TrackKey == "" {
+			t.TrackKey = id
+		}
+		t.UpdatedAt = updated
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// GetMediaTrack retrieves a single saved translated song/video by normalized trackKey.
+func (s *Store) GetMediaTrack(ctx context.Context, userID, trackKey string) (media.Track, bool, error) {
+	var raw, updated string
+	err := s.db.QueryRowContext(ctx, `
+		SELECT data, updated_at
+		FROM learning_items
+		WHERE user_id = ? AND kind = ? AND item_id = ? AND deleted = 0
+	`, userID, supabase.LearningMediaTrack, trackKey).Scan(&raw, &updated)
+	if errors.Is(err, sql.ErrNoRows) {
+		return media.Track{}, false, nil
+	}
+	if err != nil {
+		return media.Track{}, false, fmt.Errorf("buscar faixa de mídia %s: %w", trackKey, err)
+	}
+	var t media.Track
+	if err := json.Unmarshal([]byte(raw), &t); err != nil {
+		return media.Track{}, false, fmt.Errorf("ler faixa de mídia %s: %w", trackKey, err)
+	}
+	if t.TrackKey == "" {
+		t.TrackKey = trackKey
+	}
+	t.UpdatedAt = updated
+	return t, true, nil
+}
+
+// SaveMediaTrack upserts (and revives if previously soft-deleted) a translated song/video and queues sync.
+func (s *Store) SaveMediaTrack(ctx context.Context, userID string, track media.Track) (media.Track, error) {
+	clean, err := media.SanitizeTrack(track)
+	if err != nil {
+		return clean, fmt.Errorf("%w: %v", domain.ErrInvalidInput, err)
+	}
+	clean.UpdatedAt = time.Now().UTC().Format(learningTimeLayout)
+	raw, err := json.Marshal(clean)
+	if err != nil {
+		return clean, fmt.Errorf("serializar faixa de mídia: %w", err)
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return clean, fmt.Errorf("iniciar gravação de mídia: %w", err)
+	}
+	defer tx.Rollback()
+	var prevUpdated string
+	err = tx.QueryRowContext(ctx, `
+		SELECT updated_at FROM learning_items WHERE user_id = ? AND kind = ? AND item_id = ?
+	`, userID, supabase.LearningMediaTrack, clean.TrackKey).Scan(&prevUpdated)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return clean, fmt.Errorf("consultar versão anterior da mídia: %w", err)
+	}
+	item := supabase.LearningItem{
+		UserID:    userID,
+		Kind:      supabase.LearningMediaTrack,
+		ID:        clean.TrackKey,
+		Revision:  newUUID(),
+		UpdatedAt: time.Now().UTC().Truncate(time.Millisecond),
+		Deleted:   false,
+		Data:      raw,
+	}.PutAfter(parseTimeUTC(prevUpdated))
+	if err := queueLearningItem(ctx, tx, item); err != nil {
+		return clean, err
+	}
+	if err := tx.Commit(); err != nil {
+		return clean, fmt.Errorf("confirmar gravação de mídia: %w", err)
+	}
+	clean.UpdatedAt = item.UpdatedAt.Format(learningTimeLayout)
+	return clean, nil
+}
+
+// DeleteMediaTrack soft-deletes a translated song/video and queues sync.
+func (s *Store) DeleteMediaTrack(ctx context.Context, userID, trackKey string) error {
+	_, err := s.saveLearningItem(ctx, supabase.NewLearningDeletion(userID, supabase.LearningMediaTrack, trackKey))
 	return err
 }
 

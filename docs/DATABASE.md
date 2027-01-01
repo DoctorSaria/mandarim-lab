@@ -243,3 +243,7 @@ A [migração 0011](../supabase/migrations/0011_grammar_course_sync.sql) estende
 - **`grammar_progress`**: status de domínio por aula (`not_started` | `studying` | `mastered`) e `quiz_passed`.
 
 Preserva integralmente a RLS por dono (`auth.uid()`), soft-delete com tombstone e as RPCs `apply_learning_items`, `sync_mobile_learning_items` e `get_mobile_learning_items`.
+
+## 16. Biblioteca de Músicas & Vídeos Traduzidos — Migração `0012_media_tracks_sync.sql`
+
+A [migração 0012](../supabase/migrations/0012_media_tracks_sync.sql) estende as constraints `CHECK` de `public.learning_items` para sincronizar `kind = 'media_track'`, armazenando links canônicos do YouTube/Bilibili (`track_key`, `url`, `title`, `artist`, `source`, `duration_sec`, `cues[]` com `start_sec`, `end_sec`, `zh`, `pinyin`, `pt`). Assim, toda música ou vídeo traduzido/forçado na extensão MV3 sincroniza automaticamente entre PC, Supabase e PWA.

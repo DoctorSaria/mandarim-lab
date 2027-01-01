@@ -21,6 +21,7 @@ const (
 	LearningGameProgress    = "game_progress"
 	LearningGrammarLesson   = "grammar_lesson"
 	LearningGrammarProgress = "grammar_progress"
+	LearningMediaTrack      = "media_track"
 )
 
 // LearningItem is the wire format shared by the desktop outbox and the PWA.

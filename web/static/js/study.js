@@ -219,6 +219,19 @@ import { bindStudyDraft } from "./study_draft.js";
         undo: () => document.querySelector("[data-review-undo]:not([hidden])")?.click(),
       };
     },
+    game() {
+      const api = window.MandarimGamesGamepad;
+      if (!api || !api.active()) return null;
+      return api;
+    },
+    plecoAudio(layer) {
+      const btn = (layer || document).querySelector("[data-pleco-speak]");
+      if (btn) {
+        btn.click();
+        return true;
+      }
+      return false;
+    },
     close(layer) {
       if (layer?.id === "pleco-overlay") return window.MandarimPleco?.closeOverlay();
       if (layer?.id === "app-drawer") return window.MandarimNav?.closeDrawer();

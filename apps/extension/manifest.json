@@ -23,7 +23,7 @@
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": ["src/text_utils.js", "src/tutor_prompts.js", "src/popup_view.js", "src/xray.js", "src/media_ocr.js", "src/content.js"],
+      "js": ["src/text_utils.js", "src/tutor_prompts.js", "src/popup_view.js", "src/xray.js", "src/media_utils.js", "src/media_ocr.js", "src/content.js"],
       "css": ["src/popup-overlay.css"],
       "run_at": "document_idle"
     }

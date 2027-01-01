@@ -30,8 +30,8 @@ func TestSchedulerNewCardAndHanziGateThreshold(t *testing.T) {
 	if againRes.Card.State != domain.FSRSStateLearning || againRes.Card.Stability >= 1.0 {
 		t.Fatalf("Again should keep learning with stability < 1.0, got state=%s stab=%.4f", againRes.Card.State, againRes.Card.Stability)
 	}
-	if againRes.IntervalLabel != "1m" {
-		t.Fatalf("Again interval = %q, want 1m", againRes.IntervalLabel)
+	if againRes.IntervalLabel != "1 min" {
+		t.Fatalf("Again interval = %q, want 1 min", againRes.IntervalLabel)
 	}
 
 	// Rating Good on new Hanzi must yield stability >= 1.0 (unlocks Hanzi-First gate)
@@ -42,8 +42,8 @@ func TestSchedulerNewCardAndHanziGateThreshold(t *testing.T) {
 	if goodRes.Card.State != domain.FSRSStateLearning || goodRes.Card.Stability < 1.0 || goodRes.Card.Reps != 1 {
 		t.Fatalf("Good on new Hanzi failed gate expectations: %+v", goodRes.Card)
 	}
-	if goodRes.IntervalLabel != "10m" {
-		t.Fatalf("Good interval = %q, want 10m", goodRes.IntervalLabel)
+	if goodRes.IntervalLabel != "10 min" {
+		t.Fatalf("Good interval = %q, want 10 min", goodRes.IntervalLabel)
 	}
 
 	// Rating Easy graduates immediately to review
@@ -128,7 +128,7 @@ func TestRetrievabilityAndInvalidRating(t *testing.T) {
 	}
 
 	previews := sched.PreviewRatings(domain.Card{State: domain.FSRSStateNew}, time.Now())
-	if previews[0].IntervalLabel != "1m" || previews[1].IntervalLabel != "5m" || previews[2].IntervalLabel != "10m" {
+	if previews[0].IntervalLabel != "1 min" || previews[1].IntervalLabel != "5 min" || previews[2].IntervalLabel != "10 min" {
 		t.Fatalf("unexpected previews: %+v", previews)
 	}
 }
@@ -214,12 +214,17 @@ func TestFormatInterval(t *testing.T) {
 		want  string
 	}{
 		{0, "agora"},
-		{1 * time.Minute, "1m"},
-		{10 * time.Minute, "10m"},
-		{4 * time.Hour, "4h"},
-		{5 * 24 * time.Hour, "5d"},
-		{45 * 24 * time.Hour, "1.5m"},
-		{400 * 24 * time.Hour, "1.1a"},
+		{1 * time.Minute, "1 min"},
+		{5 * time.Minute, "5 min"},
+		{10 * time.Minute, "10 min"},
+		{4 * time.Hour, "4 h"},
+		{24 * time.Hour, "1 dia"},
+		{5 * 24 * time.Hour, "5 dias"},
+		{30 * 24 * time.Hour, "1,0 mês"},
+		{42 * 24 * time.Hour, "1,4 meses"},
+		{69 * 24 * time.Hour, "2,3 meses"},
+		{365 * 24 * time.Hour, "1,0 ano"},
+		{400 * 24 * time.Hour, "1,1 anos"},
 	}
 	for _, tc := range tests {
 		if got := FormatInterval(now.Add(tc.delta), now); got != tc.want {

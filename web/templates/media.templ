@@ -1,0 +1,150 @@
+package templates
+
+import (
+	"fmt"
+
+	"github.com/rubuska/mandarim-lab/internal/media"
+)
+
+func formatMediaTimestamp(sec float64) string {
+	if sec < 0 {
+		sec = 0
+	}
+	total := int(sec)
+	return fmt.Sprintf("%02d:%02d", total/60, total%60)
+}
+
+func mediaPlatformLabel(p string) string {
+	switch p {
+	case "youtube":
+		return "▶ YouTube"
+	case "bilibili":
+		return "📺 Bilibili"
+	default:
+		return "🌐 Vídeo/Áudio"
+	}
+}
+
+templ MediaLibraryPage(tracks []media.Track, query string, hasGemini bool) {
+	@Layout("Músicas & Vídeos", "media_library", mediaLibraryBody(tracks, query, hasGemini))
+}
+
+templ mediaLibraryBody(tracks []media.Track, query string, hasGemini bool) {
+	<div class="card" style="margin-bottom: 16px;">
+		<div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;">
+			<div>
+				<h1 class="card-title" style="font-size: 20px; margin-bottom: 4px;">🎵 Músicas &amp; Vídeos Traduzidos</h1>
+				<p style="margin: 0; color: var(--muted); font-size: 13px;">
+					Links salvos com <strong>legendas forçadas (Language Reactor)</strong> via extensão no YouTube e Bilibili. Ao abrir qualquer link salvo, a tradução aparece automaticamente!
+				</p>
+			</div>
+			<div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+				<span class="badge hanzi">{ fmt.Sprintf("%d salvo(s)", len(tracks)) }</span>
+				if hasGemini {
+					<span class="badge hsk">✨ Gemini pronto</span>
+				} else {
+					<a class="btn btn-ghost btn-sm" href="/tutor">⚙️ Configurar Gemini</a>
+				}
+			</div>
+		</div>
+		<form method="GET" action="/media-library" style="display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap;">
+			<input class="input" style="flex: 1; min-width: 200px;" type="search" name="q" value={ query } placeholder="Buscar por título, artista ou link..." />
+			<button class="btn btn-primary btn-sm" type="submit">🔍 Filtrar</button>
+			if query != "" {
+				<a class="btn btn-ghost btn-sm" href="/media-library">Limpar</a>
+			}
+		</form>
+	</div>
+
+	if len(tracks) == 0 {
+		<div class="card" style="text-align: center; padding: 32px 20px;">
+			<div style="font-size: 32px; margin-bottom: 8px;">🎧</div>
+			<h2 style="margin: 0 0 6px; font-size: 16px;">Nenhuma música ou vídeo traduzido ainda</h2>
+			<p style="margin: 0; color: var(--muted); font-size: 13px; max-width: 520px; margin-inline: auto;">
+				Abra um vídeo no <strong>YouTube</strong> ou <strong>Bilibili</strong> com a extensão Mandarim Lab, clique em <strong>✨ IA / Letra</strong> no player para traduzir ou sincronizar a letra e salve o link aqui!
+			</p>
+		</div>
+	} else {
+		<div style="display: grid; gap: 12px;" id="media-lib-list">
+			for _, t := range tracks {
+				<article class="card" data-media-card={ t.TrackKey }>
+					<div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap;">
+						<div>
+							<div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 4px;">
+								<span class="badge">{ mediaPlatformLabel(t.Platform) }</span>
+								<span class="badge hsk">{ fmt.Sprintf("%d versos", len(t.Cues)) }</span>
+								if t.Source != "" {
+									<span class="badge">{ t.Source }</span>
+								}
+							</div>
+							<h2 style="margin: 0; font-size: 17px;">{ t.Title }</h2>
+							if t.Artist != "" {
+								<div style="font-size: 12.5px; color: var(--muted); margin-top: 2px;">{ t.Artist }</div>
+							}
+						</div>
+						<div style="display: flex; gap: 6px; flex-wrap: wrap;">
+							<a class="btn btn-primary btn-sm" href={ templ.SafeURL(t.URL) } target="_blank" rel="noopener noreferrer">↗ Abrir com Legenda</a>
+							<button type="button" class="btn btn-ghost btn-sm" data-media-del={ t.TrackKey }>🗑 Excluir</button>
+						</div>
+					</div>
+					if len(t.Cues) > 0 {
+						<details style="margin-top: 10px;">
+							<summary style="cursor: pointer; font-size: 12.5px; color: var(--gold); font-weight: 700;">📜 Ver letra completa ({ fmt.Sprintf("%d", len(t.Cues)) } linhas) ▾</summary>
+							<div style="display: grid; gap: 6px; margin-top: 10px; max-height: 360px; overflow-y: auto; padding-right: 4px;">
+								for _, c := range t.Cues {
+									<div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2);">
+										<div style="min-width: 0;">
+											<div style="display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap;">
+												<span style="font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums;">{ formatMediaTimestamp(c.StartSec) }</span>
+												<strong style="font-size: 15.5px; color: var(--text);">{ c.Zh }</strong>
+											</div>
+											if c.Pinyin != "" {
+												<div style="font-size: 12px; color: #93c5fd;">{ c.Pinyin }</div>
+											}
+											if c.Pt != "" {
+												<div style="font-size: 12.5px; color: var(--muted);">{ c.Pt }</div>
+											}
+										</div>
+										<div style="display: flex; gap: 4px; flex-shrink: 0;">
+											<button type="button" class="btn btn-ghost btn-sm" data-pleco-speak={ c.Zh } title="Ouvir verso">🔊</button>
+											<button type="button" class="btn btn-ghost btn-sm" data-media-send-game={ c.Zh } data-media-py={ c.Pinyin } data-media-pt={ c.Pt } data-media-src={ t.Title } title="Enviar para Minhas Frases nos Jogos">🎮</button>
+										</div>
+									</div>
+								}
+							</div>
+						</details>
+					}
+				</article>
+			}
+		</div>
+		<script>
+			document.getElementById("media-lib-list")?.addEventListener("click", async (e) => {
+				const del = e.target.closest("[data-media-del]");
+				if (del) {
+					const key = del.dataset.mediaDel;
+					if (!confirm("Remover esta música/vídeo traduzido da biblioteca?")) return;
+					del.disabled = true;
+					const r = await fetch("/api/v1/media/tracks/" + encodeURIComponent(key), { method: "DELETE" });
+					if (r.ok) del.closest("[data-media-card]")?.remove();
+					else del.disabled = false;
+					return;
+				}
+				const gameBtn = e.target.closest("[data-media-send-game]");
+				if (gameBtn) {
+					gameBtn.disabled = true;
+					const r = await fetch("/api/v1/games/custom-sentences", {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({
+							chinese_text: gameBtn.dataset.mediaSendGame,
+							pinyin_text: gameBtn.dataset.mediaPy || "",
+							translation_pt: gameBtn.dataset.mediaPt || "",
+							source_note: gameBtn.dataset.mediaSrc || "Música/Vídeo",
+						}),
+					});
+					gameBtn.textContent = r.ok ? "✓" : "!";
+				}
+			});
+		</script>
+	}
+}

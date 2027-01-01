@@ -51,6 +51,7 @@ func run() error {
 		charAI    CharAIStore
 		tutor     TutorStore
 		grammarSt GrammarStore
+		mediaSt   MediaStore
 		engine    *dictionary.Engine
 		uid      string
 		cleanups []func()
@@ -150,6 +151,7 @@ func run() error {
 		charAI = lStore
 		tutor = lStore
 		grammarSt = lStore
+		mediaSt = lStore
 		log.Printf("[api] Modo Offline-First ativo · Usuário: %s", uid)
 	}
 
@@ -177,6 +179,7 @@ func run() error {
 		srv.SetTutor(tutor)
 	}
 	srv.SetGrammar(grammarSt)
+	srv.SetMedia(mediaSt)
 	if _, err := srv.getUserKnown(bootCtx, uid); err != nil {
 		return fmt.Errorf("falha ao pré-aquecer knownCache: %w", err)
 	}

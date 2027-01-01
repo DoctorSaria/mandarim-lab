@@ -34,6 +34,9 @@
   const btnOpenTutor = document.getElementById("btn-open-tutor");
   const elTutorStatus = document.getElementById("tutor-status-line");
   const btnExtractPage = document.getElementById("btn-extract-page");
+  const elSavedMediaCount = document.getElementById("saved-media-count");
+  const elSavedMediaList = document.getElementById("saved-media-list");
+  const btnOpenMediaLib = document.getElementById("btn-open-media-lib");
   const pageConfirmBox = document.getElementById("page-confirm-box");
   const pageConfirmInfo = document.getElementById("page-confirm-info");
   const btnConfirmSendPage = document.getElementById("btn-confirm-send-page");
@@ -118,6 +121,29 @@
           : "Servidor Go parado. Rode make dev (ou alterne para ☁ Nuvem).";
     }
     await refreshTutorStatus();
+    await refreshSavedMedia();
+  }
+
+  async function refreshSavedMedia() {
+    if (!elSavedMediaCount || !elSavedMediaList) return;
+    const res = await sendMsg({ type: "MEDIA_LIST_TRACKS" });
+    const tracks = Array.isArray(res?.data?.tracks) ? res.data.tracks : [];
+    elSavedMediaCount.textContent = `${tracks.length} link(s) com legenda salva`;
+    if (!tracks.length) {
+      elSavedMediaList.innerHTML = `<span style="font-size:11px;color:#94a3b8;">Abra um vídeo no YouTube ou Bilibili e clique em ✨ IA / Letra no player.</span>`;
+      return;
+    }
+    const esc = (v) => String(v || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    elSavedMediaList.innerHTML = tracks
+      .slice(0, 5)
+      .map(
+        (t) =>
+          `<a href="${esc(t.url)}" target="_blank" rel="noopener noreferrer" style="display:flex;justify-content:space-between;gap:6px;padding:4px 6px;border-radius:6px;background:rgba(30,41,59,0.7);color:#e2e8f0;text-decoration:none;font-size:11px;">
+             <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${t.platform === "bilibili" ? "📺" : "▶"} ${esc(t.title)}</span>
+             <span style="color:#94a3b8;flex-shrink:0;">${Array.isArray(t.cues) ? t.cues.length : 0}</span>
+           </a>`
+      )
+      .join("");
   }
 
   async function updateSettings(partial) {
@@ -262,6 +288,10 @@
         sentence: extractedPageText,
         source: "Página inteira (confirmada)",
       });
+    });
+
+    btnOpenMediaLib?.addEventListener("click", () => {
+      sendMsg({ type: "OPEN_MEDIA_LIBRARY" });
     });
 
     btnOpenSrs.addEventListener("click", () => {

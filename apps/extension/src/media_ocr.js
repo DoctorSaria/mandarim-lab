@@ -17,6 +17,27 @@
   let ytTimer = null;
   let lastCaptionText = "";
   let currentOCRBlocks = [];
+  let lrLauncherEl = null;
+  let lrSidebarEl = null;
+  let lrModalEl = null;
+  let lrTarget = null; // { platform, videoId, trackKey, canonicalUrl }
+  let lrTrackTitle = "";
+  let lrTrackArtist = "";
+  let lrCues = []; // [{ start_sec, end_sec, zh, pinyin, pt }]
+  let lrSourceLabel = ""; // "Salva" | "Bilibili CC" | "YouTube CC" | "Gemini" | "Local"
+  let lrActiveCueIdx = -1;
+  let lrAutoPause = false;
+  let lrAutoPausedForIdx = -1;
+  let lrShowPinyin = true;
+  let lrShowPT = true;
+  let lrSyncMode = false;
+  let lrSyncCursor = 0;
+  let lrSidebarOpen = false;
+  let lrTimeTimer = null;
+  let lrNavTimer = null;
+  let lrLastHref = "";
+  const lrSegCache = new Map();
+  let lrKeyBound = false;
 
   function sendMsg(payload) {
     if (ext.sendMsg) return ext.sendMsg(payload);
@@ -185,16 +206,16 @@
     .yt-bar {
       position: fixed;
       z-index: 2147483642;
-      background: rgba(10, 15, 29, 0.92);
+      background: rgba(10, 15, 29, 0.94);
       border: 1px solid rgba(51, 65, 85, 0.95);
-      border-radius: 10px;
-      padding: 6px 12px;
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6);
+      border-radius: 12px;
+      padding: 8px 14px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65);
       display: flex;
       flex-direction: column;
       align-items: center;
       gap: 4px;
-      max-width: min(820px, calc(100vw - 32px));
+      max-width: min(860px, calc(100vw - 32px));
       pointer-events: auto;
       backdrop-filter: blur(8px);
     }
@@ -204,14 +225,164 @@
       justify-content: center;
       gap: 5px;
     }
-    .yt-bar .tok-btn { font-size: 18px; }
+    .yt-bar .tok-btn { font-size: 20px; }
+    .lr-pinyin {
+      font-size: 13px;
+      color: #93c5fd;
+      text-align: center;
+      line-height: 1.25;
+    }
+    .lr-pt {
+      font-size: 13.5px;
+      color: #fef3c7;
+      text-align: center;
+      line-height: 1.3;
+    }
     .yt-meta {
       display: flex;
       align-items: center;
-      gap: 8px;
-      font-size: 11px;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 5px;
+      font-size: 10.5px;
       color: #94a3b8;
+      margin-top: 2px;
     }
+    .lr-badge {
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: #cbd5e1;
+    }
+    .lr-badge.saved {
+      border-color: rgba(34, 197, 94, 0.55);
+      color: #86efac;
+    }
+    .lr-launcher {
+      position: fixed;
+      right: 16px;
+      bottom: 72px;
+      z-index: 2147483641;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      background: rgba(10, 15, 29, 0.92);
+      border: 1px solid rgba(251, 191, 36, 0.55);
+      border-radius: 999px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+      color: #fef3c7;
+      font-size: 11.5px;
+      font-weight: 700;
+      backdrop-filter: blur(8px);
+    }
+    .lr-sidebar {
+      position: fixed;
+      top: 64px;
+      right: 12px;
+      bottom: 12px;
+      width: min(360px, calc(100vw - 24px));
+      z-index: 2147483644;
+      background: rgba(11, 17, 32, 0.96);
+      border: 1px solid #334155;
+      border-radius: 12px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.72);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      color: #f8fafc;
+      backdrop-filter: blur(10px);
+    }
+    .lr-sb-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      padding: 10px 12px;
+      border-bottom: 1px solid #1e293b;
+      background: rgba(15, 23, 42, 0.95);
+    }
+    .lr-sb-head strong { font-size: 13px; color: #fde68a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .lr-sb-tools {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+      padding: 7px 10px;
+      border-bottom: 1px solid #1e293b;
+    }
+    .lr-sb-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .lr-cue-row {
+      padding: 7px 8px;
+      border-radius: 9px;
+      border: 1px solid #1e293b;
+      background: rgba(15, 23, 42, 0.75);
+      display: flex;
+      justify-content: space-between;
+      gap: 6px;
+      cursor: pointer;
+      transition: border-color 0.14s ease, background 0.14s ease;
+    }
+    .lr-cue-row:hover { border-color: #475569; }
+    .lr-cue-row.is-active {
+      border-color: #fbbf24;
+      background: rgba(251, 191, 36, 0.11);
+    }
+    .lr-cue-row.is-sync-target {
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.45);
+    }
+    .lr-cue-main { min-width: 0; flex: 1; }
+    .lr-cue-time { font-size: 10.5px; color: #94a3b8; font-variant-numeric: tabular-nums; margin-right: 6px; }
+    .lr-cue-zh { font-size: 14.5px; font-weight: 700; color: #f8fafc; line-height: 1.35; }
+    .lr-cue-py { font-size: 11px; color: #93c5fd; margin-top: 2px; }
+    .lr-cue-pt { font-size: 11.5px; color: #cbd5e1; margin-top: 2px; }
+    .lr-cue-acts { display: flex; flex-direction: column; gap: 3px; flex-shrink: 0; }
+    .lr-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 2147483646;
+      background: rgba(2, 6, 23, 0.65);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .lr-modal {
+      width: min(560px, 100%);
+      max-height: calc(100vh - 32px);
+      overflow-y: auto;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 14px;
+      padding: 14px 16px;
+      color: #f8fafc;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+      display: grid;
+      gap: 9px;
+    }
+    .lr-input, .lr-textarea {
+      width: 100%;
+      background: #0b1120;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 7px 10px;
+      color: #f8fafc;
+      font-size: 12.5px;
+      font-family: inherit;
+    }
+    .lr-textarea { min-height: 140px; resize: vertical; line-height: 1.45; }
+    .lr-msg { font-size: 11.5px; color: #93c5fd; min-height: 16px; }
+    .lr-msg.err { color: #fca5a5; }
   `;
 
   function ensureHost() {
@@ -240,12 +411,30 @@
         <div id="mlab-crop-rect" class="crop-rect hidden"></div>
       </div>
       <div id="mlab-yt-bar" class="yt-bar hidden"></div>
+      <div id="mlab-lr-launcher" class="lr-launcher hidden">
+        <span id="mlab-lr-status-dot">🎵</span>
+        <button id="mlab-lr-open-list" class="ocr-btn" type="button" style="border-radius:999px;">📋 Lista</button>
+        <button id="mlab-lr-open-studio" class="ocr-btn primary" type="button" style="border-radius:999px;">✨ IA / Letra</button>
+      </div>
+      <aside id="mlab-lr-sidebar" class="lr-sidebar hidden"></aside>
+      <div id="mlab-lr-modal" class="lr-modal-backdrop hidden"></div>
     `;
 
     ocrToolbarEl = shadowRoot.getElementById("mlab-ocr-toolbar");
     ocrOverlayEl = shadowRoot.getElementById("mlab-ocr-overlay");
     cropOverlayEl = shadowRoot.getElementById("mlab-crop-overlay");
     ytBarEl = shadowRoot.getElementById("mlab-yt-bar");
+    lrLauncherEl = shadowRoot.getElementById("mlab-lr-launcher");
+    lrSidebarEl = shadowRoot.getElementById("mlab-lr-sidebar");
+    lrModalEl = shadowRoot.getElementById("mlab-lr-modal");
+
+    shadowRoot.getElementById("mlab-lr-open-list").addEventListener("click", () => {
+      lrSidebarOpen = !lrSidebarOpen;
+      renderSidebar();
+    });
+    shadowRoot.getElementById("mlab-lr-open-studio").addEventListener("click", openStudioModal);
+    lrSidebarEl.addEventListener("click", handleSidebarClick);
+    lrModalEl.addEventListener("click", handleModalClick);
 
     shadowRoot.getElementById("mlab-ocr-scan").addEventListener("click", () => scanRegion(null));
     shadowRoot.getElementById("mlab-ocr-crop").addEventListener("click", startCropMode);
@@ -496,83 +685,156 @@
   }
 
   // ============================================================================
-  // YouTube Real-Time Interactive Captions
+  // Language Reactor Studio (YouTube + YouTube Music + Bilibili)
   // ============================================================================
 
-  function isYouTubeHost() {
-    return location.hostname === "www.youtube.com" || location.hostname === "youtube.com" || location.hostname === "m.youtube.com";
+  function mediaUtils() {
+    return ext.mediaUtils || null;
   }
 
-  function extractYouTubeCaptionText() {
-    const segs = document.querySelectorAll(".ytp-caption-segment");
-    if (!segs || segs.length === 0) return "";
-    const parts = [];
-    for (const seg of segs) {
-      const t = (seg.textContent || "").trim();
-      if (t) parts.push(t);
+  function detectTarget() {
+    const mu = mediaUtils();
+    return mu ? mu.detectVideoTarget(location.href) : null;
+  }
+
+  function isSupportedVideoPage() {
+    return Boolean(detectTarget());
+  }
+
+  function getActiveVideoEl() {
+    return document.querySelector("#movie_player video, .bpx-player-video-wrap video, video");
+  }
+
+  function getPageVideoTitle() {
+    const sels = [
+      "h1.ytd-watch-metadata yt-formatted-string",
+      "h1.ytd-video-primary-info-renderer",
+      "ytmusic-player-bar .title",
+      "h1.video-title",
+      ".video-title",
+    ];
+    for (const sel of sels) {
+      const el = document.querySelector(sel);
+      const t = (el?.textContent || "").trim();
+      if (t) return t;
     }
-    return parts.join(" ").trim();
+    return (document.title || "").replace(/\s*[-–|]\s*(YouTube|哔哩哔哩.*|Bilibili.*)$/i, "").trim();
+  }
+
+  function extractPageDescriptionLyrics() {
+    const sels = [
+      "#description-inline-expander",
+      "ytd-text-inline-expander#description-inline-expander",
+      "#description",
+      ".basic-desc-info",
+      ".desc-info-text",
+    ];
+    for (const sel of sels) {
+      const el = document.querySelector(sel);
+      const txt = (el?.innerText || el?.textContent || "").trim();
+      if (txt && CJK_RE.test(txt)) {
+        // Keep only lines containing Chinese characters or LRC timestamps
+        const lines = txt
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter((l) => l && (CJK_RE.test(l) || /\[\d{1,2}:\d{2}/.test(l)));
+        if (lines.length) return lines.slice(0, 120).join("\n");
+      }
+    }
+    return "";
+  }
+
+  function extractNativeCaptionText() {
+    const ytSegs = document.querySelectorAll(".ytp-caption-segment");
+    if (ytSegs.length) {
+      return [...ytSegs].map((s) => (s.textContent || "").trim()).filter(Boolean).join(" ").trim();
+    }
+    const biliSegs = document.querySelectorAll(".bpx-player-subtitle-panel-text, .bilibili-player-video-subtitle-item-text");
+    if (biliSegs.length) {
+      return [...biliSegs].map((s) => (s.textContent || "").trim()).filter(Boolean).join(" ").trim();
+    }
+    return "";
   }
 
   function positionYTBar() {
     if (!ytBarEl) return;
-    const player = document.getElementById("movie_player");
+    const player =
+      document.getElementById("movie_player") ||
+      document.querySelector(".bpx-player-video-area") ||
+      getActiveVideoEl();
     if (!player) {
       ytBarEl.style.left = "50%";
       ytBarEl.style.bottom = "64px";
+      ytBarEl.style.top = "auto";
       ytBarEl.style.transform = "translateX(-50%)";
       return;
     }
     const rect = player.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
     ytBarEl.style.left = `${Math.round(rect.left + rect.width / 2)}px`;
-    ytBarEl.style.top = `${Math.max(12, Math.round(rect.bottom - 96))}px`;
+    ytBarEl.style.top = `${Math.max(24, Math.round(rect.bottom - 88))}px`;
     ytBarEl.style.bottom = "auto";
     ytBarEl.style.transform = "translate(-50%, -100%)";
   }
 
   let currentYTAnalyze = null;
 
-  async function refreshYouTubeCaption() {
-    const s = ext.state?.settings;
-    if (!s?.enabled || s.youtubeCaptionsEnabled === false || !isYouTubeHost()) {
-      hideYTBar();
-      return;
-    }
-    const text = extractYouTubeCaptionText();
-    if (!text || !CJK_RE.test(text)) {
-      return;
-    }
-    if (text === lastCaptionText && ytBarEl && !ytBarEl.classList.contains("hidden")) {
-      positionYTBar();
-      return;
-    }
-    lastCaptionText = text;
+  async function segmentTextCached(text) {
+    if (!text) return null;
+    if (lrSegCache.has(text)) return lrSegCache.get(text);
     const resp = await sendMsg({ type: "SEGMENT_BATCH", texts: [text] });
     const tokens = resp.ok && resp.data?.results?.[0]?.tokens ? resp.data.results[0].tokens : null;
-    currentYTAnalyze = { text, tokens };
-    renderYTBar(text, tokens);
+    if (tokens) {
+      if (lrSegCache.size > 160) lrSegCache.clear();
+      lrSegCache.set(text, tokens);
+    }
+    return tokens;
   }
 
-  function renderYTBar(text, tokens) {
+  async function showCueOnBar(cue, cueIdx = -1) {
     ensureHost();
+    const text = cue?.zh || "";
+    if (!text) return;
+    const tokens = await segmentTextCached(text);
+    currentYTAnalyze = { text, tokens, cue, cueIdx };
+    renderYTBar(cue, tokens);
+  }
+
+  function renderYTBar(cue, tokens) {
+    ensureHost();
+    const text = cue?.zh || "";
     const list = Array.isArray(tokens) && tokens.length > 0 ? tokens : [{ text, start_rune: 0, is_chinese: true }];
     const toksHTML = list
       .map((t) => {
         if (!t.is_chinese) {
-          return `<span style="color:#cbd5e1;font-size:15px;">${escapeHTML(t.text)}</span>`;
+          return `<span style="color:#cbd5e1;font-size:17px;">${escapeHTML(t.text)}</span>`;
         }
         const cls = tokenColorClass(t);
         return `<button class="tok-btn ${cls}" type="button" data-yt-start="${t.start_rune || 0}">${escapeHTML(t.text)}</button>`;
       })
       .join("");
 
+    const pyHTML = lrShowPinyin && cue?.pinyin ? `<div class="lr-pinyin">${escapeHTML(cue.pinyin)}</div>` : "";
+    const ptHTML = lrShowPT && cue?.pt ? `<div class="lr-pt">${escapeHTML(cue.pt)}</div>` : "";
+    const badgeCls = lrSourceLabel === "Salva" ? "lr-badge saved" : "lr-badge";
+    const badgeTxt = lrSourceLabel ? `<span class="${badgeCls}">${lrSourceLabel === "Salva" ? "✓ Salva" : escapeHTML(lrSourceLabel)}</span>` : "";
+
     ytBarEl.innerHTML = `
       <div class="yt-tokens">${toksHTML}</div>
+      ${pyHTML}
+      ${ptHTML}
       <div class="yt-meta">
-        <span>YouTube Mandarim Lab · Clique em qualquer palavra</span>
-        <button class="ocr-btn" id="mlab-yt-tr" type="button" style="padding:1px 6px;font-size:10.5px;">🌐 Traduzir</button>
-        <button class="ocr-btn" id="mlab-yt-hide" type="button" style="padding:1px 6px;font-size:10.5px;">✕</button>
+        ${badgeTxt}
+        <button class="ocr-btn" data-lr-act="prev" type="button" title="Verso anterior (A)">◀</button>
+        <button class="ocr-btn" data-lr-act="repeat" type="button" title="Repetir verso (S)">↻</button>
+        <button class="ocr-btn" data-lr-act="next" type="button" title="Próximo verso (D)">▶</button>
+        <button class="ocr-btn ${lrAutoPause ? "active" : ""}" data-lr-act="autopause" type="button" title="Auto-pausar ao fim de cada verso">⏸</button>
+        <button class="ocr-btn ${lrShowPinyin ? "active" : ""}" data-lr-act="toggle-py" type="button" style="padding:1px 6px;font-size:10.5px;">Py</button>
+        <button class="ocr-btn ${lrShowPT ? "active" : ""}" data-lr-act="toggle-pt" type="button" style="padding:1px 6px;font-size:10.5px;">PT</button>
+        <button class="ocr-btn" data-lr-act="tr" type="button" style="padding:1px 6px;font-size:10.5px;">🌐</button>
+        <button class="ocr-btn" data-lr-act="list" type="button" style="padding:1px 6px;font-size:10.5px;">📋</button>
+        <button class="ocr-btn primary" data-lr-act="studio" type="button" style="padding:1px 6px;font-size:10.5px;">✨ IA</button>
+        <button class="ocr-btn" data-lr-act="hide" type="button" style="padding:1px 6px;font-size:10.5px;">✕</button>
       </div>
       <div id="mlab-yt-tr-out" class="ocr-tr hidden" style="border-top:none;background:transparent;"></div>
     `;
@@ -580,25 +842,401 @@
     positionYTBar();
   }
 
+  function jumpToCue(idx) {
+    if (!lrCues.length) return;
+    const clamped = Math.max(0, Math.min(lrCues.length - 1, idx));
+    const video = getActiveVideoEl();
+    const cue = lrCues[clamped];
+    if (video && cue) {
+      lrAutoPausedForIdx = -1;
+      video.currentTime = Math.max(0, Number(cue.start_sec) || 0);
+      video.play().catch(() => {});
+    }
+    lrActiveCueIdx = clamped;
+    showCueOnBar(cue, clamped);
+    highlightSidebarActive();
+  }
+
+  function stampCurrentTimeOnSyncCue() {
+    const video = getActiveVideoEl();
+    if (!video || !lrCues.length) return;
+    const idx = Math.max(0, Math.min(lrCues.length - 1, lrSyncCursor));
+    const now = Math.round((video.currentTime || 0) * 100) / 100;
+    lrCues[idx].start_sec = now;
+    if (idx > 0 && lrCues[idx - 1].start_sec < now) {
+      lrCues[idx - 1].end_sec = now;
+    }
+    if (idx + 1 < lrCues.length && lrCues[idx + 1].start_sec > now) {
+      lrCues[idx].end_sec = lrCues[idx + 1].start_sec;
+    } else {
+      lrCues[idx].end_sec = Math.round((now + 4.0) * 100) / 100;
+    }
+    lrSyncCursor = Math.min(lrCues.length - 1, idx + 1);
+    lrActiveCueIdx = idx;
+    renderSidebar();
+  }
+
+  async function saveCurrentTrack(msgEl) {
+    if (!lrTarget) return;
+    const title = lrTrackTitle || getPageVideoTitle() || lrTarget.trackKey;
+    const video = getActiveVideoEl();
+    const track = {
+      track_key: lrTarget.trackKey,
+      platform: lrTarget.platform,
+      video_id: lrTarget.videoId,
+      url: lrTarget.canonicalUrl,
+      title,
+      artist: lrTrackArtist || "",
+      source: lrSourceLabel || "custom",
+      duration_sec: video ? Math.round(video.duration || 0) : 0,
+      cues: lrCues,
+    };
+    const resp = await sendMsg({ type: "MEDIA_SAVE_TRACK", track });
+    if (resp.ok) {
+      lrSourceLabel = "Salva";
+      if (msgEl) {
+        msgEl.textContent = "✓ Link e legenda salvos! Sempre carregará ao abrir este vídeo.";
+        msgEl.className = "lr-msg";
+      }
+      updateLauncherDot();
+      renderSidebar();
+      if (currentYTAnalyze?.cue) renderYTBar(currentYTAnalyze.cue, currentYTAnalyze.tokens);
+    } else if (msgEl) {
+      msgEl.textContent = resp.error || "Falha ao salvar legenda.";
+      msgEl.className = "lr-msg err";
+    }
+  }
+
+  function updateLauncherDot() {
+    const dot = shadowRoot?.getElementById("mlab-lr-status-dot");
+    if (!dot) return;
+    dot.textContent = lrSourceLabel === "Salva" ? "✅" : lrCues.length ? "📜" : "🎵";
+  }
+
   async function handleYTBarClick(e) {
     const tokBtn = e.target.closest("[data-yt-start]");
     if (tokBtn && currentYTAnalyze?.text) {
-      const video = document.querySelector("video");
+      const video = getActiveVideoEl();
       if (video && !video.paused) video.pause();
       await openWordInPopup(currentYTAnalyze.text, Number(tokBtn.dataset.ytStart) || 0, tokBtn);
       return;
     }
-    if (e.target.id === "mlab-yt-hide") {
-      hideYTBar();
+    const actBtn = e.target.closest("[data-lr-act]");
+    if (!actBtn) return;
+    const act = actBtn.dataset.lrAct;
+    if (act === "hide") return hideYTBar();
+    if (act === "prev") return jumpToCue(lrActiveCueIdx >= 0 ? lrActiveCueIdx - 1 : 0);
+    if (act === "repeat") return jumpToCue(lrActiveCueIdx >= 0 ? lrActiveCueIdx : 0);
+    if (act === "next") return jumpToCue(lrActiveCueIdx >= 0 ? lrActiveCueIdx + 1 : 0);
+    if (act === "autopause") {
+      lrAutoPause = !lrAutoPause;
+      lrAutoPausedForIdx = -1;
+      if (currentYTAnalyze?.cue) renderYTBar(currentYTAnalyze.cue, currentYTAnalyze.tokens);
       return;
     }
-    if (e.target.id === "mlab-yt-tr" && currentYTAnalyze?.text) {
+    if (act === "toggle-py") {
+      lrShowPinyin = !lrShowPinyin;
+      if (currentYTAnalyze?.cue) renderYTBar(currentYTAnalyze.cue, currentYTAnalyze.tokens);
+      return;
+    }
+    if (act === "toggle-pt") {
+      lrShowPT = !lrShowPT;
+      if (currentYTAnalyze?.cue) renderYTBar(currentYTAnalyze.cue, currentYTAnalyze.tokens);
+      return;
+    }
+    if (act === "list") {
+      lrSidebarOpen = !lrSidebarOpen;
+      renderSidebar();
+      return;
+    }
+    if (act === "studio") return openStudioModal();
+    if (act === "tr" && currentYTAnalyze?.text) {
       const out = shadowRoot.getElementById("mlab-yt-tr-out");
       if (!out) return;
       out.textContent = "Traduzindo...";
       out.classList.remove("hidden");
-      const resp = await sendMsg({ type: "TRANSLATE", text: currentYTAnalyze.text, from_lang: "zh", to_lang: "en" });
+      const resp = await sendMsg({ type: "TRANSLATE", text: currentYTAnalyze.text, from_lang: "zh", to_lang: "pt" });
       out.textContent = resp.ok && resp.data?.target_text ? resp.data.target_text : resp.error || "Tradutor offline";
+    }
+  }
+
+  function renderSidebar() {
+    ensureHost();
+    if (!lrSidebarEl) return;
+    lrSidebarEl.classList.toggle("hidden", !lrSidebarOpen);
+    if (!lrSidebarOpen) return;
+    const mu = mediaUtils();
+    const title = lrTrackTitle || getPageVideoTitle() || "Transcrição / Letra";
+    const rowsHTML = lrCues.length
+      ? lrCues
+          .map((c, idx) => {
+            const cls = [
+              "lr-cue-row",
+              idx === lrActiveCueIdx ? "is-active" : "",
+              lrSyncMode && idx === lrSyncCursor ? "is-sync-target" : "",
+            ]
+              .filter(Boolean)
+              .join(" ");
+            return `
+              <div class="${cls}" data-cue-idx="${idx}">
+                <div class="lr-cue-main">
+                  <div>
+                    <span class="lr-cue-time">${mu ? mu.formatTimestamp(c.start_sec) : "00:00"}</span>
+                    <span class="lr-cue-zh">${escapeHTML(c.zh || "")}</span>
+                  </div>
+                  ${c.pinyin ? `<div class="lr-cue-py">${escapeHTML(c.pinyin)}</div>` : ""}
+                  ${c.pt ? `<div class="lr-cue-pt">${escapeHTML(c.pt)}</div>` : ""}
+                </div>
+                <div class="lr-cue-acts">
+                  ${lrSyncMode ? `<button class="ocr-btn" type="button" data-sync-cue="${idx}" title="Marcar tempo atual aqui (T)">⏱</button>` : ""}
+                  <button class="ocr-btn" type="button" data-game-cue="${idx}" title="Enviar verso para Minhas Frases nos Jogos">🎮</button>
+                </div>
+              </div>`;
+          })
+          .join("")
+      : `<div style="padding:18px;text-align:center;color:#94a3b8;font-size:12px;">
+           Nenhuma legenda carregada ainda.<br/>
+           Clique em <strong>✨ IA / Letra</strong> para colar uma letra ou traduzir esta música!
+         </div>`;
+
+    lrSidebarEl.innerHTML = `
+      <div class="lr-sb-head">
+        <strong>📜 ${escapeHTML(title)}</strong>
+        <button class="ocr-btn" type="button" data-sb-act="close">✕</button>
+      </div>
+      <div class="lr-sb-tools">
+        <button class="ocr-btn primary" type="button" data-sb-act="studio">✨ IA / Letra</button>
+        <button class="ocr-btn ${lrSyncMode ? "active" : ""}" type="button" data-sb-act="sync-mode" title="Ative e aperte T enquanto a música toca para marcar os tempos">${lrSyncMode ? "⏱ Sync ON (T)" : "⏱ Sync"}</button>
+        ${lrCues.length ? `<button class="ocr-btn" type="button" data-sb-act="save">💾 Salvar</button>` : ""}
+        <button class="ocr-btn ${lrAutoPause ? "active" : ""}" type="button" data-sb-act="autopause">⏸ Auto</button>
+      </div>
+      <div id="mlab-lr-sb-msg" class="lr-msg" style="padding:0 10px;"></div>
+      <div class="lr-sb-list" id="mlab-lr-sb-list">${rowsHTML}</div>
+    `;
+    highlightSidebarActive();
+  }
+
+  function highlightSidebarActive() {
+    if (!lrSidebarOpen || !lrSidebarEl) return;
+    const rows = lrSidebarEl.querySelectorAll(".lr-cue-row");
+    for (const r of rows) {
+      const idx = Number(r.dataset.cueIdx);
+      const active = idx === lrActiveCueIdx;
+      r.classList.toggle("is-active", active);
+      r.classList.toggle("is-sync-target", lrSyncMode && idx === lrSyncCursor);
+      if (active) {
+        try {
+          r.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        } catch {}
+      }
+    }
+  }
+
+  async function handleSidebarClick(e) {
+    const sbAct = e.target.closest("[data-sb-act]");
+    if (sbAct) {
+      const a = sbAct.dataset.sbAct;
+      if (a === "close") {
+        lrSidebarOpen = false;
+        renderSidebar();
+      } else if (a === "studio") {
+        openStudioModal();
+      } else if (a === "sync-mode") {
+        lrSyncMode = !lrSyncMode;
+        lrSyncCursor = Math.max(0, lrActiveCueIdx >= 0 ? lrActiveCueIdx : 0);
+        renderSidebar();
+      } else if (a === "save") {
+        await saveCurrentTrack(shadowRoot.getElementById("mlab-lr-sb-msg"));
+      } else if (a === "autopause") {
+        lrAutoPause = !lrAutoPause;
+        renderSidebar();
+        if (currentYTAnalyze?.cue) renderYTBar(currentYTAnalyze.cue, currentYTAnalyze.tokens);
+      }
+      return;
+    }
+    const syncBtn = e.target.closest("[data-sync-cue]");
+    if (syncBtn) {
+      e.stopPropagation();
+      lrSyncCursor = Number(syncBtn.dataset.syncCue) || 0;
+      stampCurrentTimeOnSyncCue();
+      return;
+    }
+    const gameBtn = e.target.closest("[data-game-cue]");
+    if (gameBtn) {
+      e.stopPropagation();
+      const cue = lrCues[Number(gameBtn.dataset.gameCue)];
+      if (!cue?.zh) return;
+      gameBtn.disabled = true;
+      const resp = await sendMsg({
+        type: "MEDIA_SEND_TO_GAMES",
+        payload: {
+          chinese_text: cue.zh,
+          pinyin_text: cue.pinyin || "",
+          translation_pt: cue.pt || "",
+          source_note: lrTrackTitle || getPageVideoTitle() || "YouTube/Bilibili",
+        },
+      });
+      gameBtn.textContent = resp.ok ? "✓" : "!";
+      return;
+    }
+    const row = e.target.closest("[data-cue-idx]");
+    if (row) {
+      jumpToCue(Number(row.dataset.cueIdx) || 0);
+    }
+  }
+
+  function openStudioModal() {
+    ensureHost();
+    if (!lrModalEl) return;
+    const defaultTitle = lrTrackTitle || getPageVideoTitle() || "";
+    const existingRaw = lrCues
+      .map((c) => {
+        const mu = mediaUtils();
+        return mu ? `[${mu.formatTimestamp(c.start_sec)}.00]${c.zh}` : c.zh;
+      })
+      .join("\n");
+
+    lrModalEl.innerHTML = `
+      <div class="lr-modal" role="dialog" aria-modal="true">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <strong style="font-size:15px;color:#fde68a;">🎵 Estúdio de Música &amp; Legenda Forçada (IA)</strong>
+          <button class="ocr-btn" type="button" data-md-act="close">✕</button>
+        </div>
+        <div style="font-size:11.5px;color:#94a3b8;">
+          Cole uma letra em mandarim, arquivo <strong>.lrc</strong> / <strong>.srt</strong>, extraia da descrição ou peça ao <strong>Gemini</strong> para gerar e traduzir. Depois salve o link no Mandarim Lab!
+        </div>
+        <div style="display:grid;grid-template-columns:2fr 1fr;gap:8px;">
+          <input id="lr-md-title" class="lr-input" type="text" placeholder="Título da música/vídeo" value="${escapeHTML(defaultTitle)}" />
+          <input id="lr-md-artist" class="lr-input" type="text" placeholder="Artista (opcional)" value="${escapeHTML(lrTrackArtist)}" />
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="ocr-btn" type="button" data-md-act="extract-desc">📄 Extrair da descrição</button>
+          <button class="ocr-btn" type="button" data-md-act="use-loaded">📜 Usar linhas atuais (${lrCues.length})</button>
+        </div>
+        <textarea id="lr-md-lyrics" class="lr-textarea" placeholder="Cole a letra em 简体字/繁體字, .lrc ([00:12.00]你好...) ou .srt aqui... (ou deixe vazio e clique em Traduzir com Gemini)">${escapeHTML(existingRaw)}</textarea>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="ocr-btn primary" type="button" id="lr-md-btn-ai" data-md-act="translate-ai">✨ Traduzir / Gerar com Gemini</button>
+          <button class="ocr-btn" type="button" data-md-act="load-raw">⚡ Só carregar texto</button>
+          <button class="ocr-btn" type="button" data-md-act="save">💾 Salvar Link + Legenda</button>
+        </div>
+        <div id="lr-md-msg" class="lr-msg"></div>
+      </div>
+    `;
+    lrModalEl.classList.remove("hidden");
+  }
+
+  function closeStudioModal() {
+    lrModalEl?.classList.add("hidden");
+  }
+
+  async function handleModalClick(e) {
+    if (e.target === lrModalEl) return closeStudioModal();
+    const actBtn = e.target.closest("[data-md-act]");
+    if (!actBtn) return;
+    const act = actBtn.dataset.mdAct;
+    const msgEl = shadowRoot.getElementById("lr-md-msg");
+    const titleEl = shadowRoot.getElementById("lr-md-title");
+    const artistEl = shadowRoot.getElementById("lr-md-artist");
+    const lyricsEl = shadowRoot.getElementById("lr-md-lyrics");
+
+    if (act === "close") return closeStudioModal();
+    if (act === "extract-desc") {
+      const desc = extractPageDescriptionLyrics();
+      if (desc && lyricsEl) {
+        lyricsEl.value = desc;
+        if (msgEl) {
+          msgEl.textContent = "✓ Texto chinês extraído da descrição!";
+          msgEl.className = "lr-msg";
+        }
+      } else if (msgEl) {
+        msgEl.textContent = "Nenhum texto chinês encontrado na descrição (expanda a descrição e tente novamente).";
+        msgEl.className = "lr-msg err";
+      }
+      return;
+    }
+    if (act === "use-loaded") {
+      if (lyricsEl && lrCues.length) {
+        const mu = mediaUtils();
+        lyricsEl.value = lrCues.map((c) => `${mu ? `[${mu.formatTimestamp(c.start_sec)}.00]` : ""}${c.zh}`).join("\n");
+      }
+      return;
+    }
+    if (act === "load-raw") {
+      const mu = mediaUtils();
+      const raw = (lyricsEl?.value || "").trim();
+      const video = getActiveVideoEl();
+      const cues = mu ? mu.parseAnyLyrics(raw, video?.duration || 0) : [];
+      if (!cues.length) {
+        if (msgEl) {
+          msgEl.textContent = "Cole pelo menos uma linha de texto/letra.";
+          msgEl.className = "lr-msg err";
+        }
+        return;
+      }
+      lrTrackTitle = (titleEl?.value || "").trim() || getPageVideoTitle();
+      lrTrackArtist = (artistEl?.value || "").trim();
+      lrCues = cues;
+      lrSourceLabel = "Manual";
+      lrSidebarOpen = true;
+      updateLauncherDot();
+      renderSidebar();
+      showCueOnBar(lrCues[0], 0);
+      if (msgEl) {
+        msgEl.textContent = `✓ ${cues.length} linhas carregadas! Use ⏱ Sync na lista para ajustar tempos.`;
+        msgEl.className = "lr-msg";
+      }
+      return;
+    }
+    if (act === "translate-ai") {
+      const btn = shadowRoot.getElementById("lr-md-btn-ai");
+      const title = (titleEl?.value || "").trim() || getPageVideoTitle();
+      const artist = (artistEl?.value || "").trim();
+      const raw = (lyricsEl?.value || "").trim();
+      const video = getActiveVideoEl();
+      if (btn) btn.disabled = true;
+      if (msgEl) {
+        msgEl.textContent = "Gerando Pinyin Putonghua + tradução PT-BR...";
+        msgEl.className = "lr-msg";
+      }
+      const mu = mediaUtils();
+      const seedCues = raw && mu ? mu.parseAnyLyrics(raw, video?.duration || 0) : [];
+      const resp = await sendMsg({
+        type: "MEDIA_TRANSLATE_LYRICS",
+        payload: {
+          url: lrTarget?.canonicalUrl || location.href,
+          title,
+          artist,
+          raw_lyrics: raw,
+          duration_sec: video ? Math.round(video.duration || 0) : 0,
+          cues: seedCues,
+        },
+      });
+      if (btn) btn.disabled = false;
+      if (!resp.ok || !Array.isArray(resp.data?.cues) || !resp.data.cues.length) {
+        if (msgEl) {
+          msgEl.textContent = resp.error || "Não foi possível traduzir agora.";
+          msgEl.className = "lr-msg err";
+        }
+        return;
+      }
+      lrTrackTitle = title;
+      lrTrackArtist = artist;
+      lrCues = resp.data.cues;
+      lrSourceLabel = resp.data.source === "gemini" ? "Gemini" : "Local";
+      lrSidebarOpen = true;
+      updateLauncherDot();
+      renderSidebar();
+      showCueOnBar(lrCues[0], 0);
+      if (msgEl) {
+        msgEl.textContent = `✓ ${lrCues.length} versos traduzidos (${lrSourceLabel})! Clique em 💾 Salvar Link + Legenda.`;
+        msgEl.className = "lr-msg";
+      }
+      return;
+    }
+    if (act === "save") {
+      lrTrackTitle = (titleEl?.value || "").trim() || getPageVideoTitle();
+      lrTrackArtist = (artistEl?.value || "").trim();
+      await saveCurrentTrack(msgEl);
     }
   }
 
@@ -606,16 +1244,174 @@
     if (ytBarEl) ytBarEl.classList.add("hidden");
   }
 
+  function syncVideoTimeLoop() {
+    const s = ext.state?.settings;
+    if (!s?.enabled || s.youtubeCaptionsEnabled === false || !lrTarget) return;
+    if (!lrCues.length) return;
+    const video = getActiveVideoEl();
+    if (!video) return;
+    const mu = mediaUtils();
+    if (!mu) return;
+
+    const now = Number(video.currentTime) || 0;
+    const idx = mu.findActiveCueIndex(lrCues, now);
+    if (idx !== lrActiveCueIdx && idx >= 0) {
+      lrActiveCueIdx = idx;
+      lrAutoPausedForIdx = -1;
+      showCueOnBar(lrCues[idx], idx);
+      highlightSidebarActive();
+    } else if (idx >= 0 && ytBarEl && !ytBarEl.classList.contains("hidden")) {
+      positionYTBar();
+      const cue = lrCues[idx];
+      if (lrAutoPause && !video.paused && lrAutoPausedForIdx !== idx && cue?.end_sec && now >= cue.end_sec - 0.12) {
+        lrAutoPausedForIdx = idx;
+        video.pause();
+      }
+    }
+  }
+
+  async function refreshNativeCaption() {
+    const s = ext.state?.settings;
+    if (!s?.enabled || s.youtubeCaptionsEnabled === false || !lrTarget) {
+      hideYTBar();
+      return;
+    }
+    // Saved / AI / Bilibili API cues take priority over live DOM caption scraping.
+    if (lrSourceLabel === "Salva" || lrSourceLabel === "Gemini" || lrSourceLabel === "Local" || lrSourceLabel === "Manual" || lrSourceLabel === "Bilibili CC") {
+      return;
+    }
+    const text = extractNativeCaptionText();
+    if (!text || !CJK_RE.test(text)) return;
+    if (text === lastCaptionText && ytBarEl && !ytBarEl.classList.contains("hidden")) {
+      positionYTBar();
+      return;
+    }
+    lastCaptionText = text;
+    const video = getActiveVideoEl();
+    const start = video ? Math.round((video.currentTime || 0) * 100) / 100 : 0;
+    const cue = { start_sec: start, end_sec: Math.round((start + 4.0) * 100) / 100, zh: text, pinyin: "", pt: "" };
+    lrSourceLabel = lrTarget.platform === "bilibili" ? "Bilibili Live" : "YouTube CC";
+    if (!lrCues.length || lrCues[lrCues.length - 1].zh !== text) {
+      lrCues.push(cue);
+      lrActiveCueIdx = lrCues.length - 1;
+      if (lrSidebarOpen) renderSidebar();
+    }
+    showCueOnBar(cue, lrActiveCueIdx);
+  }
+
+  async function initVideoTarget() {
+    const target = detectTarget();
+    if (!target) {
+      stopYouTubeWatcher();
+      return;
+    }
+    ensureHost();
+    lrTarget = target;
+    lrTrackTitle = "";
+    lrTrackArtist = "";
+    lrCues = [];
+    lrSourceLabel = "";
+    lrActiveCueIdx = -1;
+    lrAutoPausedForIdx = -1;
+    lastCaptionText = "";
+    lrLauncherEl?.classList.remove("hidden");
+    updateLauncherDot();
+
+    // 1. Check saved translated track for this exact URL
+    const savedResp = await sendMsg({ type: "MEDIA_LOOKUP_TRACK", url: target.canonicalUrl, trackKey: target.trackKey });
+    if (lrTarget?.trackKey !== target.trackKey) return;
+    if (savedResp.ok && savedResp.data?.found && savedResp.data.track?.cues?.length) {
+      const t = savedResp.data.track;
+      lrTrackTitle = t.title || getPageVideoTitle();
+      lrTrackArtist = t.artist || "";
+      lrCues = t.cues;
+      lrSourceLabel = "Salva";
+      updateLauncherDot();
+      if (lrSidebarOpen) renderSidebar();
+      syncVideoTimeLoop();
+      return;
+    }
+
+    // 2. On Bilibili, try fetching full public CC track automatically
+    if (target.platform === "bilibili") {
+      const biliResp = await sendMsg({ type: "BILIBILI_FETCH_SUBTITLES", bvid: target.videoId });
+      if (lrTarget?.trackKey !== target.trackKey) return;
+      if (biliResp.ok && Array.isArray(biliResp.cues) && biliResp.cues.length) {
+        lrTrackTitle = biliResp.title || getPageVideoTitle();
+        lrCues = biliResp.cues;
+        lrSourceLabel = "Bilibili CC";
+        updateLauncherDot();
+        if (lrSidebarOpen) renderSidebar();
+        syncVideoTimeLoop();
+      }
+    }
+  }
+
+  function handleStudioKeydown(e) {
+    if (!lrTarget || !lrCues.length || e.ctrlKey || e.altKey || e.metaKey) return;
+    const tag = e.target?.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || e.target?.isContentEditable) return;
+    const k = (e.key || "").toLowerCase();
+    if (k === "a") {
+      e.preventDefault();
+      jumpToCue(lrActiveCueIdx >= 0 ? lrActiveCueIdx - 1 : 0);
+    } else if (k === "s") {
+      e.preventDefault();
+      jumpToCue(lrActiveCueIdx >= 0 ? lrActiveCueIdx : 0);
+    } else if (k === "d") {
+      e.preventDefault();
+      jumpToCue(lrActiveCueIdx >= 0 ? lrActiveCueIdx + 1 : 0);
+    } else if (k === "t" && lrSyncMode) {
+      e.preventDefault();
+      stampCurrentTimeOnSyncCue();
+    }
+  }
+
   function startYouTubeWatcher() {
-    if (!isYouTubeHost()) return;
+    if (!isSupportedVideoPage()) {
+      stopYouTubeWatcher();
+      return;
+    }
+    ensureHost();
+    if (!lrKeyBound) {
+      lrKeyBound = true;
+      document.addEventListener("keydown", handleStudioKeydown);
+      window.addEventListener("yt-navigate-finish", () => {
+        if (location.href !== lrLastHref) {
+          lrLastHref = location.href;
+          initVideoTarget();
+        }
+      });
+      window.addEventListener("popstate", () => {
+        if (location.href !== lrLastHref) {
+          lrLastHref = location.href;
+          initVideoTarget();
+        }
+      });
+    }
     if (!ytObserver) {
       ytObserver = new MutationObserver(() => {
         clearTimeout(ytTimer);
-        ytTimer = setTimeout(refreshYouTubeCaption, 90);
+        ytTimer = setTimeout(refreshNativeCaption, 100);
       });
       if (document.body) {
         ytObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
       }
+    }
+    if (!lrTimeTimer) {
+      lrTimeTimer = setInterval(syncVideoTimeLoop, 180);
+    }
+    if (!lrNavTimer) {
+      lrNavTimer = setInterval(() => {
+        if (location.href !== lrLastHref) {
+          lrLastHref = location.href;
+          initVideoTarget();
+        }
+      }, 1200);
+    }
+    if (location.href !== lrLastHref || !lrTarget) {
+      lrLastHref = location.href;
+      initVideoTarget();
     }
   }
 
@@ -624,7 +1420,19 @@
       ytObserver.disconnect();
       ytObserver = null;
     }
+    if (lrTimeTimer) {
+      clearInterval(lrTimeTimer);
+      lrTimeTimer = null;
+    }
+    if (lrNavTimer) {
+      clearInterval(lrNavTimer);
+      lrNavTimer = null;
+    }
+    lrTarget = null;
     hideYTBar();
+    lrLauncherEl?.classList.add("hidden");
+    lrSidebarEl?.classList.add("hidden");
+    lrModalEl?.classList.add("hidden");
   }
 
   function syncSettings(settings) {
@@ -634,7 +1442,7 @@
     if (!showOCR) {
       clearOCRBoxes();
     }
-    if (settings?.enabled && settings?.youtubeCaptionsEnabled !== false && isYouTubeHost()) {
+    if (settings?.enabled && settings?.youtubeCaptionsEnabled !== false && isSupportedVideoPage()) {
       startYouTubeWatcher();
     } else {
       stopYouTubeWatcher();

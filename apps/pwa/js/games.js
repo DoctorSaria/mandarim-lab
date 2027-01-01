@@ -815,19 +815,24 @@ export function initGamesModule({ getCards, playAudio, mineHanzi, mineVocab, onL
         if (answered) return;
         const b = e.target.closest("[data-rm]");
         if (!b) return;
+        const removed = chosenIdx[Number(b.dataset.rm)];
         chosenIdx.splice(Number(b.dataset.rm), 1);
         renderQuestion();
+        restorePWAGameFocus(stage, "remove-answer", removed);
       });
       $("pwa-sb-pool")?.addEventListener("click", (e) => {
         if (answered) return;
         const b = e.target.closest("[data-pick]");
         if (!b) return;
-        chosenIdx.push(Number(b.dataset.pick));
+        const idx = Number(b.dataset.pick);
+        chosenIdx.push(idx);
         renderQuestion();
+        restorePWAGameFocus(stage, "pick-pool", idx);
       });
       $("pwa-sb-clear")?.addEventListener("click", () => {
         chosenIdx = [];
         renderQuestion();
+        restorePWAGameFocus(stage, "next-round", 0);
       });
       $("pwa-sb-check")?.addEventListener("click", async () => {
         if (answered) return;
@@ -846,6 +851,7 @@ export function initGamesModule({ getCards, playAudio, mineHanzi, mineVocab, onL
           ? `<div class="msg-ok">✓ ${escapeHTML(q.answer)} (${escapeHTML(q.pinyin)})</div>`
           : `<div class="msg-err">✗ Esperado: ${escapeHTML(q.answer)} (${escapeHTML(q.pinyin)})</div>`;
         playAudio("", q.tts);
+        restorePWAGameFocus(stage, "verify");
       });
     } else if (q.challengeType === "cloze") {
       $("pwa-cloze-grid")?.addEventListener("click", async (e) => {
@@ -921,10 +927,41 @@ export function initGamesModule({ getCards, playAudio, mineHanzi, mineVocab, onL
         hintVisible = false;
         inspectedChipIdx = -1;
         renderQuestion();
+        restorePWAGameFocus(stage, "next-round", 0);
       });
       wireMiningEvents(q);
     }
     window.dispatchEvent(new CustomEvent("mlab:pwa-dom-updated"));
+  }
+
+  function restorePWAGameFocus(stage, action, refIdx = 0) {
+    if (!stage) return;
+    if (!document.documentElement.classList.contains("gamepad-active")) return;
+    let target = null;
+    if (action === "verify") {
+      target = stage.querySelector("#pwa-game-next");
+    } else if (action === "remove-answer") {
+      target = stage.querySelector(`[data-pick="${refIdx}"]:not(:disabled)`) ||
+        stage.querySelector("[data-rm]") ||
+        stage.querySelector("#pwa-sb-pool button:not(:disabled)");
+    } else if (action === "pick-pool") {
+      const avail = [...stage.querySelectorAll("#pwa-sb-pool button[data-pick]:not(:disabled)")];
+      if (avail.length) {
+        target = avail.find((b) => Number(b.dataset.pick) > refIdx) || avail[0];
+      } else {
+        target = stage.querySelector("#pwa-sb-check");
+      }
+    } else if (action === "next-round") {
+      target = stage.querySelector("#pwa-sb-pool button:not(:disabled), #pwa-cloze-grid button:not(:disabled), #pwa-typing-input:not(:disabled), #pwa-game-replay");
+    }
+    if (target) {
+      try {
+        target.focus({ preventScroll: true });
+        target.scrollIntoView({ block: "nearest", inline: "nearest" });
+      } catch {
+        target.focus();
+      }
+    }
   }
 
   async function renderCustomList() {
@@ -1024,6 +1061,44 @@ export function initGamesModule({ getCards, playAudio, mineHanzi, mineVocab, onL
       await loadPersisted();
       updateHeader();
       if (customOpen) await renderCustomList();
+    },
+    gamepad: {
+      active: () => Boolean(sessionQuestions.length > 0 && $("pwa-games-stage")),
+      stageRoot: () => $("pwa-games-stage"),
+      undo: () => {
+        const q = sessionQuestions[qIndex];
+        if (!answered && q?.challengeType === "assemble" && chosenIdx.length > 0) {
+          const removed = chosenIdx.pop();
+          renderQuestion();
+          restorePWAGameFocus($("pwa-games-stage"), "remove-answer", removed);
+          return true;
+        }
+        return false;
+      },
+      submitOrNext: () => {
+        const nextBtn = $("pwa-game-next");
+        if (nextBtn) {
+          nextBtn.click();
+          return true;
+        }
+        const checkBtn = $("pwa-sb-check") || $("pwa-typing-check");
+        if (checkBtn) {
+          checkBtn.click();
+          return true;
+        }
+        const replay = $("pwa-game-replay");
+        if (replay) {
+          replay.click();
+          return true;
+        }
+        return false;
+      },
+      audio: () => {
+        const q = sessionQuestions[qIndex];
+        if (!q) return false;
+        playAudio("", q.tts);
+        return true;
+      },
     },
     handleKey: (e) => {
       const q = sessionQuestions[qIndex];

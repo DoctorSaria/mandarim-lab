@@ -1055,6 +1055,156 @@ async function handleMessage(msg, sender) {
       chrome.tabs.create({ url });
       return { ok: true, url };
     }
+    case "OPEN_MEDIA_LIBRARY": {
+      const url = isCloud ? settings.pwaUrl : `${settings.apiBaseUrl}/media-library`;
+      chrome.tabs.create({ url });
+      return { ok: true, url };
+    }
+    case "MEDIA_LOOKUP_TRACK": {
+      const cacheKey = "mlab_media_tracks_cache";
+      const stored = await chrome.storage.local.get([cacheKey]);
+      const cache = stored[cacheKey] || {};
+      const url = String(msg.url || "").trim();
+      const trackKey = String(msg.trackKey || "").trim();
+      if (!isCloud) {
+        try {
+          const qs = trackKey ? `key=${encodeURIComponent(trackKey)}` : `url=${encodeURIComponent(url)}`;
+          const data = await apiFetchJSON(`/api/v1/media/lookup?${qs}`);
+          if (data?.found && data.track?.track_key) {
+            cache[data.track.track_key] = data.track;
+            await chrome.storage.local.set({ [cacheKey]: cache });
+          }
+          return { ok: true, data };
+        } catch {
+          // Offline fallback to chrome.storage.local cache
+        }
+      }
+      const hit = trackKey ? cache[trackKey] : Object.values(cache).find((t) => t?.url === url);
+      return { ok: true, data: hit ? { found: true, track: hit } : { found: false } };
+    }
+    case "MEDIA_LIST_TRACKS": {
+      const cacheKey = "mlab_media_tracks_cache";
+      const stored = await chrome.storage.local.get([cacheKey]);
+      const cache = stored[cacheKey] || {};
+      if (!isCloud) {
+        try {
+          const data = await apiFetchJSON("/api/v1/media/tracks");
+          const tracks = Array.isArray(data?.tracks) ? data.tracks : [];
+          const next = {};
+          for (const t of tracks) {
+            if (t?.track_key) next[t.track_key] = t;
+          }
+          await chrome.storage.local.set({ [cacheKey]: next });
+          return { ok: true, data: { tracks } };
+        } catch {
+          // Offline fallback
+        }
+      }
+      const list = Object.values(cache).sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
+      return { ok: true, data: { tracks: list } };
+    }
+    case "MEDIA_SAVE_TRACK": {
+      const cacheKey = "mlab_media_tracks_cache";
+      const stored = await chrome.storage.local.get([cacheKey]);
+      const cache = stored[cacheKey] || {};
+      const payload = msg.track || {};
+      let saved = { ...payload, updated_at: new Date().toISOString() };
+      if (!isCloud) {
+        const res = await apiFetchJSON("/api/v1/media/tracks", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        if (res?.track) saved = res.track;
+      }
+      if (saved.track_key) {
+        cache[saved.track_key] = saved;
+        await chrome.storage.local.set({ [cacheKey]: cache });
+      }
+      return { ok: true, data: { track: saved } };
+    }
+    case "MEDIA_DELETE_TRACK": {
+      const key = String(msg.trackKey || "").trim();
+      const cacheKey = "mlab_media_tracks_cache";
+      const stored = await chrome.storage.local.get([cacheKey]);
+      const cache = stored[cacheKey] || {};
+      if (!isCloud && key) {
+        await apiFetchJSON(`/api/v1/media/tracks/${encodeURIComponent(key)}`, { method: "DELETE" }).catch(() => {});
+      }
+      if (key && cache[key]) {
+        delete cache[key];
+        await chrome.storage.local.set({ [cacheKey]: cache });
+      }
+      return { ok: true };
+    }
+    case "MEDIA_TRANSLATE_LYRICS": {
+      if (isCloud) {
+        throw new Error("A tradução de músicas com Gemini usa o servidor local Mandarim Lab. Alterne para PC Local ou cole a tradução.");
+      }
+      const data = await apiFetchJSON("/api/v1/media/translate-lyrics", {
+        method: "POST",
+        body: JSON.stringify(msg.payload || {}),
+      });
+      return { ok: true, data };
+    }
+    case "MEDIA_SEND_TO_GAMES": {
+      const p = msg.payload || {};
+      if (isCloud) {
+        throw new Error("Envio rápido para Jogos disponível no modo PC Local.");
+      }
+      const data = await apiFetchJSON("/api/v1/games/custom-sentences", {
+        method: "POST",
+        body: JSON.stringify({
+          chinese_text: p.chinese_text || "",
+          pinyin_text: p.pinyin_text || "",
+          translation_pt: p.translation_pt || "",
+          source_note: p.source_note || "YouTube/Bilibili",
+        }),
+      });
+      return { ok: true, data };
+    }
+    case "BILIBILI_FETCH_SUBTITLES": {
+      const bvid = String(msg.bvid || "").trim();
+      if (!bvid) return { ok: false, cues: [] };
+      const viewResp = await fetch(`https://api.bilibili.com/x/web-interface/view?bvid=${encodeURIComponent(bvid)}`);
+      if (!viewResp.ok) return { ok: false, cues: [] };
+      const viewData = await viewResp.json().catch(() => null);
+      const cid = viewData?.data?.cid || viewData?.data?.pages?.[0]?.cid;
+      if (!cid) return { ok: false, cues: [] };
+
+      const plResp = await fetch(`https://api.bilibili.com/x/player/v2?bvid=${encodeURIComponent(bvid)}&cid=${cid}`);
+      if (!plResp.ok) return { ok: false, cues: [] };
+      const plData = await plResp.json().catch(() => null);
+      const subs = plData?.data?.subtitle?.subtitles;
+      if (!Array.isArray(subs) || !subs.length) return { ok: false, cues: [] };
+
+      const chosen =
+        subs.find((s) => /^zh(-CN|-Hans)?$/i.test(s.lan || "")) ||
+        subs.find((s) => /zh/i.test(s.lan || "")) ||
+        subs[0];
+      let subUrl = chosen?.subtitle_url || "";
+      if (!subUrl) return { ok: false, cues: [] };
+      if (subUrl.startsWith("//")) subUrl = "https:" + subUrl;
+
+      const sResp = await fetch(subUrl);
+      if (!sResp.ok) return { ok: false, cues: [] };
+      const sData = await sResp.json().catch(() => null);
+      const body = Array.isArray(sData?.body) ? sData.body : [];
+      const cues = body
+        .map((row) => ({
+          start_sec: Math.round((Number(row.from) || 0) * 100) / 100,
+          end_sec: Math.round((Number(row.to) || (Number(row.from) || 0) + 3) * 100) / 100,
+          zh: String(row.content || "").trim(),
+          pinyin: "",
+          pt: "",
+        }))
+        .filter((c) => c.zh);
+      return {
+        ok: cues.length > 0,
+        title: viewData?.data?.title || "",
+        lang: chosen?.lan_doc || chosen?.lan || "zh",
+        cues,
+      };
+    }
     case "FETCH_AUDIO": {
       const audioPath = msg.path || "";
       let fetchURL = "";

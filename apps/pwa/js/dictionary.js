@@ -65,6 +65,46 @@ function renderVariantBannerHTML(variant, extraStyle = "") {
 
 export function initDictionaryModule({ getCards, playAudio, mineHanzi, mineVocab }) {
   loadFrequencyCorpus().catch(() => {});
+  const RECENT_KEY = "mlab_pleco_recent";
+  const PLECO_SUGGESTIONS = ["起来", "虽然", "因为", "已经", "觉得", "明白", "其实", "应该", "家", "意思", "可能", "时候"];
+
+  function loadRecent() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
+      return Array.isArray(arr) ? arr.filter((x) => x && x.surface).slice(0, 12) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function pushRecent(surface) {
+    const q = String(surface || "").trim();
+    if (!q || q.length > 24) return;
+    try {
+      const prev = loadRecent().filter((x) => x.surface !== q);
+      prev.unshift({ surface: q });
+      localStorage.setItem(RECENT_KEY, JSON.stringify(prev.slice(0, 12)));
+    } catch {}
+    renderMemoryBars();
+  }
+
+  function renderMemoryBars() {
+    const rec = loadRecent().slice(0, 8);
+    const recHTML = rec.length
+      ? `<div class="pleco-mem-group"><span class="pleco-mem-lbl">🕒 Recentes:</span>${rec
+          .map((r) => `<button type="button" class="pleco-mem-chip" data-pwa-pleco-mem="${escapeHTML(r.surface)}">${escapeHTML(r.surface)}</button>`)
+          .join("")}</div>`
+      : "";
+    const sugHTML = `<div class="pleco-mem-group"><span class="pleco-mem-lbl">⭐ Sugestões:</span>${PLECO_SUGGESTIONS
+      .map((s) => `<button type="button" class="pleco-mem-chip is-sug" data-pwa-pleco-mem="${escapeHTML(s)}">${escapeHTML(s)}</button>`)
+      .join("")}</div>`;
+    const html = recHTML + sugHTML;
+    const pg = $("dict-pwa-memory");
+    if (pg) pg.innerHTML = html;
+    const ov = $("pwa-pleco-memory");
+    if (ov) ov.innerHTML = html;
+  }
+
   let lastHits = [];
   let lastVariant = null;
   let searchTimer = null;
@@ -600,6 +640,7 @@ export function initDictionaryModule({ getCards, playAudio, mineHanzi, mineVocab
   }
 
   async function openEntry(hit, focusChar = "", targetEl = null, onClose = null, sentence = "", variantInfo = null) {
+    if (hit?.simplified) pushRecent(hit.simplified);
     const isOverlay = Boolean(targetEl);
     const sheet = targetEl || $("dict-pwa-detail");
     if (!sheet) return;
@@ -659,6 +700,27 @@ export function initDictionaryModule({ getCards, playAudio, mineHanzi, mineVocab
     const hit = lastHits[Number(btn.dataset.hitIdx)];
     if (hit) openEntry(hit, "", null, null, "", lastVariant);
   });
+
+  document.addEventListener("click", async (e) => {
+    const memBtn = e.target.closest("[data-pwa-pleco-mem]");
+    if (!memBtn) return;
+    const term = memBtn.dataset.pwaPlecoMem || "";
+    if (!term) return;
+    const exact = await lookupLocalExact(term);
+    const inOverlay = Boolean(memBtn.closest("#pwa-pleco-overlay"));
+    const targetEl = inOverlay ? $("pwa-pleco-overlay-detail") : null;
+    if (exact?.hit) {
+      if (inOverlay) $("pwa-pleco-quick-results")?.classList.add("hidden");
+      openEntry(exact.hit, "", targetEl, null, "", exact.variant);
+    } else {
+      const inp = inOverlay ? $("pwa-pleco-quick-q") : $("dict-pwa-q");
+      if (inp) {
+        inp.value = term;
+        inp.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    }
+  });
+  renderMemoryBars();
 
   // Pre-warm memory index gently after startup when idle.
   setTimeout(() => {

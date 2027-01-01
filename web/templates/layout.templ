@@ -248,6 +248,13 @@ templ Layout(title, activeNav string, body templ.Component) {
 								<small>Montagem, lacuna e digitação Putonghua</small>
 							</span>
 						</a>
+						<a class={ "app-menu-item", templ.KV("active", activeNav == "media_library") } href="/media-library">
+							<span class="app-menu-ico">🎵</span>
+							<span>
+								<strong>Músicas &amp; Vídeos</strong>
+								<small>Legendas forçadas (YouTube &amp; Bilibili)</small>
+							</span>
+						</a>
 						<a class={ "app-menu-item", templ.KV("active", activeNav == "game_hud") } href="/game-hud">
 							<span class="app-menu-ico">🖥️</span>
 							<span>
@@ -325,13 +332,14 @@ templ Layout(title, activeNav string, body templ.Component) {
 					<a class="btn btn-ghost" href="/dictionary">Pleco</a>
 					<a class="btn btn-ghost" href="/reader">Leitor</a>
 					<a class="btn btn-ghost" href="/games">Jogos</a>
+					<a class="btn btn-ghost" href="/media-library">Músicas</a>
 					<a class="btn btn-ghost" href="/charai">Char AI</a>
 					<a class="btn btn-ghost" href="/tutor">Tutor AI</a>
 					<button class="btn btn-ghost" type="button" data-gamepad-close>Fechar</button>
 				</nav>
 			</dialog>
 			<div id="pleco-overlay-backdrop" class="pleco-overlay-backdrop hidden" aria-hidden="true"></div>
-			<section id="pleco-overlay" class="pleco-overlay hidden" role="dialog" aria-modal="true" aria-label="Dicionário Rápido Pleco" aria-hidden="true">
+			<section id="pleco-overlay" class="pleco-overlay hidden" role="dialog" aria-modal="true" aria-label="Dicionário Rápido Pleco" aria-hidden="true" data-gamepad-layer>
 				<div class="pleco-overlay-head">
 					<span class="pleco-overlay-badge">📚 Pleco</span>
 					<input
@@ -347,6 +355,7 @@ templ Layout(title, activeNav string, body templ.Component) {
 					<button id="pleco-overlay-close" type="button" class="app-drawer-close" aria-label="Fechar Pleco (Esc)" title="Fechar (Esc)">✕</button>
 				</div>
 				<div id="pleco-overlay-quickhits" class="pleco-overlay-quickhits hidden"></div>
+				<div id="pleco-overlay-memory" class="pleco-memory-bar"></div>
 				<div id="pleco-context" class="pleco-context" aria-label="Palavras da frase" hidden></div>
 				<div id="pleco-tutor-bar" class="pleco-tutor-bar" hidden>
 					<div class="tutor-menu-wrap">

@@ -4549,3 +4549,44 @@ html[data-theme="paper"] .dash-mini-kpi {
   border-color: var(--gold);
   color: var(--gold);
 }
+
+/* Pleco memória (recentes) & sugestões rápidas */
+.pleco-memory-bar {
+  display: grid;
+  gap: 5px;
+  font-size: 11.5px;
+}
+.pleco-mem-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.pleco-mem-lbl {
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 11px;
+  margin-right: 2px;
+}
+.pleco-mem-chip {
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.pleco-mem-chip:hover,
+.pleco-mem-chip:focus-visible {
+  border-color: var(--gold);
+  background: rgba(251, 191, 36, 0.12);
+}
+.pleco-mem-chip.is-sug {
+  color: var(--gold);
+}
+#pleco-overlay-memory {
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--border);
+}

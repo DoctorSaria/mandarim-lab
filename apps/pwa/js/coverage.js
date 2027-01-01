@@ -645,7 +645,10 @@ export function renderCoverageTab(host, report, activeTab, { defaultPace = 10, o
         const needed = parseInt(el.dataset.pwaSimNeeded, 10) || 0;
         const days = Math.max(1, Math.ceil(needed / pace));
         const dt = new Date(now + days * 86400000).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit" });
-        const dur = days <= 1 ? "Amanhã" : days < 45 ? `${days} dias` : `${days}d (~${(days / 30).toFixed(1).replace(".", ",")}m)`;
+        const months = days / 30;
+        const mStr = months.toFixed(1).replace(".", ",");
+        const mUnit = mStr === "1,0" ? "mês" : "meses";
+        const dur = days <= 1 ? "Amanhã" : days < 45 ? `${days} dias` : `${days} dias (~${mStr} ${mUnit})`;
         const out = el.querySelector(".js-pwa-sim-days");
         if (out) out.textContent = `${dur} (${dt})`;
       }

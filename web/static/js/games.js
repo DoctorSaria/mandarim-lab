@@ -233,8 +233,11 @@ import { playPronunciation } from "./audio.js";
       if (answered) return;
       const btn = e.target.closest("[data-remove-slot]");
       if (!btn) return;
-      chosenTokenIndices.splice(Number(btn.dataset.removeSlot), 1);
+      const slot = Number(btn.dataset.removeSlot);
+      const removedPoolIdx = chosenTokenIndices[slot];
+      chosenTokenIndices.splice(slot, 1);
       renderAssemble(stage, q);
+      restoreGameFocus(stage, "remove-answer", removedPoolIdx);
     });
 
     $("sb-pool")?.addEventListener("click", (e) => {
@@ -245,12 +248,14 @@ import { playPronunciation } from "./audio.js";
       if (!chosenTokenIndices.includes(idx)) {
         chosenTokenIndices.push(idx);
         renderAssemble(stage, q);
+        restoreGameFocus(stage, "pick-pool", idx);
       }
     });
 
     $("btn-sb-clear")?.addEventListener("click", () => {
       chosenTokenIndices = [];
       renderAssemble(stage, q);
+      restoreGameFocus(stage, "next-round", 0);
     });
 
     $("btn-sb-check")?.addEventListener("click", () => {
@@ -463,6 +468,36 @@ import { playPronunciation } from "./audio.js";
     }
   }
 
+  function restoreGameFocus(stage, action, refIdx = 0) {
+    if (!stage) return;
+    if (!document.documentElement.classList.contains("gamepad-active")) return;
+    let target = null;
+    if (action === "verify") {
+      target = stage.querySelector("#btn-game-next");
+    } else if (action === "remove-answer") {
+      target = stage.querySelector(`[data-pick-idx="${refIdx}"]:not(:disabled)`) ||
+        stage.querySelector("[data-remove-slot]") ||
+        stage.querySelector("#sb-pool button:not(:disabled)");
+    } else if (action === "pick-pool") {
+      const avail = [...stage.querySelectorAll("#sb-pool button[data-pick-idx]:not(:disabled)")];
+      if (avail.length) {
+        target = avail.find((b) => Number(b.dataset.pickIdx) > refIdx) || avail[0];
+      } else {
+        target = stage.querySelector("#btn-sb-check");
+      }
+    } else if (action === "next-round") {
+      target = stage.querySelector("#sb-pool button:not(:disabled), #cloze-options button:not(:disabled), #typing-answer-input:not(:disabled), #btn-replay-game");
+    }
+    if (target) {
+      try {
+        target.focus({ preventScroll: true });
+        target.scrollIntoView({ block: "nearest", inline: "nearest" });
+      } catch {
+        target.focus();
+      }
+    }
+  }
+
   function completeRound(stage, q, ok, rerenderFn, feedbackHTML) {
     answered = true;
     if (ok) {
@@ -478,6 +513,7 @@ import { playPronunciation } from "./audio.js";
     if (fb) fb.innerHTML = feedbackHTML;
     playQuestionAudio(q.audio_url, q.tts_text);
     recordResult(q, ok);
+    restoreGameFocus(stage, "verify");
   }
 
   function renderPostAnswerMining(q) {
@@ -835,5 +871,48 @@ import { playPronunciation } from "./audio.js";
       }
     });
     startJourney("mixed", "auto");
+
+    window.MandarimGamesGamepad = {
+      active: () => Boolean(document.getElementById("games-stage") && document.querySelector("[data-games-root]")),
+      stageRoot: () => document.getElementById("games-stage"),
+      undo: () => {
+        const q = session?.questions?.[qIndex];
+        if (!answered && q?.challenge_type === "assemble" && chosenTokenIndices.length > 0) {
+          const removed = chosenTokenIndices.pop();
+          const st = $("games-stage");
+          if (st) {
+            renderAssemble(st, q);
+            restoreGameFocus(st, "remove-answer", removed);
+          }
+          return true;
+        }
+        return false;
+      },
+      submitOrNext: () => {
+        const nextBtn = $("btn-game-next");
+        if (nextBtn) {
+          nextBtn.click();
+          setTimeout(() => restoreGameFocus($("games-stage"), "next-round", 0), 30);
+          return true;
+        }
+        const checkBtn = $("btn-sb-check") || $("btn-typing-check");
+        if (checkBtn) {
+          checkBtn.click();
+          return true;
+        }
+        const replay = $("btn-replay-game");
+        if (replay) {
+          replay.click();
+          return true;
+        }
+        return false;
+      },
+      audio: () => {
+        const q = session?.questions?.[qIndex];
+        if (!q) return false;
+        playQuestionAudio(q.audio_url, q.tts_text);
+        return true;
+      },
+    };
   });
 })();

@@ -5,7 +5,52 @@ import { bindPlecoContext, plecoContext, renderPlecoContext } from "./pleco_cont
   "use strict";
 
   const MODE_KEY = "mlab_pleco_mode";
+  const RECENT_KEY = "mlab_pleco_recent";
+  const PLECO_SUGGESTIONS = ["起来", "虽然", "因为", "已经", "觉得", "明白", "其实", "应该", "家", "意思", "可能", "时候"];
   let topbarHits = [];
+
+  function loadRecent() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
+      return Array.isArray(arr) ? arr.filter((x) => x && x.surface).slice(0, 12) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function pushRecent(surface) {
+    const q = String(surface || "").trim();
+    if (!q || q.length > 24) return;
+    try {
+      const prev = loadRecent().filter((x) => x.surface !== q);
+      prev.unshift({ surface: q });
+      localStorage.setItem(RECENT_KEY, JSON.stringify(prev.slice(0, 12)));
+    } catch {
+      // Ignore storage errors
+    }
+    renderMemoryBars();
+  }
+
+  function renderMemoryHTML() {
+    const rec = loadRecent().slice(0, 8);
+    const recHTML = rec.length
+      ? `<div class="pleco-mem-group"><span class="pleco-mem-lbl">🕒 Recentes:</span>${rec
+          .map((r) => `<button type="button" class="pleco-mem-chip" data-pleco-mem="${escapeHTML(r.surface)}">${escapeHTML(r.surface)}</button>`)
+          .join("")}</div>`
+      : "";
+    const sugHTML = `<div class="pleco-mem-group"><span class="pleco-mem-lbl">⭐ Sugestões:</span>${PLECO_SUGGESTIONS
+      .map((s) => `<button type="button" class="pleco-mem-chip is-sug" data-pleco-mem="${escapeHTML(s)}">${escapeHTML(s)}</button>`)
+      .join("")}</div>`;
+    return recHTML + sugHTML;
+  }
+
+  function renderMemoryBars() {
+    const html = renderMemoryHTML();
+    const ovMem = document.getElementById("pleco-overlay-memory");
+    if (ovMem) ovMem.innerHTML = html;
+    const pgMem = document.getElementById("dict-page-memory");
+    if (pgMem) pgMem.innerHTML = html;
+  }
   let topbarSelectedIdx = -1;
   let topbarTimer = null;
   let topbarAbort = null;
@@ -102,6 +147,7 @@ import { bindPlecoContext, plecoContext, renderPlecoContext } from "./pleco_cont
       bd.setAttribute("aria-hidden", "false");
     }
     syncModeUI();
+    renderMemoryBars();
   }
 
   function closeOverlay() {
@@ -124,6 +170,7 @@ import { bindPlecoContext, plecoContext, renderPlecoContext } from "./pleco_cont
   function openEntry(surface, focusChar, forceOverlay, sentence = "") {
     const q = String(surface || "").trim();
     if (!q) return;
+    pushRecent(q);
 
     const fullHref = `/dictionary?q=${encodeURIComponent(q)}`;
     if (!forceOverlay && getMode() === "page") {
@@ -351,6 +398,10 @@ import { bindPlecoContext, plecoContext, renderPlecoContext } from "./pleco_cont
         if (inp.value.trim() && topbarHits.length > 0) {
           dd?.classList.remove("hidden");
           inp.setAttribute("aria-expanded", "true");
+        } else if (!inp.value.trim() && dd) {
+          dd.innerHTML = `<div class="pleco-drop-head"><span>Pleco Rápido · Memória &amp; Sugestões</span></div><div class="pleco-memory-bar" style="padding:8px 10px;">${renderMemoryHTML()}</div>`;
+          dd.classList.remove("hidden");
+          inp.setAttribute("aria-expanded", "true");
         }
       });
       inp.addEventListener("keydown", (e) => {
@@ -412,6 +463,7 @@ import { bindPlecoContext, plecoContext, renderPlecoContext } from "./pleco_cont
     }
 
     syncModeUI();
+    renderMemoryBars();
   }
 
   document.addEventListener(
@@ -450,6 +502,14 @@ import { bindPlecoContext, plecoContext, renderPlecoContext } from "./pleco_cont
   document.addEventListener("click", (e) => {
     const target = e.target;
     if (!target) return;
+
+    const memBtn = target.closest("[data-pleco-mem]");
+    if (memBtn) {
+      e.preventDefault();
+      const term = memBtn.dataset.plecoMem || "";
+      if (term) openEntry(term, "", isOverlayOpen() || !document.getElementById("dict-detail"));
+      return;
+    }
 
     const speakBtn = target.closest("[data-pleco-speak]");
     if (speakBtn) {
