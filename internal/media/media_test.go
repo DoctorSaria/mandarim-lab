@@ -46,12 +46,29 @@ func TestParseLyricsInput(t *testing.T) {
 }
 
 func TestParseGeminiCuesResponse(t *testing.T) {
-	raw := "Aqui está:\n```json\n[{\"start_sec\":0,\"end_sec\":4,\"zh\":\"你好\",\"pinyin\":\"nǐ hǎo\",\"pt\":\"Olá\"}]\n```"
+	raw := "Aqui está:\n```json\n[" +
+		"{\"start\":\"01:03\",\"end\":\"01:07\",\"zh\":\"月下旋身赴此间\",\"pinyin\":\"yuè xià xuán shēn fù cǐ jiān\",\"pt\":\"Giro sob a lua\"}," +
+		"{\"start\":\"01:02.50\",\"end\":\"01:05.75\",\"zh\":\"望亭台静立\"}," +
+		"{\"start\":\"00:01:03,200\",\"end\":\"00:01:06,400\",\"zh\":\"日影西移\"}," +
+		"{\"start_sec\":56,\"end_sec\":60,\"zh\":\"岂肯在人溺\"}" +
+		"]\n```"
 	cues, err := ParseGeminiCuesResponse(raw)
 	if err != nil {
 		t.Fatalf("unexpected err: %v", err)
 	}
-	if len(cues) != 1 || cues[0].Zh != "你好" || cues[0].Pt != "Olá" {
-		t.Fatalf("unexpected cues: %+v", cues)
+	if len(cues) != 4 {
+		t.Fatalf("expected 4 cues, got %d", len(cues))
+	}
+	if cues[0].StartSec != 63 || cues[0].EndSec != 67 || cues[0].Zh != "月下旋身赴此间" {
+		t.Fatalf("unexpected MM:SS cue[0]: %+v", cues[0])
+	}
+	if cues[1].StartSec != 62.5 || cues[1].EndSec != 65.75 {
+		t.Fatalf("unexpected MM:SS.xx cue[1]: %+v", cues[1])
+	}
+	if cues[2].StartSec != 63.2 || cues[2].EndSec != 66.4 {
+		t.Fatalf("unexpected HH:MM:SS,mmm cue[2]: %+v", cues[2])
+	}
+	if cues[3].StartSec != 56 || cues[3].EndSec != 60 {
+		t.Fatalf("unexpected legacy numeric cue[3]: %+v", cues[3])
 	}
 }

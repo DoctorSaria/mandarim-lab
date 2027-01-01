@@ -362,7 +362,66 @@ func ParseLyricsInput(raw string, durationSec float64) []Cue {
 	return cues
 }
 
+// ParseTimestampValue parses either a numeric JSON second value (e.g. 63.5)
+// or a clock string ("MM:SS", "MM:SS.xx", "HH:MM:SS", "HH:MM:SS,mmm", or "63.5").
+func ParseTimestampValue(raw json.RawMessage) (float64, bool) {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || trimmed == "null" {
+		return 0, false
+	}
+	var num float64
+	if err := json.Unmarshal(raw, &num); err == nil {
+		return round2(num), true
+	}
+	var str string
+	if err := json.Unmarshal(raw, &str); err != nil {
+		return 0, false
+	}
+	s := strings.TrimSpace(strings.ReplaceAll(str, ",", "."))
+	if s == "" {
+		return 0, false
+	}
+	if !strings.Contains(s, ":") {
+		f, err := strconv.ParseFloat(s, 64)
+		if err != nil {
+			return 0, false
+		}
+		return round2(f), true
+	}
+	parts := strings.Split(s, ":")
+	switch len(parts) {
+	case 2:
+		mm, errM := strconv.Atoi(strings.TrimSpace(parts[0]))
+		ss, errS := strconv.ParseFloat(strings.TrimSpace(parts[1]), 64)
+		if errM != nil || errS != nil || mm < 0 || ss < 0 {
+			return 0, false
+		}
+		return round2(float64(mm*60) + ss), true
+	case 3:
+		hh, errH := strconv.Atoi(strings.TrimSpace(parts[0]))
+		mm, errM := strconv.Atoi(strings.TrimSpace(parts[1]))
+		ss, errS := strconv.ParseFloat(strings.TrimSpace(parts[2]), 64)
+		if errH != nil || errM != nil || errS != nil || hh < 0 || mm < 0 || ss < 0 {
+			return 0, false
+		}
+		return round2(float64(hh*3600+mm*60) + ss), true
+	default:
+		return 0, false
+	}
+}
+
+type rawGeminiCue struct {
+	Start    json.RawMessage `json:"start"`
+	End      json.RawMessage `json:"end"`
+	StartSec json.RawMessage `json:"start_sec"`
+	EndSec   json.RawMessage `json:"end_sec"`
+	Zh       string          `json:"zh"`
+	Pinyin   string          `json:"pinyin"`
+	Pt       string          `json:"pt"`
+}
+
 // ParseGeminiCuesResponse extracts a JSON array of Cue objects from a model response.
+// Accepts clock strings ("start":"01:03","end":"01:07") as well as legacy numeric start_sec/end_sec.
 func ParseGeminiCuesResponse(text string) ([]Cue, error) {
 	s := strings.TrimSpace(text)
 	if s == "" {
@@ -382,12 +441,30 @@ func ParseGeminiCuesResponse(text string) ([]Cue, error) {
 	if start < 0 || end <= start {
 		return nil, errors.New("JSON de legendas não encontrado na resposta")
 	}
-	var cues []Cue
-	if err := json.Unmarshal([]byte(s[start:end+1]), &cues); err != nil {
+	var rawItems []rawGeminiCue
+	if err := json.Unmarshal([]byte(s[start:end+1]), &rawItems); err != nil {
 		return nil, fmt.Errorf("falha ao interpretar legendas JSON: %w", err)
 	}
-	if len(cues) == 0 {
+	if len(rawItems) == 0 {
 		return nil, errors.New("nenhuma linha de legenda retornada")
+	}
+	cues := make([]Cue, 0, len(rawItems))
+	for _, it := range rawItems {
+		st, okS := ParseTimestampValue(it.Start)
+		if !okS {
+			st, _ = ParseTimestampValue(it.StartSec)
+		}
+		en, okE := ParseTimestampValue(it.End)
+		if !okE {
+			en, _ = ParseTimestampValue(it.EndSec)
+		}
+		cues = append(cues, Cue{
+			StartSec: st,
+			EndSec:   en,
+			Zh:       it.Zh,
+			Pinyin:   it.Pinyin,
+			Pt:       it.Pt,
+		})
 	}
 	return cues, nil
 }

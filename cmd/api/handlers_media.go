@@ -377,14 +377,16 @@ func (s *Server) handleMediaTranslateLyricsAPI(w http.ResponseWriter, r *http.Re
 func (s *Server) translateCuesWithGemini(ctx context.Context, cfg llm.ProfileConfig, req mediaTranslateReq, mode, videoURI string, seedCues []media.Cue) ([]media.Cue, string, error) {
 	sysPrompt := `Você é um especialista em legendagem e tradução de músicas e vídeos em Mandarim (Putonghua Mainland) para brasileiros (PT-BR).
 Responda EXCLUSIVAMENTE com um array JSON válido (sem texto extra nem markdown fora do JSON):
-[{"start_sec":0,"end_sec":4,"zh":"...","pinyin":"...","pt":"..."}]
+[{"start":"00:56","end":"01:00","zh":"...","pinyin":"...","pt":"..."}]
 
-REGRAS ESTRITAS DE IDIOMA E HIGIENE:
-1. NUNCA invente versos ou letras que não existam no gabarito ou no áudio/vídeo real.
-2. NUNCA crie linhas para intros instrumentais, solos, pausas, efeitos sonoros, [Music] ou créditos (作词/作曲/编曲/演唱).
-3. Linha 100% em Mandarim: converta para Mandarim Simplificado (简体字), gere Pinyin Putonghua com tons/sandhi (ā á ǎ à) e tradução natural em PT-BR.
-4. Linha MISTA (Mandarim + outro idioma, ex.: inglês): mantenha o texto em outro idioma INTACTO em "zh" (converta apenas os caracteres chineses para simplificado), gere "pinyin" SOMENTE para os caracteres chineses, e em "pt" traduza a parte em Mandarim mantendo a expressão estrangeira natural se fizer sentido.
-5. Linha 100% em OUTRO idioma (sem nenhum caractere chinês, ex.: inglês): mantenha "zh" EXATAMENTE no idioma original, com "pinyin": "" e "pt": "" (NÃO traduza e NÃO invente Pinyin).`
+REGRAS ESTRITAS DE TEMPO, IDIOMA E HIGIENE:
+1. USE SEMPRE formato relógio "MM:SS" (ou "MM:SS.xx") em "start" e "end" (ex.: "00:56", "01:03", "02:15"). NUNCA converta para segundos totais e NUNCA omita os dois-pontos (não escreva 102 para 1:02).
+2. NUNCA invente versos ou letras que não existam no gabarito ou no áudio/vídeo real.
+3. NUNCA crie linhas para intros instrumentais, solos, pausas, efeitos sonoros, [Music] ou créditos (作词/作曲/编曲/演唱).
+4. Transcreva a música INTEIRA do início ao fim, incluindo TODOS os refrões e repetições (nunca pule nem abrevie refrões).
+5. Linha 100% em Mandarim: converta para Mandarim Simplificado (简体字), gere Pinyin Putonghua com tons/sandhi (ā á ǎ à) e tradução natural em PT-BR.
+6. Linha MISTA (Mandarim + outro idioma, ex.: inglês): mantenha o texto em outro idioma INTACTO em "zh" (converta apenas os caracteres chineses para simplificado), gere "pinyin" SOMENTE para os caracteres chineses, e em "pt" traduza a parte em Mandarim mantendo a expressão estrangeira natural se fizer sentido.
+7. Linha 100% em OUTRO idioma (sem nenhum caractere chinês, ex.: inglês): mantenha "zh" EXATAMENTE no idioma original, com "pinyin": "" e "pt": "" (NÃO traduza e NÃO invente Pinyin).`
 
 	var userMsg string
 	sourceLabel := "gemini"
@@ -392,7 +394,8 @@ REGRAS ESTRITAS DE IDIOMA E HIGIENE:
 	case "watch_youtube":
 		sourceLabel = "gemini_video"
 		userMsg = fmt.Sprintf(`Assista e ouça este vídeo do YouTube (%s, título: %q, artista: %q, duração: %.0fs).
-Extraia a letra/fala REAL com timestamps precisos em segundos (start_sec e end_sec). Se houver legenda ou caligrafia chinesa embutida na tela, USE-A para acertar cada caractere com exatidão!
+Extraia a letra/fala REAL com timestamps precisos no formato relógio "MM:SS" (campos "start" e "end"). Se houver legenda ou caligrafia chinesa embutida na tela, USE-A para acertar cada caractere com exatidão!
+- Inclua TODOS os versos, refrões e repetições do início ao fim.
 - Deixe fora qualquer trecho puramente instrumental, silêncio ou efeito sonoro.
 - Use o idioma real de cada verso (versos em inglês/outro idioma ficam no original com pinyin="" e pt="").
 - Retorne apenas o array JSON.`, videoURI, req.Title, req.Artist, req.DurationSec)
@@ -402,16 +405,16 @@ Extraia a letra/fala REAL com timestamps precisos em segundos (start_sec e end_s
 		for _, c := range seedCues {
 			lines = append(lines, c.Zh)
 		}
-		userMsg = fmt.Sprintf(`Assista e ouça este vídeo do YouTube (%s, duração: %.0fs) e alinhe exatamente os timestamps (start_sec e end_sec em segundos) da letra REAL abaixo.
+		userMsg = fmt.Sprintf(`Assista e ouça este vídeo do YouTube (%s, duração: %.0fs) e alinhe exatamente os timestamps no formato relógio "MM:SS" (campos "start" e "end") da letra REAL abaixo.
 Se houver legenda embutida na tela, use-a também para conferir o momento exato de entrada e saída de cada verso.
-Aplique rigorosamente as regras de idioma (Mandarim -> simplificado + pinyin + PT-BR; só outro idioma -> original com pinyin="" e pt=""; misto -> pinyin só no mandarim).
+Inclua TODOS os versos e refrões. Aplique rigorosamente as regras de idioma (Mandarim -> simplificado + pinyin + PT-BR; só outro idioma -> original com pinyin="" e pt=""; misto -> pinyin só no mandarim).
 Retorne apenas o array JSON.
 
 LETRA REAL:
 %s`, videoURI, req.DurationSec, strings.Join(lines, "\n"))
 	default:
 		b, _ := json.Marshal(seedCues)
-		userMsg = fmt.Sprintf("Título: %s\nArtista: %s\nProcesse cada linha abaixo PRESERVANDO EXATAMENTE start_sec e end_sec (pode omitir linhas de crédito/ruído se escaparam).\nAplique rigorosamente as regras de idioma (Mandarim -> simplificado + pinyin + PT-BR; só outro idioma -> original com pinyin=\"\" e pt=\"\"; misto -> pinyin só no mandarim):\n%s", req.Title, req.Artist, string(b))
+		userMsg = fmt.Sprintf("Título: %s\nArtista: %s\nProcesse cada linha abaixo PRESERVANDO EXATAMENTE start_sec e end_sec (pode retornar no mesmo formato de objeto; omita linhas de crédito/ruído se escaparam).\nAplique rigorosamente as regras de idioma (Mandarim -> simplificado + pinyin + PT-BR; só outro idioma -> original com pinyin=\"\" e pt=\"\"; misto -> pinyin só no mandarim):\n%s", req.Title, req.Artist, string(b))
 	}
 
 	callCtx, cancel := context.WithTimeout(ctx, 130*time.Second)
