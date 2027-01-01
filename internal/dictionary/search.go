@@ -14,8 +14,10 @@ type SearchQuery struct {
 	Text     string `json:"q"`
 	Radical  string `json:"radical,omitempty"`
 	Strokes  int    `json:"strokes,omitempty"`
-	HSKLevel int    `json:"hsk,omitempty"`
-	Limit    int    `json:"limit,omitempty"`
+	HSKLevel int    `json:"hsk,omitempty"`      // 0=todos, 1..7=HSK, -1=fora do HSK
+	Register string `json:"register,omitempty"` // ""|"non_hsk"|"slang"|"internet"|"vulgar"|"archaic"|"idiom"|"dialect"|"typo_variant"|"loanword"|"proper_noun"
+	UnseenOnly bool   `json:"unseen,omitempty"`
+	Limit      int    `json:"limit,omitempty"`
 }
 
 // SearchHit represents one ranked Hanzi, curated HSK vocab, or CC-CEDICT dictionary hit.
@@ -33,7 +35,14 @@ type SearchHit struct {
 	Radical        string         `json:"radical,omitempty"`
 	StrokeCount    int16          `json:"stroke_count,omitempty"`
 	Decomposition  string         `json:"decomposition,omitempty"`
-	HSKLevelMin    int16          `json:"hsk_level_min,omitempty"`
+	HSKLevelMin       int16          `json:"hsk_level_min,omitempty"`
+	Registers         []string       `json:"registers,omitempty"`
+	RegisterLabels    []RegisterMeta `json:"register_labels,omitempty"`
+	PrimaryBadge      string         `json:"primary_badge,omitempty"`
+	PrimaryBadgeClass string         `json:"primary_badge_class,omitempty"`
+	LexMeta           *LexMeta       `json:"lex_meta,omitempty"`
+	NotePT            string         `json:"note_pt,omitempty"`
+	RefStandard       string         `json:"ref_standard,omitempty"`
 	AudioURL       string         `json:"audio_url,omitempty"`
 	CardStatus     string         `json:"card_status"`
 	Score          int            `json:"-"`
@@ -71,6 +80,11 @@ func (e *Engine) Search(q SearchQuery, known *UserKnownSnapshot) []SearchHit {
 
 	rawQ := strings.TrimSpace(q.Text)
 	rawRad := strings.TrimSpace(q.Radical)
+	regFilter := NormalizeRegisterFilter(q.Register)
+	nonHSKOnly := q.HSKLevel == -1 || regFilter == RegNonHSK
+	if regFilter == RegNonHSK {
+		regFilter = ""
+	}
 	qLower := strings.ToLower(rawQ)
 	qPinyin := StripPinyinTonesAndSpaces(rawQ)
 	hasCJKQuery := len(domain.ExtractHanziRunes(rawQ)) > 0
@@ -97,6 +111,9 @@ func (e *Engine) Search(q SearchQuery, known *UserKnownSnapshot) []SearchHit {
 			if q.Strokes > 0 && int(h.StrokeCount) != q.Strokes {
 				continue
 			}
+			if nonHSKOnly && h.HSKLevelMin > 0 {
+				continue
+			}
 			if q.HSKLevel > 0 && int(h.HSKLevelMin) != q.HSKLevel {
 				continue
 			}
@@ -113,58 +130,101 @@ func (e *Engine) Search(q SearchQuery, known *UserKnownSnapshot) []SearchHit {
 			}
 			hits = append(hits, e.hanziToHitLocked(h, known, score))
 		}
+		if q.UnseenOnly {
+			filtered := hits[:0]
+			for _, h := range hits {
+				if h.CardStatus == "" || h.CardStatus == "none" {
+					filtered = append(filtered, h)
+				}
+			}
+			hits = filtered
+		}
 		return sortAndTrimHits(hits, limit)
 	}
 
-	if rawQ == "" && q.HSKLevel <= 0 {
+	if rawQ == "" && q.HSKLevel == 0 && regFilter == "" {
 		return nil
 	}
 
-	// 2. Single Hanzi / Character search
-	for _, h := range e.hanziByLit {
-		if q.HSKLevel > 0 && int(h.HSKLevelMin) != q.HSKLevel {
-			continue
-		}
-		score := 500
-		if rawQ != "" {
-			score = scoreHanziMatch(h, searchQ, qLower, qPinyin, isPinyinQuery)
-			if score == 0 && searchQ != rawQ {
-				score = scoreHanziMatch(h, rawQ, qLower, qPinyin, isPinyinQuery)
-			}
-			if score == 0 {
+	// 2. Single Hanzi / Character search (skip when filtering by a specific register category)
+	if regFilter == "" {
+		for _, h := range e.hanziByLit {
+			if nonHSKOnly && h.HSKLevelMin > 0 {
 				continue
 			}
-		}
-		hits = append(hits, e.hanziToHitLocked(h, known, score))
-	}
-
-	// 3. Curated Vocab Items (deduplicated across Simplified + Traditional keys)
-	seenVocab := make(map[string]struct{}, 128)
-	for _, list := range e.vocabBySurface {
-		for _, v := range list {
-			if _, dup := seenVocab[v.ID]; dup {
+			if q.HSKLevel > 0 && int(h.HSKLevelMin) != q.HSKLevel {
 				continue
 			}
-			seenVocab[v.ID] = struct{}{}
-			if q.HSKLevel > 0 && int(v.HSKLevelMin) != q.HSKLevel {
+			score := 500
+			if nonHSKOnly && rawQ == "" {
 				continue
 			}
-			score := 600
 			if rawQ != "" {
-				score = scoreVocabMatch(v, searchQ, qLower, qPinyin, isPinyinQuery)
+				score = scoreHanziMatch(h, searchQ, qLower, qPinyin, isPinyinQuery)
 				if score == 0 && searchQ != rawQ {
-					score = scoreVocabMatch(v, rawQ, qLower, qPinyin, isPinyinQuery)
+					score = scoreHanziMatch(h, rawQ, qLower, qPinyin, isPinyinQuery)
 				}
 				if score == 0 {
 					continue
 				}
 			}
-			hits = append(hits, vocabToHit(v, known, score))
+			hits = append(hits, e.hanziToHitLocked(h, known, score))
 		}
 	}
 
-	// 4. CC-CEDICT full corpus (only when user typed a query so HSK filter browsing stays crisp)
-	if rawQ != "" && q.HSKLevel <= 0 {
+	// 3. Curated Vocab Items (kept intact; enriched with complementary register tags/notes)
+	if !nonHSKOnly {
+		seenVocab := make(map[string]struct{}, 128)
+		for _, list := range e.vocabBySurface {
+			for _, v := range list {
+				if _, dup := seenVocab[v.ID]; dup {
+					continue
+				}
+				seenVocab[v.ID] = struct{}{}
+				if q.HSKLevel > 0 && int(v.HSKLevelMin) != q.HSKLevel {
+					continue
+				}
+				regs, notePT, refStd, extraPT, meta := e.surfaceRegistersAndNotesLocked(v.Simplified, e.cedictBySurface[v.Simplified])
+				if regFilter != "" && !hasRegister(regs, regFilter) {
+					continue
+				}
+				score := 600
+				if rawQ != "" {
+					score = scoreVocabMatch(v, searchQ, qLower, qPinyin, isPinyinQuery)
+					if score == 0 && searchQ != rawQ {
+						score = scoreVocabMatch(v, rawQ, qLower, qPinyin, isPinyinQuery)
+					}
+					if score == 0 && len(extraPT) > 0 {
+						score = scoreMeaningLists(qLower, extraPT, nil)
+					}
+					if score == 0 && meta != nil && len(meta.AltSensePT) > 0 {
+						score = scoreMeaningLists(qLower, meta.AltSensePT, meta.AltSenseEN)
+					}
+					if score == 0 {
+						continue
+					}
+				}
+				hit := vocabToHit(v, known, score)
+				if len(regs) > 0 {
+					hit.Registers = regs
+					hit.RegisterLabels = DescribeRegisters(regs)
+				}
+				if meta != nil {
+					hit.LexMeta = meta
+				}
+				hit.PrimaryBadge, hit.PrimaryBadgeClass = FormatPrimaryBadge(regs, meta)
+				hit.NotePT = notePT
+				hit.RefStandard = refStd
+				if len(extraPT) > 0 {
+					hit.MeaningsPT = appendUniqueStrings(hit.MeaningsPT, extraPT...)
+				}
+				hits = append(hits, hit)
+			}
+		}
+	}
+
+	// 4. CC-CEDICT + curated extra lexicon (shown on text query, "Fora do HSK", or register filter)
+	if q.HSKLevel <= 0 && (rawQ != "" || nonHSKOnly || regFilter != "") {
 		seenCedict := make(map[string]struct{}, 256)
 		for _, list := range e.cedictBySurface {
 			for _, c := range list {
@@ -173,18 +233,70 @@ func (e *Engine) Search(q SearchQuery, known *UserKnownSnapshot) []SearchHit {
 					continue
 				}
 				seenCedict[key] = struct{}{}
-				score := scoreCedictMatch(c, searchQ, qLower, qPinyin, isPinyinQuery)
-				if score == 0 && searchQ != rawQ {
-					score = scoreCedictMatch(c, rawQ, qLower, qPinyin, isPinyinQuery)
-				}
-				if score == 0 {
+				_, isHSK := e.hskSurfaceSet[c.Simplified]
+				// Never duplicate HSK entries in non-HSK or unfiltered searches; HSK items carry complementary tags.
+				if isHSK && (nonHSKOnly || regFilter != "" || q.HSKLevel == 0) {
 					continue
 				}
-				hits = append(hits, cedictToHit(c, known, score))
+				if regFilter != "" && !hasRegister(c.Registers, regFilter) {
+					continue
+				}
+				// Default browse lists show Layer 0 + 1 only; Layer 2 (Archive/Dated) appears via "dated" chip or direct search.
+				if rawQ == "" && regFilter != RegDated && hasRegister(c.Registers, RegDated) {
+					continue
+				}
+				score := 560
+				var meta *LexMeta
+				if ex, ok := e.extraBySurface[c.Simplified]; ok {
+					meta = lexMetaFromExtra(&ex)
+				}
+				if rawQ == "" {
+					// Prioritize Layer 0 (essential) then Layer 1 (niche) when browsing!
+					if meta != nil {
+						score = 760 - (meta.Layer * 40)
+						if len(c.Definitions) > 0 {
+							score += 10
+						}
+					} else if len(c.Registers) > 0 {
+						score = 590
+					}
+				} else {
+					score = scoreCedictMatch(c, searchQ, qLower, qPinyin, isPinyinQuery)
+					if score == 0 && searchQ != rawQ {
+						score = scoreCedictMatch(c, rawQ, qLower, qPinyin, isPinyinQuery)
+					}
+					if score == 0 && c.RefStandard != "" && strings.Contains(strings.ToLower(c.RefStandard), qLower) {
+						score = 660
+					}
+					if score == 0 && c.NotePT != "" && strings.Contains(strings.ToLower(c.NotePT), qLower) {
+						score = 520
+					}
+					if score == 0 {
+						continue
+					}
+				}
+				hit := cedictToHit(c, known, score)
+				if meta != nil {
+					hit.LexMeta = meta
+				}
+				hit.PrimaryBadge, hit.PrimaryBadgeClass = FormatPrimaryBadge(c.Registers, meta)
+				if ex, ok := e.extraBySurface[c.Simplified]; ok && len(ex.MeaningsPT) > 0 && len(ex.AltSensePT) == 0 {
+					hit.MeaningsPT = appendUniqueStrings(hit.MeaningsPT, ex.MeaningsPT...)
+				}
+				hits = append(hits, hit)
 			}
 		}
 	}
 
+	if q.UnseenOnly {
+		filtered := hits[:0]
+		for _, h := range hits {
+			if h.CardStatus == "" || h.CardStatus == "none" {
+				filtered = append(filtered, h)
+			}
+		}
+		hits = filtered
+	}
 	return sortAndTrimHits(hits, limit)
 }
 
@@ -490,6 +602,10 @@ func cedictToHit(c domain.CedictEntry, known *UserKnownSnapshot, score int) Sear
 		Syllables:      SplitSyllablesWithTones(c.PinyinMarks, c.PinyinNumbered),
 		MeaningsEN:     c.Definitions,
 		PoS:            DescribePoS(c.PoSTags),
+		Registers:      c.Registers,
+		RegisterLabels: DescribeRegisters(c.Registers),
+		NotePT:         c.NotePT,
+		RefStandard:    c.RefStandard,
 		CardStatus:     st,
 		Score:          score,
 	}

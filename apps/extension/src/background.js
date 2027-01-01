@@ -16,6 +16,54 @@ const DEFAULT_SETTINGS = {
   legendCollapsed: false,
   ocrModeEnabled: false,
   youtubeCaptionsEnabled: true,
+
+  // Leitura & Popup
+  popupMode: "follow", // "follow" | "classic"
+  popupCompactFollow: true,
+  popupLockKey: "Shift", // "Shift" | "Alt" | "Control" | "Space"
+  popupOffsetPx: 22,
+  popupPlacement: "auto", // "auto" | "below" | "above"
+  hoverDelayMs: 45,
+  selectionPillEnabled: true,
+  popupWidthPx: 380,
+  popupFontScale: 100,
+  popupOpacity: 96,
+  popupTheme: "dark", // "dark" | "paper" | "contrast"
+  showLayerHanzi: true,
+  showFreqBadge: true,
+  showLayerWord: true,
+  showLayerContext: true,
+  showTutorBar: true,
+  showMiningButtons: true,
+  showFloatingLegend: true,
+  xrayStyle: "underline", // "underline" | "highlight"
+  xrayHideKnown: true,
+  xrayLongTextOnly: false,
+
+  // Músicas & Vídeos (Language Reactor)
+  lrBarStyle: "cinema", // "cinema" | "glass" | "always"
+  lrDockStyle: "edge", // "edge" | "pill" | "hidden"
+  lrFontZhPx: 20,
+  lrFontPyPx: 13,
+  lrFontPtPx: 13,
+  lrBarMaxWidthPx: 860,
+  lrBarOpacity: 94,
+  lrShowPinyinDefault: true,
+  lrColoredPinyin: true,
+  lrShowPTDefault: true,
+  lrCueHoldSec: 2.2,
+  lrCueBridgeSec: 3.5,
+  lrAutoPauseOnWordClick: true,
+  lrAutoOpenSidebar: false,
+
+  // OCR de Vídeo & Imagens
+  ocrAutoTranslate: true,
+  ocrTargetLang: "pt", // "pt" | "en"
+  ocrFontPx: 16,
+  ocrOpacity: 90,
+
+  // Sites ignorados
+  ignoredDomains: "",
 };
 
 const POS_LABELS_PT = {
@@ -1055,6 +1103,51 @@ async function handleMessage(msg, sender) {
       chrome.tabs.create({ url });
       return { ok: true, url };
     }
+    case "OPEN_OPTIONS_PAGE": {
+      if (chrome.runtime.openOptionsPage) {
+        await chrome.runtime.openOptionsPage();
+      } else {
+        chrome.tabs.create({ url: chrome.runtime.getURL("src/options.html") });
+      }
+      return { ok: true };
+    }
+    case "SET_TAB_BADGE": {
+      const tabId = sender?.tab?.id;
+      if (tabId !== undefined && chrome.action?.setBadgeText) {
+        const kind = msg.kind || "clear";
+        let text = "";
+        let color = "#475569";
+        if (kind === "paused") {
+          text = "OFF";
+          color = "#475569";
+        } else if (kind === "saved") {
+          text = "✓";
+          color = "#16a34a";
+        } else if (kind === "match") {
+          text = "♻";
+          color = "#d97706";
+        }
+        await chrome.action.setBadgeText({ tabId, text }).catch(() => {});
+        if (text && chrome.action?.setBadgeBackgroundColor) {
+          await chrome.action.setBadgeBackgroundColor({ tabId, color }).catch(() => {});
+        }
+      }
+      return { ok: true };
+    }
+    case "RESET_SETTINGS": {
+      const cur = await getSettings();
+      const preserved = {
+        backendMode: cur.backendMode,
+        apiBaseUrl: cur.apiBaseUrl,
+        pwaUrl: cur.pwaUrl,
+        supabaseUrl: cur.supabaseUrl,
+        supabaseAnonKey: cur.supabaseAnonKey,
+        supabaseAudioBucket: cur.supabaseAudioBucket,
+        supabaseSession: cur.supabaseSession,
+      };
+      const reset = await saveSettings({ ...DEFAULT_SETTINGS, ...preserved });
+      return { ok: true, settings: sanitizeSettingsResponse(reset) };
+    }
     case "OPEN_MEDIA_LIBRARY": {
       const url = isCloud ? settings.pwaUrl : `${settings.apiBaseUrl}/media-library`;
       chrome.tabs.create({ url });
@@ -1066,10 +1159,18 @@ async function handleMessage(msg, sender) {
       const cache = stored[cacheKey] || {};
       const url = String(msg.url || "").trim();
       const trackKey = String(msg.trackKey || "").trim();
+      const title = String(msg.title || "").trim();
+      const channel = String(msg.channel || "").trim();
+      const duration = Number(msg.duration) || 0;
       if (!isCloud) {
         try {
-          const qs = trackKey ? `key=${encodeURIComponent(trackKey)}` : `url=${encodeURIComponent(url)}`;
-          const data = await apiFetchJSON(`/api/v1/media/lookup?${qs}`);
+          const params = new URLSearchParams();
+          if (trackKey) params.set("key", trackKey);
+          else if (url) params.set("url", url);
+          if (title) params.set("title", title);
+          if (channel) params.set("channel", channel);
+          if (duration > 0) params.set("duration", String(Math.round(duration)));
+          const data = await apiFetchJSON(`/api/v1/media/lookup?${params.toString()}`);
           if (data?.found && data.track?.track_key) {
             cache[data.track.track_key] = data.track;
             await chrome.storage.local.set({ [cacheKey]: cache });
@@ -1080,7 +1181,7 @@ async function handleMessage(msg, sender) {
         }
       }
       const hit = trackKey ? cache[trackKey] : Object.values(cache).find((t) => t?.url === url);
-      return { ok: true, data: hit ? { found: true, track: hit } : { found: false } };
+      return { ok: true, data: hit ? { found: true, match_type: "exact", track: hit } : { found: false, match_type: "none" } };
     }
     case "MEDIA_LIST_TRACKS": {
       const cacheKey = "mlab_media_tracks_cache";

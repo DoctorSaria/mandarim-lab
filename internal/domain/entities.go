@@ -130,6 +130,9 @@ type CedictEntry struct {
 	Definitions    []string
 	Classifiers    []string
 	VariantOf      string
+	Registers      []string
+	NotePT         string
+	RefStandard    string
 	RawLine        string
 }
 

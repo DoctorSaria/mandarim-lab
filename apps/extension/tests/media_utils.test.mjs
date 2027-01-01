@@ -14,6 +14,8 @@ const {
   buildTimestampURL,
   hasHanzi,
   shiftCuesOffset,
+  detectPinyinTone,
+  tokenizePinyinTones,
 } = require("../src/media_utils.js");
 
 test("detectVideoTarget recognizes YouTube, YT Music, Shorts and Bilibili", () => {
@@ -65,14 +67,32 @@ test("parseAnyLyrics auto-detects format", () => {
 test("findActiveCueIndex, formatTimestamp and buildTimestampURL", () => {
   const cues = [
     { start_sec: 0, end_sec: 5, zh: "A" },
-    { start_sec: 6, end_sec: 10, zh: "B" },
+    { start_sec: 7, end_sec: 10, zh: "B" },
+    { start_sec: 25, end_sec: 30, zh: "C" },
   ];
+  // Gap 5->7 is <= 3.5s so caption holds smoothly across 5.5s until next line.
   assert.equal(findActiveCueIndex(cues, 2.5), 0);
-  assert.equal(findActiveCueIndex(cues, 5.5), -1);
+  assert.equal(findActiveCueIndex(cues, 5.5), 0);
   assert.equal(findActiveCueIndex(cues, 7), 1);
+  // Gap 10->25 is > 3.5s: holds +2.2s extra (11.5s visible), then hides during long instrumental (15s).
+  assert.equal(findActiveCueIndex(cues, 11.5), 1);
+  assert.equal(findActiveCueIndex(cues, 15.0), -1);
   assert.equal(formatTimestamp(125), "02:05");
   assert.equal(buildTimestampURL("https://www.youtube.com/watch?v=abc", "youtube", 42), "https://www.youtube.com/watch?v=abc&t=42s");
   assert.equal(buildTimestampURL("https://www.bilibili.com/video/BV1", "bilibili", 42), "https://www.bilibili.com/video/BV1?t=42");
+});
+
+test("detectPinyinTone and tokenizePinyinTones classify tones accurately", () => {
+  assert.equal(detectPinyinTone("mā"), 1);
+  assert.equal(detectPinyinTone("má"), 2);
+  assert.equal(detectPinyinTone("mǎ"), 3);
+  assert.equal(detectPinyinTone("mà"), 4);
+  assert.equal(detectPinyinTone("ma"), 5);
+  const toks = tokenizePinyinTones("nǐ hǎo ma");
+  assert.deepEqual(
+    toks.filter((t) => t.tone > 0).map((t) => t.tone),
+    [3, 3, 5]
+  );
 });
 
 test("hasHanzi and shiftCuesOffset handle multilingual and offset adjustments", () => {

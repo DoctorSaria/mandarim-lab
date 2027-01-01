@@ -98,23 +98,118 @@ func entryTargetQuery(d DictionaryEntryData) string {
 	return "&target=" + url.QueryEscape(d.TargetID)
 }
 
-templ DictionaryPage(query, radical string, strokes, hsk int, hits []dictionary.SearchHit, entry *DictionaryEntryData, variant *dictionary.ScriptVariantInfo) {
-	@Layout("Dicionário Pleco", "dictionary", dictionaryBody(query, radical, strokes, hsk, hits, entry, variant))
+func formatHitMeanings(h dictionary.SearchHit) string {
+	var parts []string
+	parts = append(parts, firstNStrings(h.MeaningsPT, 1)...)
+	if len(parts) == 0 {
+		parts = append(parts, firstNStrings(h.MeaningsEN, 2)...)
+	} else if len(h.MeaningsEN) > 0 {
+		parts = append(parts, firstNStrings(h.MeaningsEN, 1)...)
+	}
+	return joinStrings(parts, "; ")
 }
 
-templ dictionaryBody(query, radical string, strokes, hsk int, hits []dictionary.SearchHit, entry *DictionaryEntryData, variant *dictionary.ScriptVariantInfo) {
+func formatRegCount(n int) string {
+	if n >= 1000 {
+		return fmt.Sprintf("%.1fk", float64(n)/1000.0)
+	}
+	return fmt.Sprintf("%d", n)
+}
+
+func regBadgeClass(key string) string {
+	switch key {
+	case dictionary.RegVulgar, "reg-vulgar":
+		return "badge reg-vulgar"
+	case dictionary.RegInternet, "reg-internet":
+		return "badge reg-internet"
+	case dictionary.RegSlang, "reg-slang":
+		return "badge reg-slang"
+	case dictionary.RegArchaic, "reg-archaic":
+		return "badge reg-archaic"
+	case dictionary.RegTypoVariant, "reg-typo":
+		return "badge reg-typo"
+	case dictionary.RegDated, "reg-dated":
+		return "badge reg-dated"
+	case "reg-alt":
+		return "badge reg-alt"
+	default:
+		return "badge reg-default"
+	}
+}
+
+func actionLabelPT(code string) string {
+	switch code {
+	case "usar":
+		return "Vale usar"
+	case "reconhecer":
+		return "Só reconhecer"
+	case "evitar":
+		return "Evitar falar"
+	default:
+		return ""
+	}
+}
+
+func vitalityLabelPT(code string) string {
+	switch code {
+	case "vivo":
+		return "Uso vivo"
+	case "nicho":
+		return "Nicho"
+	case "datado":
+		return "Datado"
+	case "arcaico":
+		return "Época / arcaico"
+	default:
+		return ""
+	}
+}
+
+func dictFilterChipURL(q, rad string, strokes, hsk int, reg string, unseen bool) string {
+	vals := url.Values{}
+	if strings.TrimSpace(q) != "" {
+		vals.Set("q", strings.TrimSpace(q))
+	}
+	if strings.TrimSpace(rad) != "" {
+		vals.Set("radical", strings.TrimSpace(rad))
+	}
+	if strokes > 0 {
+		vals.Set("strokes", fmt.Sprintf("%d", strokes))
+	}
+	if hsk != 0 {
+		vals.Set("hsk", fmt.Sprintf("%d", hsk))
+	}
+	if strings.TrimSpace(reg) != "" {
+		vals.Set("register", strings.TrimSpace(reg))
+	}
+	if unseen {
+		vals.Set("unseen", "1")
+	}
+	enc := vals.Encode()
+	if enc == "" {
+		return "/dictionary"
+	}
+	return "/dictionary?" + enc
+}
+
+templ DictionaryPage(query, radical string, strokes, hsk int, register string, unseen bool, regCounts []dictionary.RegisterCount, nonHSKTotal int, hits []dictionary.SearchHit, entry *DictionaryEntryData, variant *dictionary.ScriptVariantInfo) {
+	@Layout("Dicionário Universal", "dictionary", dictionaryBody(query, radical, strokes, hsk, register, unseen, regCounts, nonHSKTotal, hits, entry, variant))
+}
+
+templ dictionaryBody(query, radical string, strokes, hsk int, register string, unseen bool, regCounts []dictionary.RegisterCount, nonHSKTotal int, hits []dictionary.SearchHit, entry *DictionaryEntryData, variant *dictionary.ScriptVariantInfo) {
 	<div class="card" style="margin-bottom: 16px;">
 		<div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;">
 			<div>
-				<h1 class="card-title" style="font-size: 20px; margin-bottom: 4px;">Dicionário Universal &amp; Caderno de Escrita (Pleco Desktop)</h1>
+				<h1 class="card-title" style="font-size: 20px; margin-bottom: 4px;">Dicionário Universal &amp; Caderno de Escrita</h1>
 				<p style="margin: 0; color: var(--muted); font-size: 13px;">
-					Busque em Hanzi (<strong>学习</strong>), Pinyin com/sem tons (<strong>xuesheng</strong> / <strong>xue2</strong>), Português/Inglês ou Radical + traços, e treine os traços no canvas.
+					Busque em Hanzi (<strong>学习</strong>), Pinyin (<strong>xuesheng</strong>), PT/EN, Radical + traços ou explore <strong>Fora do HSK</strong> (gírias, internet, vulgar, ficção de época e arquivo).
 				</p>
 			</div>
-			<span class="badge hanzi">HSK + 125k CC-CEDICT + 9.5k Hanzi</span>
+			<span class="badge hanzi">HSK + 125k + Extra</span>
 		</div>
 
 		<form
+			id="dict-search-form"
 			class="toolbar"
 			style="margin-top: 14px; margin-bottom: 0;"
 			hx-get="/dictionary"
@@ -129,7 +224,7 @@ templ dictionaryBody(query, radical string, strokes, hsk int, hits []dictionary.
 				type="search"
 				name="q"
 				value={ query }
-				placeholder="Buscar Hanzi, pinyin (nihao), português ou inglês..."
+				placeholder="Buscar Hanzi, pinyin (nihao), gíria (yyds / 酱紫) ou PT/EN..."
 			/>
 			<input
 				class="input dict-filter"
@@ -149,15 +244,41 @@ templ dictionaryBody(query, radical string, strokes, hsk int, hits []dictionary.
 				value={ intOrEmpty(strokes) }
 				placeholder="Traços"
 			/>
-			<select class="dict-filter" name="hsk">
-				<option value="0" selected?={ hsk == 0 }>Todos HSK</option>
+			<select id="dict-hsk" class="dict-filter" name="hsk">
+				<option value="0" selected?={ hsk == 0 }>Todos</option>
+				<option value="-1" selected?={ hsk == -1 }>Fora do HSK</option>
 				for lvl := 1; lvl <= 6; lvl++ {
 					<option value={ fmt.Sprintf("%d", lvl) } selected?={ hsk == lvl }>{ fmt.Sprintf("HSK %d", lvl) }</option>
 				}
 				<option value="7" selected?={ hsk == 7 }>HSK 7-9</option>
 			</select>
+			<select id="dict-register" class="dict-filter" name="register">
+				<option value="" selected?={ register == "" }>Todas categorias</option>
+				<option value="non_hsk" selected?={ register == "non_hsk" }>✨ Fora do HSK</option>
+				for _, rc := range regCounts {
+					<option value={ rc.Key } selected?={ register == rc.Key }>{ rc.Icon + " " + rc.ShortPT + " (" + formatRegCount(rc.Count) + ")" }</option>
+				}
+			</select>
+			<label class="dict-unseen-toggle" title="Mostrar apenas palavras que ainda não estão nos seus cards">
+				<input class="dict-filter" type="checkbox" name="unseen" value="1" checked?={ unseen }/>
+				<span>Só inéditas</span>
+			</label>
 			<button class="btn btn-primary btn-sm" type="submit">🔍 Buscar</button>
 		</form>
+		<div class="dict-reg-chips" role="tablist" aria-label="Categorias fora do HSK">
+			<a class={ "dict-reg-chip", templ.KV("active", register == "" && hsk == 0) } href={ templ.SafeURL(dictFilterChipURL(query, radical, strokes, 0, "", unseen)) }>Todos</a>
+			<a class={ "dict-reg-chip", templ.KV("active", hsk == -1 && register == "") } href={ templ.SafeURL(dictFilterChipURL(query, radical, strokes, -1, "", unseen)) }>✨ Fora do HSK <small>{ formatRegCount(nonHSKTotal) }</small></a>
+			for _, rc := range regCounts {
+				if rc.Key != dictionary.RegDated {
+					<a class={ "dict-reg-chip", templ.KV("active", register == rc.Key) } href={ templ.SafeURL(dictFilterChipURL(query, radical, strokes, -1, rc.Key, unseen)) } title={ rc.LabelPT }>{ rc.Icon + " " + rc.ShortPT } <small>{ formatRegCount(rc.Count) }</small></a>
+				}
+			}
+			for _, rc := range regCounts {
+				if rc.Key == dictionary.RegDated {
+					<a class={ "dict-reg-chip is-archive", templ.KV("active", register == rc.Key) } href={ templ.SafeURL(dictFilterChipURL(query, radical, strokes, -1, rc.Key, unseen)) } title="Memes antigos e termos muito raros (fora das listas padrão)">{ rc.Icon + " " + rc.ShortPT } <small>{ formatRegCount(rc.Count) }</small></a>
+				}
+			}
+		</div>
 		<div id="dict-page-memory" class="pleco-memory-bar" style="margin-top: 10px;"></div>
 	</div>
 
@@ -210,16 +331,22 @@ templ DictionaryResults(hits []dictionary.SearchHit, query string, variant *dict
 							}
 							<span class="dict-hit-py">{ h.Pinyin }</span>
 						</div>
-						<div style="display: flex; gap: 4px; align-items: center;">
+						<div style="display: flex; gap: 4px; align-items: center; flex-wrap: wrap; justify-content: flex-end;">
 							if h.HSKLevelMin > 0 {
 								<span class="badge hsk">{ hskTag(h.HSKLevelMin) }</span>
+							}
+							if h.PrimaryBadge != "" {
+								<span class={ regBadgeClass(h.PrimaryBadgeClass) }>{ h.PrimaryBadge }</span>
 							}
 							if h.CardStatus != "" && h.CardStatus != "none" {
 								<span class="badge hanzi">{ formatStatePT(domainState(h.CardStatus)) }</span>
 							}
 						</div>
 					</div>
-					<div class="dict-hit-mean">{ joinStrings(firstNStrings(h.MeaningsEN, 2), "; ") }</div>
+					<div class="dict-hit-mean">{ formatHitMeanings(h) }</div>
+					if h.RefStandard != "" {
+						<div class="dict-hit-ref">Padrão: <strong>{ h.RefStandard }</strong></div>
+					}
 				</button>
 			}
 		}
@@ -307,6 +434,55 @@ templ DictionaryEntryDetail(d DictionaryEntryData) {
 		<div class="dict-detail-grid">
 			<div class="dict-detail-main">
 
+		if d.Word != nil && (d.Word.PrimaryBadge != "" || d.Word.RefStandard != "" || d.Word.NotePT != "" || len(d.Word.MeaningsPT) > 0) {
+			<details class="dict-reg-details">
+				<summary class="dict-reg-summary">
+					if d.Word.PrimaryBadge != "" {
+						<span class={ regBadgeClass(d.Word.PrimaryBadgeClass) }>{ d.Word.PrimaryBadge }</span>
+					} else {
+						<span class="badge reg-default">ℹ️ Notas de uso</span>
+					}
+					if d.Word.LexMeta != nil && d.Word.LexMeta.Action != "" {
+						<span class="dict-reg-mini">{ actionLabelPT(d.Word.LexMeta.Action) }</span>
+					}
+					<span class="dict-reg-caret">ver detalhes ▾</span>
+				</summary>
+				<div class="dict-note-box">
+					if d.Word.LexMeta != nil {
+						<div class="dict-meta-line">
+							if d.Word.LexMeta.SubtagLabel != "" {
+								<span><strong>Tipo:</strong> { d.Word.LexMeta.SubtagLabel }</span>
+							}
+							if d.Word.LexMeta.Vitality != "" {
+								<span><strong>Uso:</strong> { vitalityLabelPT(d.Word.LexMeta.Vitality) }</span>
+							}
+							if d.Word.LexMeta.Era != "" {
+								<span><strong>Era:</strong> { d.Word.LexMeta.Era }</span>
+							}
+							if d.Word.LexMeta.Origin != "" {
+								<span><strong>Origem:</strong> { d.Word.LexMeta.Origin }</span>
+							}
+						</div>
+					}
+					if len(d.Word.MeaningsPT) > 0 {
+						<div style="font-size: 13px; color: #fef3c7; margin-top: 4px;">
+							<strong>PT-BR:</strong> { joinStrings(d.Word.MeaningsPT, "; ") }
+						</div>
+					}
+					if d.Word.RefStandard != "" {
+						<div style="font-size: 12.5px; color: #93c5fd; margin-top: 4px;">
+							Equivalente padrão: <strong>{ d.Word.RefStandard }</strong>
+						</div>
+					}
+					if d.Word.NotePT != "" {
+						<div style="font-size: 12.5px; color: #cbd5e1; margin-top: 4px;">
+							{ d.Word.NotePT }
+						</div>
+					}
+				</div>
+			</details>
+		}
+
 		if len(d.PoS) > 0 {
 			<div class="pos-list" style="justify-content: flex-start;">
 				for _, p := range d.PoS {
@@ -316,13 +492,51 @@ templ DictionaryEntryDetail(d DictionaryEntryData) {
 		}
 
 		if d.Word != nil && len(d.Word.MeaningsEN) > 0 {
-			<div class="meanings-box">
-				<div style="font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em;">Definições</div>
-				<ul>
+			<div class="meanings-box" data-alt-sense-wrap>
+				<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+					<div style="font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em;" data-alt-sense-heading>Definições</div>
+					if d.Word.LexMeta != nil && len(d.Word.LexMeta.AltSensePT) > 0 {
+						<button
+							type="button"
+							class="dict-alt-swap-btn"
+							data-alt-swap-btn
+							data-alt-label={ d.Word.LexMeta.AltSenseLabel }
+							data-alt-defs={ joinStrings(d.Word.LexMeta.AltSensePT, "||") }
+							data-main-defs={ joinStrings(d.Word.MeaningsEN, "||") }
+						>
+							{ "▸ " + d.Word.LexMeta.AltSenseLabel }
+						</button>
+					}
+				</div>
+				<ul data-alt-sense-list>
 					for _, m := range d.Word.MeaningsEN {
 						<li>{ m }</li>
 					}
 				</ul>
+			</div>
+		}
+
+		if d.Word != nil && d.Word.LexMeta != nil && (len(d.Word.LexMeta.Variants) > 0 || len(d.Word.LexMeta.Related) > 0) {
+			<div class="dict-links-strip">
+				if len(d.Word.LexMeta.Variants) > 0 {
+					<div class="dict-links-row">
+						<span class="dict-links-lbl">Variantes:</span>
+						for i, vw := range d.Word.LexMeta.Variants {
+							if i > 0 {
+								<span style="color: var(--muted); font-size: 11px;">→</span>
+							}
+							<button type="button" class="dict-mini-link" hx-get={ "/dictionary/entry?q=" + url.QueryEscape(vw) + entryTargetQuery(d) } hx-target={ entryTargetSel(d) } hx-swap="innerHTML">{ vw }</button>
+						}
+					</div>
+				}
+				if len(d.Word.LexMeta.Related) > 0 {
+					<div class="dict-links-row">
+						<span class="dict-links-lbl">Relacionados:</span>
+						for _, rw := range d.Word.LexMeta.Related {
+							<button type="button" class="dict-mini-link" hx-get={ "/dictionary/entry?q=" + url.QueryEscape(rw) + entryTargetQuery(d) } hx-target={ entryTargetSel(d) } hx-swap="innerHTML">{ rw }</button>
+						}
+					</div>
+				}
 			</div>
 		}
 

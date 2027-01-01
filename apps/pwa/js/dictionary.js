@@ -68,6 +68,174 @@ export function initDictionaryModule({ getCards, playAudio, mineHanzi, mineVocab
   const RECENT_KEY = "mlab_pleco_recent";
   const PLECO_SUGGESTIONS = ["起来", "虽然", "因为", "已经", "觉得", "明白", "其实", "应该", "家", "意思", "可能", "时候"];
 
+  const REGISTER_META = [
+    { key: "slang", label: "Gíria / Coloquial", short: "Gíria", icon: "💬", cls: "reg-slang" },
+    { key: "internet", label: "Internet / Animação / Jogos", short: "Net/Jogos", icon: "🌐", cls: "reg-internet" },
+    { key: "vulgar", label: "Vulgar / Adulto / Ofensivo", short: "Vulgar/Adulto", icon: "🌶️", cls: "reg-vulgar" },
+    { key: "archaic", label: "Época / Literário / Fantasia", short: "Época/Lit.", icon: "📜", cls: "reg-archaic" },
+    { key: "idiom", label: "Expressão / Chengyu", short: "Expressão", icon: "🏮", cls: "reg-default" },
+    { key: "dialect", label: "Dialeto / Regional", short: "Dialeto", icon: "🗺️", cls: "reg-default" },
+    { key: "typo_variant", label: "Variante / Escrita da Web", short: "Var./Web", icon: "✏️", cls: "reg-typo" },
+    { key: "loanword", label: "Sigla / Estrangeirismo", short: "Sigla/Estr.", icon: "🔤", cls: "reg-default" },
+    { key: "proper_noun", label: "Nome Próprio / Lugar", short: "Nome/Lugar", icon: "🏷️", cls: "reg-default" },
+    { key: "dated", label: "Arquivo / Memes Datados", short: "Arquivo", icon: "🕰️", cls: "reg-dated" },
+  ];
+  const SUBTAG_LABELS = {
+    ocidental: "Fantasia ocidental",
+    epico_oriental: "Épico oriental / cultivo",
+    literario: "Literário / formal",
+    acg: "Animação / mangá",
+    jogos: "Jogos",
+    web_geral: "Web atual",
+    web_fala: "Fala da web",
+    coloquial: "Coloquial",
+    sigla: "Sigla",
+    numerico: "Código numérico",
+    regiao: "Regional",
+    ofensa: "Ofensa",
+    adulto: "Adulto / +18",
+    eufemismo: "Disfarce / censura",
+    meme_antigo: "Meme antigo",
+  };
+  const ACTION_LABELS = { usar: "Vale usar", reconhecer: "Só reconhecer", evitar: "Evitar falar" };
+  const VITALITY_LABELS = { vivo: "Uso vivo", nicho: "Nicho", datado: "Datado", arcaico: "Época / arcaico" };
+  const REG_BY_KEY = new Map(REGISTER_META.map((r) => [r.key, r]));
+  let activeRegister = "";
+  let extraLexicon = [];
+  let extraBySimp = new Map();
+  let extraLoaded = false;
+
+  async function ensureExtraLexicon() {
+    if (extraLoaded) return extraLexicon;
+    try {
+      const resp = await fetch("./data/extra_lexicon.json");
+      if (resp.ok) {
+        const arr = await resp.json();
+        if (Array.isArray(arr)) {
+          extraLexicon = arr;
+          extraBySimp = new Map();
+          for (const ex of arr) {
+            if (!ex?.simplified) continue;
+            extraBySimp.set(ex.simplified, ex);
+            if (ex.traditional && ex.traditional !== ex.simplified) {
+              extraBySimp.set(ex.traditional, ex);
+            }
+          }
+        }
+      }
+    } catch {}
+    extraLoaded = true;
+    return extraLexicon;
+  }
+
+  function classifyDefsRegisters(hit) {
+    const out = new Set(Array.isArray(hit?.registers) ? hit.registers : []);
+    const ex = extraBySimp.get(hit?.simplified || "");
+    if (ex && Array.isArray(ex.registers)) {
+      for (const r of ex.registers) out.add(r);
+    }
+    const defs = [...(hit?.meanings_en || []), ...(hit?.meanings_pt || [])].join(" ").toLowerCase();
+    if (/\((?:slang|coll\.|colloquial|jocular|humorous)\)/.test(defs)) out.add("slang");
+    if (/\((?:internet slang|internet|acg|gaming|video gaming|meme)\)|femboy/.test(defs)) out.add("internet");
+    if (/\((?:vulgar|derog\.|derogatory|pejorative|profanity|offensive|sexual|erotic|euphemism|taboo)\)/.test(defs)) out.add("vulgar");
+    if (/\((?:archaic|literary|classical|historical|old|old term|old usage|obsolete|mythology|taoism|buddhism)\)/.test(defs)) out.add("archaic");
+    if (/\((?:idiom|proverb|chengyu)/.test(defs)) out.add("idiom");
+    if (/\((?:dialect|cantonese|tw|taiwan|beijing dialect|wu dialect|sichuan dialect|hokkien)\)/.test(defs)) out.add("dialect");
+    if (/\((?:abbr\.|loanword)/.test(defs)) out.add("loanword");
+    if (/variant of |also written |erroneous variant/.test(defs)) out.add("typo_variant");
+    return REGISTER_META.filter((m) => out.has(m.key)).map((m) => m.key);
+  }
+
+  function formatPrimaryBadge(hit) {
+    if (hit?.primary_badge) return { text: hit.primary_badge, cls: hit.primary_badge_class || "reg-default" };
+    const regs = hit?.registers || [];
+    const lm = hit?.lex_meta || null;
+    if (lm && (lm.layer === 2 || lm.vitality === "datado")) {
+      return { text: lm.era ? `🕰️ Arquivo · ${lm.era}` : "🕰️ Arquivo", cls: "reg-dated" };
+    }
+    if (lm?.alt_sense_label) return { text: `▸ ${lm.alt_sense_label}`, cls: "reg-alt" };
+    if (regs.includes("vulgar")) {
+      if (lm?.intensity === "leve") return { text: "🌶️ Vulgar · leve", cls: "reg-slang" };
+      if (lm?.intensity === "medio") return { text: "🌶️ Vulgar · médio", cls: "reg-vulgar" };
+      if (lm?.intensity === "pesado") return { text: "🌶️ Vulgar · pesado", cls: "reg-vulgar" };
+      if (lm?.intensity === "adulto") return { text: "🌶️ Adulto · +18", cls: "reg-vulgar" };
+      return { text: "🌶️ Vulgar", cls: "reg-vulgar" };
+    }
+    if (regs.includes("archaic")) {
+      if (lm?.subtag === "ocidental") return { text: "📜 Época · ocidental", cls: "reg-archaic" };
+      if (lm?.subtag === "epico_oriental") return { text: "📜 Época · oriental", cls: "reg-archaic" };
+      if (lm?.subtag === "literario") return { text: "📜 Literário", cls: "reg-archaic" };
+      return { text: "📜 Época/Lit.", cls: "reg-archaic" };
+    }
+    if (regs.includes("internet")) {
+      if (lm?.subtag === "acg") return { text: "🌐 Net · animação", cls: "reg-internet" };
+      if (lm?.subtag === "jogos") return { text: "🌐 Jogos", cls: "reg-internet" };
+      return { text: "🌐 Net", cls: "reg-internet" };
+    }
+    if (regs.includes("slang")) return { text: "💬 Gíria", cls: "reg-slang" };
+    if (regs.includes("typo_variant")) return { text: "✏️ Var./Web", cls: "reg-typo" };
+    if (regs.includes("dialect")) return { text: lm?.origin ? `🗺️ ${lm.origin}` : "🗺️ Dialeto", cls: "reg-default" };
+    if (regs.includes("idiom")) return { text: "🏮 Expressão", cls: "reg-default" };
+    if (regs.includes("loanword")) return { text: "🔤 Sigla/Estr.", cls: "reg-default" };
+    if (regs.includes("proper_noun")) return { text: "🏷️ Nome/Lugar", cls: "reg-default" };
+    return null;
+  }
+
+  function enrichHit(hit) {
+    if (!hit) return hit;
+    const ex = extraBySimp.get(hit.simplified || "");
+    const regs = classifyDefsRegisters(hit);
+    const mergedPT = [...(hit.meanings_pt || [])];
+    const hasAlt = Boolean(ex?.alt_sense_pt?.length || hit.lex_meta?.alt_sense_pt?.length);
+    if (!hasAlt && ex && Array.isArray(ex.meanings_pt)) {
+      for (const m of ex.meanings_pt) {
+        if (m && !mergedPT.includes(m)) mergedPT.push(m);
+      }
+    }
+    const lexMeta = hit.lex_meta || (ex ? {
+      layer: ex.layer || 0,
+      subtag: ex.subtag || "",
+      subtag_label: SUBTAG_LABELS[ex.subtag] || "",
+      intensity: ex.intensity || "",
+      action: ex.action || "",
+      vitality: ex.vitality || "",
+      era: ex.era || "",
+      origin: ex.origin || "",
+      alt_sense_label: ex.alt_sense_label || "",
+      alt_sense_pt: ex.alt_sense_pt || [],
+      alt_sense_en: ex.alt_sense_en || [],
+      variants: ex.variants || [],
+      related: ex.related || [],
+    } : null);
+    const enriched = {
+      ...hit,
+      registers: regs,
+      meanings_pt: mergedPT,
+      lex_meta: lexMeta,
+      note_pt: hit.note_pt || ex?.note_pt || "",
+      ref_standard: hit.ref_standard || ex?.ref_standard || "",
+    };
+    const pb = formatPrimaryBadge(enriched);
+    enriched.primary_badge = pb?.text || "";
+    enriched.primary_badge_class = pb?.cls || "";
+    return enriched;
+  }
+
+  function renderRegisterChips() {
+    const host = $("dict-pwa-reg-chips");
+    if (!host) return;
+    const curHSK = Number($("dict-pwa-hsk")?.value || 0);
+    const chips = [
+      `<button type="button" class="dict-reg-chip ${activeRegister === "" && curHSK === 0 ? "active" : ""}" data-pwa-reg="">Todos</button>`,
+      `<button type="button" class="dict-reg-chip ${activeRegister === "non_hsk" || (curHSK === -1 && activeRegister === "") ? "active" : ""}" data-pwa-reg="non_hsk">✨ Fora do HSK</button>`,
+      ...REGISTER_META.filter((m) => m.key !== "proper_noun" && m.key !== "dated").map(
+        (m) => `<button type="button" class="dict-reg-chip ${activeRegister === m.key ? "active" : ""}" data-pwa-reg="${m.key}">${m.icon} ${escapeHTML(m.short)}</button>`
+      ),
+      `<button type="button" class="dict-reg-chip is-archive ${activeRegister === "dated" ? "active" : ""}" data-pwa-reg="dated" title="Memes antigos e termos muito raros">🕰️ Arquivo</button>`,
+    ];
+    host.innerHTML = chips.join("");
+  }
+
   function loadRecent() {
     try {
       const arr = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
@@ -315,7 +483,8 @@ export function initDictionaryModule({ getCards, playAudio, mineHanzi, mineVocab
     return null;
   }
 
-  async function searchLocal(query, hskFilter) {
+  async function searchLocal(query, hskFilter, regFilter = "") {
+    await ensureExtraLexicon();
     const q = String(query || "").trim();
     const cache = await ensureCache();
     const variant = q && hasCJK(q) ? analyzeScriptVariant(q) : null;
@@ -323,46 +492,105 @@ export function initDictionaryModule({ getCards, playAudio, mineHanzi, mineVocab
     const qLow = searchQ.toLowerCase();
     const qPy = stripPinyin(searchQ);
     const { cardStatusByHanzi, cardStatusByVocab } = buildCardStatusMaps();
+    const nonHSKOnly = hskFilter === -1 || regFilter === "non_hsk";
+    const wantReg = regFilter && regFilter !== "non_hsk" ? regFilter : "";
 
     const hits = [];
-    for (const v of cache.vocabList) {
-      if (hskFilter > 0 && v.hsk_level_min !== hskFilter) continue;
-      let score = hskFilter > 0 && !searchQ ? 600 : 0;
-      if (searchQ) {
-        if (v.simplified === searchQ || v.traditional === searchQ || v.traditional === q) score = 1000;
-        else if (v.simplified?.startsWith(searchQ)) score = 880;
-        else if (v.simplified?.includes(searchQ)) score = 740;
-        else if (qPy && stripPinyin(v.pinyin) === qPy) score = 840;
-        else if (qPy && stripPinyin(v.pinyin).startsWith(qPy)) score = 680;
-        else if (
-          (v.meanings_en || []).some((m) => m.toLowerCase().includes(qLow)) ||
-          (v.meanings_pt || []).some((m) => m.toLowerCase().includes(qLow))
-        ) {
-          score = 560;
+    const seenSimp = new Set();
+
+    if (!nonHSKOnly) {
+      for (const v of cache.vocabList) {
+        if (hskFilter > 0 && v.hsk_level_min !== hskFilter) continue;
+        const baseHit = enrichHit(vocabToHit(v, cardStatusByVocab, 0));
+        if (wantReg && !(baseHit.registers || []).includes(wantReg)) continue;
+        let score = hskFilter > 0 && !searchQ ? 600 : 0;
+        if (searchQ) {
+          if (v.simplified === searchQ || v.traditional === searchQ || v.traditional === q) score = 1000;
+          else if (v.simplified?.startsWith(searchQ)) score = 880;
+          else if (v.simplified?.includes(searchQ)) score = 740;
+          else if (qPy && stripPinyin(v.pinyin) === qPy) score = 840;
+          else if (qPy && stripPinyin(v.pinyin).startsWith(qPy)) score = 680;
+          else if (
+            (baseHit.meanings_en || []).some((m) => m.toLowerCase().includes(qLow)) ||
+            (baseHit.meanings_pt || []).some((m) => m.toLowerCase().includes(qLow))
+          ) {
+            score = 560;
+          }
+        }
+        if (score > 0 || (wantReg && !searchQ)) {
+          baseHit._score = score || 580;
+          seenSimp.add(v.simplified);
+          hits.push(baseHit);
         }
       }
-      if (score > 0) hits.push(vocabToHit(v, cardStatusByVocab, score));
     }
 
-    for (const h of cache.hanziList) {
-      if (hskFilter > 0 && h.hsk_level_min !== hskFilter) continue;
-      let score = hskFilter > 0 && !searchQ ? 520 : 0;
-      if (searchQ) {
-        if (h.literal === searchQ || h.traditional === searchQ || h.traditional === q) score = 950;
-        else if (qPy && (h.pinyin_readings || []).some((p) => stripPinyin(p) === qPy)) score = 780;
-        else if (qPy && (h.pinyin_readings || []).some((p) => stripPinyin(p).startsWith(qPy))) score = 630;
-        else if (
-          (h.meanings_en || []).some((m) => m.toLowerCase().includes(qLow)) ||
-          (h.meanings_pt || []).some((m) => m.toLowerCase().includes(qLow))
-        ) {
-          score = 520;
+    if (!wantReg) {
+      for (const h of cache.hanziList) {
+        if (nonHSKOnly && h.hsk_level_min > 0) continue;
+        if (nonHSKOnly && !searchQ) continue;
+        if (hskFilter > 0 && h.hsk_level_min !== hskFilter) continue;
+        let score = hskFilter > 0 && !searchQ ? 520 : 0;
+        if (searchQ) {
+          if (h.literal === searchQ || h.traditional === searchQ || h.traditional === q) score = 950;
+          else if (qPy && (h.pinyin_readings || []).some((p) => stripPinyin(p) === qPy)) score = 780;
+          else if (qPy && (h.pinyin_readings || []).some((p) => stripPinyin(p).startsWith(qPy))) score = 630;
+          else if (
+            (h.meanings_en || []).some((m) => m.toLowerCase().includes(qLow)) ||
+            (h.meanings_pt || []).some((m) => m.toLowerCase().includes(qLow))
+          ) {
+            score = 520;
+          }
+        }
+        if (score > 0) hits.push(enrichHit(hanziToHit(h, cardStatusByHanzi, score)));
+      }
+    }
+
+    // Search curated non-HSK supplementary lexicon (gírias, internet, xingamentos, época/webnovel, erros da web)
+    if (hskFilter <= 0 && (searchQ || nonHSKOnly || wantReg)) {
+      for (const ex of extraLexicon) {
+        if (!ex?.simplified || seenSimp.has(ex.simplified)) continue;
+        if (nonHSKOnly && cache.vocabBySimp.has(ex.simplified)) continue;
+        if (wantReg && !(ex.registers || []).includes(wantReg)) continue;
+        // Default browse shows Layer 0+1 only; Layer 2 ("dated") appears under Arquivo chip or direct search.
+        if (!searchQ && wantReg !== "dated" && (ex.layer === 2 || (ex.registers || []).includes("dated"))) continue;
+        let score = !searchQ ? 760 - (Number(ex.layer || 0) * 40) : 0;
+        if (searchQ) {
+          if (ex.simplified === searchQ || ex.traditional === searchQ || ex.traditional === q) score = 960;
+          else if (ex.simplified.startsWith(searchQ)) score = 840;
+          else if (ex.simplified.includes(searchQ)) score = 720;
+          else if (qPy && stripPinyin(ex.pinyin) === qPy) score = 810;
+          else if (qPy && stripPinyin(ex.pinyin).startsWith(qPy)) score = 660;
+          else if (
+            (ex.meanings_pt || []).some((m) => m.toLowerCase().includes(qLow)) ||
+            (ex.meanings_en || []).some((m) => m.toLowerCase().includes(qLow)) ||
+            (ex.ref_standard || "").toLowerCase().includes(qLow)
+          ) {
+            score = 580;
+          }
+        }
+        if (score > 0) {
+          seenSimp.add(ex.simplified);
+          hits.push(enrichHit({
+            kind: "cedict",
+            simplified: ex.simplified,
+            traditional: ex.traditional || ex.simplified,
+            pinyin: ex.pinyin || "",
+            meanings_pt: ex.meanings_pt || [],
+            meanings_en: ex.meanings_en || [],
+            registers: ex.registers || [],
+            note_pt: ex.note_pt || "",
+            ref_standard: ex.ref_standard || "",
+            hsk_level_min: 0,
+            card_status: cardStatusByVocab.get(ex.simplified) || "none",
+            _score: score,
+          }));
         }
       }
-      if (score > 0) hits.push(hanziToHit(h, cardStatusByHanzi, score));
     }
 
     hits.sort((a, b) => (b._score - a._score) || ((a.hsk_level_min || 99) - (b.hsk_level_min || 99)));
-    return { hits: hits.slice(0, 30), variant: variant?.kind ? variant : null };
+    return { hits: hits.slice(0, 40), variant: variant?.kind ? variant : null };
   }
 
   function mergeOnlineAndLocal(onlineHits, localHits) {
@@ -410,28 +638,41 @@ export function initDictionaryModule({ getCards, playAudio, mineHanzi, mineVocab
     const seq = ++searchSeq;
     const q = ($("dict-pwa-q")?.value || "").trim();
     const hskFilter = Number($("dict-pwa-hsk")?.value || 0);
+    const unseenOnly = Boolean($("dict-pwa-unseen")?.checked);
     const modeBadge = $("dict-pwa-src");
     const listEl = $("dict-pwa-results");
     if (!listEl) return;
+    renderRegisterChips();
 
-    const { hits: localHits, variant } = await searchLocal(q, hskFilter);
+    const { hits: rawLocalHits, variant } = await searchLocal(q, hskFilter, activeRegister);
+    const localHits = unseenOnly
+      ? rawLocalHits.filter((h) => !h.card_status || h.card_status === "none")
+      : rawLocalHits;
     if (seq !== searchSeq) return;
     lastHits = localHits;
     lastVariant = variant;
-    if (modeBadge) modeBadge.textContent = navigator.onLine && q && hskFilter === 0 ? "Local · buscando online…" : "Offline · Pacote local";
+    if (modeBadge) modeBadge.textContent = navigator.onLine && q && hskFilter <= 0 ? "Local · buscando online…" : "Offline · HSK + Extra";
     renderResults();
 
     const searchQ = variant?.simplified || q;
-    if (navigator.onLine && searchQ && hskFilter === 0) {
+    if (navigator.onLine && searchQ && hskFilter <= 0) {
       try {
-        const onlineHits = await fetchOnlineSearchCached(searchQ);
+        const onlineHits = (await fetchOnlineSearchCached(searchQ)).map(enrichHit);
         if (seq !== searchSeq) return;
-        if (onlineHits.length > 0) {
-          lastHits = mergeOnlineAndLocal(onlineHits, localHits);
+        let filteredOnline = activeRegister && activeRegister !== "non_hsk"
+          ? onlineHits.filter((h) => (h.registers || []).includes(activeRegister))
+          : hskFilter === -1 || activeRegister === "non_hsk"
+            ? onlineHits.filter((h) => !h.hsk_level_min)
+            : onlineHits;
+        if (unseenOnly) {
+          filteredOnline = filteredOnline.filter((h) => !h.card_status || h.card_status === "none");
+        }
+        if (filteredOnline.length > 0) {
+          lastHits = mergeOnlineAndLocal(filteredOnline, localHits);
           if (modeBadge) modeBadge.textContent = "Online · 125k+ CEDICT";
           renderResults();
         } else if (modeBadge) {
-          modeBadge.textContent = "Offline · Pacote local";
+          modeBadge.textContent = "Offline · HSK + Extra";
         }
       } catch {
         if (seq === searchSeq && modeBadge) modeBadge.textContent = "Offline · Cache local";
@@ -451,7 +692,8 @@ export function initDictionaryModule({ getCards, playAudio, mineHanzi, mineVocab
       banner +
       lastHits
         .map((h, i) => {
-          const hskTxt = h.hsk_level_min ? `<span class="badge">HSK ${h.hsk_level_min === 7 ? "7-9" : h.hsk_level_min}</span>` : "";
+          const hskTxt = h.hsk_level_min ? `<span class="badge hsk">HSK ${h.hsk_level_min === 7 ? "7-9" : h.hsk_level_min}</span>` : "";
+          const regTxt = h.primary_badge ? `<span class="badge ${escapeHTML(h.primary_badge_class || "reg-default")}">${escapeHTML(h.primary_badge)}</span>` : "";
           const stTxt = h.card_status && h.card_status !== "none" ? `<span class="badge" style="color:#93c5fd;">${escapeHTML(h.card_status)}</span>` : "";
           const defs = (h.meanings_pt?.length ? h.meanings_pt : h.meanings_en || []).slice(0, 2).join("; ");
           return `
@@ -462,9 +704,10 @@ export function initDictionaryModule({ getCards, playAudio, mineHanzi, mineVocab
                   ${h.traditional && h.traditional !== h.simplified ? `<span style="font-size:13px; color:var(--muted);">[${escapeHTML(h.traditional)}]</span>` : ""}
                   <span style="font-size:13px; color:#93c5fd; margin-left:6px;">${escapeHTML(h.pinyin)}</span>
                 </div>
-                <div style="display:flex; gap:4px;">${hskTxt}${stTxt}</div>
+                <div style="display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-end;">${hskTxt}${regTxt}${stTxt}</div>
               </div>
               <div style="font-size:12.5px; color:var(--muted); margin-top:3px; text-align:left;">${escapeHTML(defs)}</div>
+              ${h.ref_standard ? `<div style="font-size:11px; color:#93c5fd; margin-top:2px; text-align:left;">Padrão: <strong>${escapeHTML(h.ref_standard)}</strong></div>` : ""}
             </button>
           `;
         })
@@ -538,7 +781,44 @@ export function initDictionaryModule({ getCards, playAudio, mineHanzi, mineVocab
           </div>
         </div>
         ${posHTML ? `<div style="margin-top:6px; display:flex; gap:4px; flex-wrap:wrap;">${posHTML}</div>` : ""}
-        ${defsHTML ? `<ul style="margin:8px 0 0 18px; padding:0; font-size:13px;">${defsHTML}</ul>` : ""}
+        ${
+          (hit.primary_badge || hit.ref_standard || hit.note_pt)
+            ? `<details class="dict-reg-details">
+                 <summary class="dict-reg-summary">
+                   ${hit.primary_badge ? `<span class="badge ${escapeHTML(hit.primary_badge_class || "reg-default")}">${escapeHTML(hit.primary_badge)}</span>` : `<span class="badge reg-default">ℹ️ Notas</span>`}
+                   ${hit.lex_meta?.action ? `<span style="font-size:11px; color:var(--muted);">${escapeHTML(ACTION_LABELS[hit.lex_meta.action] || "")}</span>` : ""}
+                   <span class="dict-reg-caret">detalhes ▾</span>
+                 </summary>
+                 <div class="dict-note-box">
+                   ${hit.lex_meta ? `<div style="font-size:11.5px; color:#cbd5e1; display:flex; gap:8px; flex-wrap:wrap;">
+                     ${hit.lex_meta.subtag_label ? `<span><b>Tipo:</b> ${escapeHTML(hit.lex_meta.subtag_label)}</span>` : ""}
+                     ${hit.lex_meta.vitality ? `<span><b>Uso:</b> ${escapeHTML(VITALITY_LABELS[hit.lex_meta.vitality] || hit.lex_meta.vitality)}</span>` : ""}
+                     ${hit.lex_meta.era ? `<span><b>Era:</b> ${escapeHTML(hit.lex_meta.era)}</span>` : ""}
+                     ${hit.lex_meta.origin ? `<span><b>Origem:</b> ${escapeHTML(hit.lex_meta.origin)}</span>` : ""}
+                   </div>` : ""}
+                   ${hit.ref_standard ? `<div style="font-size:12px; color:#93c5fd; margin-top:3px;">Equivalente padrão: <strong>${escapeHTML(hit.ref_standard)}</strong></div>` : ""}
+                   ${hit.note_pt ? `<div style="font-size:12px; color:#cbd5e1; margin-top:3px;">${escapeHTML(hit.note_pt)}</div>` : ""}
+                 </div>
+               </details>`
+            : ""
+        }
+        ${
+          hit.lex_meta?.alt_sense_pt?.length
+            ? `<div style="margin-top:8px; display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                 <span style="font-size:10.5px; color:var(--muted); text-transform:uppercase; font-weight:700;" data-pwa-def-head="1">Definições</span>
+                 <button type="button" class="dict-alt-swap-btn" data-pwa-alt-swap="1">▸ ${escapeHTML(hit.lex_meta.alt_sense_label || "outro sentido")}</button>
+               </div>`
+            : ""
+        }
+        ${defsHTML ? `<ul data-pwa-def-list="1" style="margin:6px 0 0 18px; padding:0; font-size:13px;">${defsHTML}</ul>` : ""}
+        ${
+          hit.lex_meta?.variants?.length || hit.lex_meta?.related?.length
+            ? `<div class="dict-links-strip">
+                 ${hit.lex_meta.variants?.length ? `<div class="dict-links-row"><span class="dict-links-lbl">Variantes:</span>${hit.lex_meta.variants.map((w, idx) => `${idx ? `<span style="color:var(--muted);">→</span>` : ""}<button type="button" class="btn btn-ghost btn-sm" style="padding:1px 6px;font-size:11.5px;" data-open-word="${escapeHTML(w)}">${escapeHTML(w)}</button>`).join("")}</div>` : ""}
+                 ${hit.lex_meta.related?.length ? `<div class="dict-links-row"><span class="dict-links-lbl">Relacionados:</span>${hit.lex_meta.related.map((w) => `<button type="button" class="btn btn-ghost btn-sm" style="padding:1px 6px;font-size:11.5px;" data-open-word="${escapeHTML(w)}">${escapeHTML(w)}</button>`).join("")}</div>` : ""}
+               </div>`
+            : ""
+        }
         ${hit.unlisted ? `<p>Verbete indisponível no dicionário atual.</p>` : ""}
 
         <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; align-items:center;">
@@ -589,6 +869,18 @@ export function initDictionaryModule({ getCards, playAudio, mineHanzi, mineVocab
       else sheet.classList.add("hidden");
     });
     sheet.querySelector("[data-dict-play]")?.addEventListener("click", () => playAudio(wordAudioURL, hit.simplified));
+    sheet.querySelector("[data-pwa-alt-swap]")?.addEventListener("click", (ev) => {
+      const btn = ev.currentTarget;
+      const list = sheet.querySelector("[data-pwa-def-list]");
+      const head = sheet.querySelector("[data-pwa-def-head]");
+      if (!list) return;
+      const isAlt = btn.classList.toggle("is-alt");
+      const items = isAlt ? (hit.lex_meta?.alt_sense_pt || []) : meanings.slice(0, 4);
+      list.innerHTML = items.map((d) => `<li>${escapeHTML(d)}</li>`).join("");
+      list.classList.toggle("dict-defs-alt", isAlt);
+      btn.textContent = isAlt ? "↺ sentido padrão" : `▸ ${hit.lex_meta?.alt_sense_label || "outro sentido"}`;
+      if (head) head.textContent = isAlt ? `Sentido alternativo (${hit.lex_meta?.alt_sense_label || "gíria"})` : "Definições";
+    });
 
     for (const cBtn of sheet.querySelectorAll("[data-dict-char]")) {
       cBtn.addEventListener("click", () => openEntry(hit, cBtn.dataset.dictChar, targetEl, onClose, sentence, variant));
@@ -692,8 +984,24 @@ export function initDictionaryModule({ getCards, playAudio, mineHanzi, mineVocab
     clearTimeout(searchTimer);
     searchTimer = setTimeout(runSearch, 180);
   });
-  $("dict-pwa-hsk")?.addEventListener("change", runSearch);
+  $("dict-pwa-hsk")?.addEventListener("change", () => {
+    const hskVal = Number($("dict-pwa-hsk")?.value || 0);
+    if (hskVal > 0 && activeRegister === "non_hsk") activeRegister = "";
+    runSearch();
+  });
+  $("dict-pwa-reg-chips")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-pwa-reg]");
+    if (!btn) return;
+    activeRegister = btn.dataset.pwaReg || "";
+    const hskEl = $("dict-pwa-hsk");
+    if (hskEl) {
+      hskEl.value = activeRegister ? "-1" : "0";
+    }
+    runSearch();
+  });
+  $("dict-pwa-unseen")?.addEventListener("change", runSearch);
   $("dict-pwa-search-btn")?.addEventListener("click", runSearch);
+  renderRegisterChips();
   $("dict-pwa-results")?.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-hit-idx]");
     if (!btn) return;

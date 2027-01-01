@@ -108,3 +108,10 @@ O Mandarim Lab pensa em **Hanzi antes de Palavra**:
 ## 7. Concorrência, sincronização e conteúdo pessoal
 
 Aplique as [regras de design](docs/DESIGN.md) ao alterar o ciclo de vida de goroutines, o HUD, a fila de estudo ou a biblioteca pessoal.
+
+---
+
+## 8. Nomenclatura Neutra na Interface e nos Dados
+
+- Evite fixar nomes de aplicativos de terceiros (ex.: nomes de dicionários externos) ou títulos específicos de séries, livros, jogos e obras de ficção dentro da interface, de notas lexicográficas, de metadados ou de categorias permanentes.
+- Descreva conceitos sempre pelo domínio/gênero (ex.: *dicionário universal*, *ficção de época*, *fantasia ocidental*, *cultivo / artes marciais*, *cultura de animação e jogos*), preservando nomes de obras apenas como exemplos descartáveis em conversas ou testes manuais.

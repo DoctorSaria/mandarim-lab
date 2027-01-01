@@ -19,16 +19,20 @@ func parseDictionaryQuery(r *http.Request) dictionary.SearchQuery {
 	rad := strings.TrimSpace(r.URL.Query().Get("radical"))
 	strokes, _ := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("strokes")))
 	hsk, _ := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("hsk")))
+	reg := dictionary.NormalizeRegisterFilter(r.URL.Query().Get("register"))
+	unseen := r.URL.Query().Get("unseen") == "1" || r.URL.Query().Get("unseen") == "true"
 	limit, _ := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("limit")))
 	if limit <= 0 {
-		limit = 30
+		limit = 40
 	}
 	return dictionary.SearchQuery{
-		Text:     q,
-		Radical:  rad,
-		Strokes:  strokes,
-		HSKLevel: hsk,
-		Limit:    limit,
+		Text:       q,
+		Radical:    rad,
+		Strokes:    strokes,
+		HSKLevel:   hsk,
+		Register:   reg,
+		UnseenOnly: unseen,
+		Limit:      limit,
 	}
 }
 
@@ -65,7 +69,7 @@ func (s *Server) handleDictionaryPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var hits []dictionary.SearchHit
-	if sq.Text != "" || sq.Radical != "" || sq.Strokes > 0 || sq.HSKLevel > 0 {
+	if sq.Text != "" || sq.Radical != "" || sq.Strokes > 0 || sq.HSKLevel != 0 || sq.Register != "" || sq.UnseenOnly {
 		hits = s.engine.Search(sq, known)
 	} else {
 		hits = s.engine.Search(dictionary.SearchQuery{HSKLevel: 1, Limit: 20}, known)
@@ -92,7 +96,8 @@ func (s *Server) handleDictionaryPage(w http.ResponseWriter, r *http.Request) {
 		}
 		entry = s.buildDictionaryEntryData(r, userID, entrySurface, "", known)
 	}
-	renderTempl(w, r, http.StatusOK, templates.DictionaryPage(sq.Text, sq.Radical, sq.Strokes, sq.HSKLevel, hits, entry, variant))
+	regCounts, nonHSKTotal := s.engine.RegisterCounts()
+	renderTempl(w, r, http.StatusOK, templates.DictionaryPage(sq.Text, sq.Radical, sq.Strokes, sq.HSKLevel, sq.Register, sq.UnseenOnly, regCounts, nonHSKTotal, hits, entry, variant))
 }
 
 func (s *Server) handleDictionaryEntry(w http.ResponseWriter, r *http.Request) {

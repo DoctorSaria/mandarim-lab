@@ -75,3 +75,24 @@
 .mlab-srs-none {
   border-bottom: 1px dotted rgba(148, 163, 184, 0.45);
 }
+
+/* Estilo Sutil: sublinhado fino sem fundo colorido pesado */
+html.mlab-xr-subtle .mlab-xr {
+  border-bottom-width: 1.5px !important;
+  background-color: transparent !important;
+}
+
+html.mlab-xr-subtle .mlab-xr:hover {
+  background-color: rgba(148, 163, 184, 0.14) !important;
+}
+
+html.mlab-xr-subtle .mlab-srs-none {
+  border-bottom: 1px dotted rgba(148, 163, 184, 0.35) !important;
+  background-color: transparent !important;
+}
+
+/* No modo SRS, mantém palavras já dominadas na cor normal da página */
+html.mlab-xr-hide-known .mlab-srs-review {
+  border-bottom: none !important;
+  background-color: transparent !important;
+}

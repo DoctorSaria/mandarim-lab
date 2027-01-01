@@ -60,6 +60,90 @@ html[data-theme="paper"] .btn-ghost {
   color: var(--text);
   border-color: var(--border);
 }
+
+.dict-reg-chips {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  gap: 5px;
+  margin-top: 8px;
+  padding-bottom: 4px;
+}
+.dict-reg-chips::-webkit-scrollbar { display: none; }
+.dict-reg-chip {
+  flex: 0 0 auto;
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.dict-unseen-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  padding: 4px 9px;
+  min-height: 34px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.dict-unseen-toggle input { accent-color: #fbbf24; cursor: pointer; }
+.dict-reg-chip.active {
+  background: rgba(251, 191, 36, 0.18);
+  border-color: rgba(251, 191, 36, 0.72);
+  color: #fef3c7;
+}
+.badge.reg-vulgar { border-color: rgba(244, 63, 94, 0.6); color: #fda4af; background: rgba(244, 63, 94, 0.14); }
+.badge.reg-internet { border-color: rgba(56, 189, 248, 0.6); color: #bae6fd; background: rgba(56, 189, 248, 0.14); }
+.badge.reg-slang { border-color: rgba(251, 191, 36, 0.55); color: #fde68a; background: rgba(251, 191, 36, 0.12); }
+.badge.reg-archaic { border-color: rgba(192, 132, 252, 0.55); color: #e9d5ff; background: rgba(192, 132, 252, 0.14); }
+.badge.reg-typo { border-color: rgba(45, 212, 191, 0.55); color: #99f6e4; background: rgba(45, 212, 191, 0.12); }
+.badge.reg-dated { border-color: rgba(148, 163, 184, 0.55); color: #cbd5e1; background: rgba(71, 85, 105, 0.25); }
+.badge.reg-alt { border-color: rgba(251, 191, 36, 0.65); color: #fde68a; background: rgba(251, 191, 36, 0.14); }
+.badge.reg-default { border-color: rgba(148, 163, 184, 0.45); color: #cbd5e1; background: rgba(148, 163, 184, 0.1); }
+.dict-reg-chip.is-archive { border-style: dashed; opacity: 0.85; }
+.dict-reg-details { margin-top: 8px; }
+.dict-reg-summary { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; list-style: none; }
+.dict-reg-summary::-webkit-details-marker { display: none; }
+.dict-reg-caret { font-size: 11px; color: #93c5fd; }
+.dict-alt-swap-btn {
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  background: rgba(251, 191, 36, 0.12);
+  color: #fde68a;
+  border-radius: 999px;
+  min-height: 30px;
+  padding: 4px 11px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.dict-alt-swap-btn.is-alt { border-color: rgba(96, 165, 250, 0.65); background: rgba(59, 130, 246, 0.16); color: #dbeafe; }
+.dict-defs-alt { margin: 8px 0 0; padding: 7px 9px 7px 22px; border-radius: 8px; border: 1px solid rgba(251, 191, 36, 0.48); background: rgba(251, 191, 36, 0.08); color: #fef3c7; }
+.dict-links-strip { margin-top: 8px; display: flex; flex-direction: column; gap: 5px; }
+.dict-links-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 11.5px; }
+.dict-links-lbl { color: var(--muted); font-weight: 700; }
+.dict-note-box {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.62);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+}
 html[data-theme="paper"] .badge {
   background: var(--surface-2);
   border-color: var(--border);

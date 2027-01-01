@@ -34,6 +34,9 @@ type Track struct {
 	URL         string  `json:"url"`
 	Title       string  `json:"title"`
 	Artist      string  `json:"artist,omitempty"`
+	SongTitle   string  `json:"song_title,omitempty"`
+	VersionTag  string  `json:"version_tag,omitempty"`
+	SongKey     string  `json:"song_key,omitempty"`
 	Source      string  `json:"source,omitempty"`
 	DurationSec float64 `json:"duration_sec,omitempty"`
 	Cues        []Cue   `json:"cues"`
@@ -205,6 +208,19 @@ func SanitizeTrack(t Track) (Track, error) {
 	}
 	if len([]rune(t.Title)) > 180 {
 		t.Title = string([]rune(t.Title)[:180])
+	}
+	ident := ParseSongIdentity(t.Title, t.Artist)
+	if strings.TrimSpace(t.SongTitle) == "" {
+		t.SongTitle = ident.SongTitle
+	}
+	if strings.TrimSpace(t.Artist) == "" {
+		t.Artist = ident.Artist
+	}
+	if strings.TrimSpace(t.VersionTag) == "" {
+		t.VersionTag = ident.VersionTag
+	}
+	if strings.TrimSpace(t.SongKey) == "" {
+		t.SongKey = NormalizeSongKey(t.SongTitle)
 	}
 
 	clean := EnforceLanguageRules(t.Cues)

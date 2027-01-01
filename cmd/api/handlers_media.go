@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -58,32 +59,66 @@ func (s *Server) handleMediaTracksListAPI(w http.ResponseWriter, r *http.Request
 
 func (s *Server) handleMediaTrackLookupAPI(w http.ResponseWriter, r *http.Request) {
 	if s.mediaStore == nil {
-		writeJSON(w, http.StatusOK, map[string]any{"found": false})
+		writeJSON(w, http.StatusOK, map[string]any{"found": false, "match_type": "none"})
 		return
 	}
 	rawURL := strings.TrimSpace(r.URL.Query().Get("url"))
 	key := strings.TrimSpace(r.URL.Query().Get("key"))
+	title := strings.TrimSpace(r.URL.Query().Get("title"))
+	channel := strings.TrimSpace(r.URL.Query().Get("channel"))
+	duration, _ := strconv.ParseFloat(strings.TrimSpace(r.URL.Query().Get("duration")), 64)
 	if key == "" && rawURL != "" {
 		_, _, normKey, _, ok := media.NormalizeMediaURL(rawURL)
 		if ok {
 			key = normKey
 		}
 	}
-	if key == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "informe ?url= ou ?key="})
+	if key == "" && title == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "informe ?url=, ?key= ou ?title="})
 		return
 	}
+	ident := media.ParseSongIdentity(title, channel)
 	userID := userIDFromContext(r.Context())
-	track, found, err := s.mediaStore.GetMediaTrack(r.Context(), userID, key)
-	if err != nil {
-		writeError(w, err)
-		return
+	if key != "" {
+		track, found, err := s.mediaStore.GetMediaTrack(r.Context(), userID, key)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		if found {
+			writeJSON(w, http.StatusOK, map[string]any{
+				"found":      true,
+				"match_type": "exact",
+				"track":      track,
+				"identity":   ident,
+			})
+			return
+		}
 	}
-	if !found {
-		writeJSON(w, http.StatusOK, map[string]any{"found": false, "track_key": key})
-		return
+
+	if title != "" {
+		if allTracks, err := s.mediaStore.ListMediaTracks(r.Context(), userID); err == nil {
+			if matched, matchType, sameVer, note := media.MatchSavedTrack(allTracks, title, channel, duration); matched != nil {
+				writeJSON(w, http.StatusOK, map[string]any{
+					"found":         false,
+					"match_type":    matchType,
+					"same_version":  sameVer,
+					"match_note":    note,
+					"matched_track": matched,
+					"track_key":     key,
+					"identity":      ident,
+				})
+				return
+			}
+		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"found": true, "track": track})
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"found":      false,
+		"match_type": "none",
+		"track_key":  key,
+		"identity":   ident,
+	})
 }
 
 func (s *Server) handleMediaTrackGetAPI(w http.ResponseWriter, r *http.Request) {

@@ -140,23 +140,40 @@
     return extractSentenceContext(fullText, globalOffset);
   }
 
+  function isDomainIgnored() {
+    const raw = String(state.settings?.ignoredDomains || "").trim();
+    if (!raw) return false;
+    const host = (location.hostname || "").toLowerCase();
+    return raw
+      .split(/[\n,;]+/)
+      .map((s) => s.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, ""))
+      .filter(Boolean)
+      .some((d) => host === d || host.endsWith("." + d));
+  }
+
   async function onMouseMove(e) {
     lastClientX = e.clientX;
     lastClientY = e.clientY;
 
-    if (!state.settings.enabled || state.isPinned) return;
+    if (!state.settings.enabled || state.tabPaused || state.isPinned) return;
     if (state.settings.requireShift && !e.shiftKey) return;
 
+    const isFollow = state.settings.popupMode !== "classic";
     const target = e.target;
-    if (target && target.closest && target.closest(`#${ROOT_ID}`)) {
+    if (!isFollow && target && target.closest && target.closest(`#${ROOT_ID}`)) {
       return;
     }
 
+    if (isFollow && state.cardEl && !state.cardEl.classList.contains("hidden")) {
+      ext.popup.positionPopup(lastClientX, lastClientY);
+    }
+
+    const delay = Math.max(20, Math.min(350, Number(state.settings.hoverDelayMs) || 45));
     clearTimeout(hoverTimer);
     hoverTimer = setTimeout(async () => {
       const hit = getCaretTextPoint(lastClientX, lastClientY);
       if (!hit) {
-        if (!state.isMouseOverPopup) ext.popup.scheduleHide(200);
+        if (!state.isMouseOverPopup) ext.popup.scheduleHide(isFollow ? 140 : 200);
         return;
       }
 
@@ -166,6 +183,7 @@
 
       const qKey = `${cursorRune}|${sentence}`;
       if (qKey === state.lastQueryKey && state.cardEl && !state.cardEl.classList.contains("hidden")) {
+        if (isFollow) ext.popup.positionPopup(lastClientX, lastClientY);
         return;
       }
       state.lastQueryKey = qKey;
@@ -178,11 +196,13 @@
       }
 
       state.currentAnalyze = resp.data;
+      state.altSenseActive = false;
+      state.regInfoOpen = false;
       state.expandedStrokesChar = "";
       state.selectedHanziIndex = findHoveredHanziIndex(state.currentAnalyze?.active_token);
       ext.popup.renderPopup();
       ext.popup.positionPopup(lastClientX, lastClientY);
-    }, 45);
+    }, delay);
   }
 
   function findHoveredHanziIndex(token) {
@@ -217,6 +237,18 @@
       ext.popup.renderPopup();
       return;
     }
+    if (action === "toggle-alt-sense") {
+      state.altSenseActive = !state.altSenseActive;
+      ext.popup.renderPopup();
+      ext.popup.positionPopup(lastClientX, lastClientY);
+      return;
+    }
+    if (action === "toggle-reg-info") {
+      state.regInfoOpen = !state.regInfoOpen;
+      ext.popup.renderPopup();
+      ext.popup.positionPopup(lastClientX, lastClientY);
+      return;
+    }
     if (action === "select-hanzi") {
       state.selectedHanziIndex = Number(btn.dataset.idx) || 0;
       state.expandedStrokesChar = "";
@@ -236,6 +268,8 @@
       const resp = await sendMsg({ type: "ANALYZE", text: sentence, cursor });
       if (resp.ok && resp.data) {
         state.currentAnalyze = resp.data;
+        state.altSenseActive = false;
+        state.regInfoOpen = false;
         state.selectedHanziIndex = findHoveredHanziIndex(resp.data.active_token);
         state.expandedStrokesChar = "";
         ext.popup.renderPopup();
@@ -498,9 +532,94 @@
   // Initialization & Event Listeners
   // ============================================================================
 
-  document.addEventListener("mousemove", onMouseMove, { passive: true });
+  let lastXrayActiveMode = "grammar";
+  let toastEl = null;
+  let toastTimer = null;
+
+  function showTabToast(text) {
+    try {
+      if (!toastEl || !toastEl.isConnected) {
+        toastEl = document.createElement("div");
+        toastEl.id = "mlab-tab-toast";
+        toastEl.style.cssText = [
+          "position:fixed",
+          "top:16px",
+          "right:16px",
+          "z-index:2147483647",
+          "background:rgba(15,23,42,0.95)",
+          "border:1px solid rgba(251,191,36,0.55)",
+          "color:#fef3c7",
+          "padding:7px 12px",
+          "border-radius:999px",
+          "font:600 12px/1.2 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif",
+          "box-shadow:0 8px 24px rgba(0,0,0,0.45)",
+          "pointer-events:none",
+          "transition:opacity 0.2s ease",
+        ].join(";");
+        document.documentElement.appendChild(toastEl);
+      }
+      toastEl.textContent = text;
+      toastEl.style.opacity = "1";
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        if (toastEl) toastEl.style.opacity = "0";
+      }, 1700);
+    } catch {}
+  }
+
+  function syncXrayBodyClasses() {
+    const s = state.settings || {};
+    document.documentElement.classList.toggle("mlab-xr-subtle", s.xrayStyle !== "highlight");
+    document.documentElement.classList.toggle("mlab-xr-hide-known", s.xrayHideKnown !== false);
+  }
+
+  function setTabPaused(paused, announce = false) {
+    state.tabPaused = Boolean(paused);
+    if (state.tabPaused) {
+      ext.popup.hidePopup();
+      ext.popup.hideSelectionPill?.();
+      ext.xray.clearPageXRay();
+      ext.mediaOcr?.setTabPaused?.(true);
+      sendMsg({ type: "SET_TAB_BADGE", kind: "paused" });
+      if (announce) showTabToast("Mandarim Lab pausado nesta aba (Alt+M para voltar)");
+    } else {
+      ext.mediaOcr?.setTabPaused?.(false);
+      sendMsg({ type: "SET_TAB_BADGE", kind: "clear" });
+      ext.mediaOcr?.syncBadge?.();
+      if (state.settings.enabled && state.settings.xrayMode !== "off") {
+        ext.xray.applyPageXRay(true);
+      }
+      if (announce) showTabToast("Mandarim Lab ativo nesta aba");
+    }
+  }
+  ext.setTabPaused = setTabPaused;
+
+  async function toggleXrayQuick() {
+    if (state.tabPaused) {
+      setTabPaused(false, true);
+      return;
+    }
+    const cur = state.settings.xrayMode || "off";
+    if (cur !== "off") lastXrayActiveMode = cur;
+    const next = cur === "off" ? (lastXrayActiveMode || "grammar") : "off";
+    state.settings.xrayMode = next;
+    await sendMsg({ type: "UPDATE_SETTINGS", settings: { xrayMode: next } });
+    if (next === "off") {
+      ext.xray.clearPageXRay();
+      showTabToast("Raio-X desligado (Alt+X para ligar)");
+    } else {
+      ext.xray.applyPageXRay(true);
+      showTabToast(`Raio-X ligado: ${next === "grammar" ? "Gramática" : "SRS"} (Alt+X)`);
+    }
+  }
+  ext.toggleXrayQuick = toggleXrayQuick;
+
+  document.addEventListener("mousemove", (e) => {
+    if (state.tabPaused) return;
+    onMouseMove(e);
+  }, { passive: true });
   document.addEventListener("mouseup", (e) => {
-    if (!state.settings.enabled) return;
+    if (!state.settings.enabled || state.tabPaused || state.settings.selectionPillEnabled === false) return;
     if (e.target?.closest?.(`#${ROOT_ID}`) || e.target?.closest?.("#mandarim-lab-media-ocr-host")) return;
     setTimeout(() => {
       const sel = window.getSelection();
@@ -515,6 +634,65 @@
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       ext.popup.hidePopup();
+      return;
+    }
+    const tag = e.target?.tagName;
+    const isTyping = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || e.target?.isContentEditable;
+    if (!isTyping && state.isPinned && state.cardEl && !state.cardEl.classList.contains("hidden")) {
+      const k = (e.key || "").toLowerCase();
+      if (e.key === "Tab" || k === "g") {
+        const word = state.currentAnalyze?.active_token?.word;
+        const hasAlt = Boolean(word?.lex_meta?.alt_sense_pt?.length);
+        const hasBadge = Boolean(word?.primary_badge);
+        if (hasAlt || hasBadge) {
+          e.preventDefault();
+          if (hasAlt) state.altSenseActive = !state.altSenseActive;
+          else state.regInfoOpen = !state.regInfoOpen;
+          ext.popup.renderPopup();
+          ext.popup.positionPopup(lastClientX, lastClientY);
+          return;
+        }
+      }
+    }
+    // Tecla configurável para travar/destravar o popup enquanto acompanha o mouse!
+    if (!isTyping && state.settings.popupMode !== "classic" && state.cardEl && !state.cardEl.classList.contains("hidden")) {
+      const lockKey = state.settings.popupLockKey || "Shift";
+      const matchLock =
+        (lockKey === "Space" && e.code === "Space") ||
+        (lockKey === "Shift" && e.key === "Shift") ||
+        (lockKey === "Alt" && e.key === "Alt") ||
+        (lockKey === "Control" && e.key === "Control");
+      if (matchLock && !e.repeat) {
+        if (lockKey === "Space") e.preventDefault();
+        state.isPinned = !state.isPinned;
+        ext.popup.renderPopup();
+        ext.popup.positionPopup(lastClientX, lastClientY);
+        showTabToast(state.isPinned ? "Popup travado — Esc solta" : "Popup seguindo o mouse");
+        return;
+      }
+    }
+    if (isTyping) return;
+    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+      const k = (e.key || "").toLowerCase();
+      if (k === "m") {
+        e.preventDefault();
+        setTabPaused(!state.tabPaused, true);
+      } else if (k === "x") {
+        e.preventDefault();
+        toggleXrayQuick();
+      } else if (k === "l") {
+        if (ext.mediaOcr?.isVideoHost?.()) {
+          e.preventDefault();
+          const shown = ext.mediaOcr.toggleVideoBar?.();
+          showTabToast(shown ? "Legenda do vídeo visível (Alt+L)" : "Legenda do vídeo oculta (Alt+L)");
+        }
+      } else if (k === "s") {
+        if (ext.mediaOcr?.isVideoHost?.()) {
+          e.preventDefault();
+          const open = ext.mediaOcr.toggleSidebar?.();
+          showTabToast(open ? "Lista lateral aberta (Alt+S)" : "Lista lateral fechada (Alt+S)");
+        }
+      }
     }
   });
   document.addEventListener("mousedown", (e) => {
@@ -528,6 +706,36 @@
 
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     void sender;
+    if (msg?.type === "GET_TAB_STATE") {
+      sendResponse({
+        ok: true,
+        tabPaused: Boolean(state.tabPaused),
+        xrayMode: state.settings.xrayMode || "off",
+        hasVideo: Boolean(ext.mediaOcr?.hasActiveVideo?.()),
+        barHidden: Boolean(ext.mediaOcr?.isBarHidden?.()),
+        sidebarOpen: Boolean(ext.mediaOcr?.isSidebarOpen?.()),
+      });
+      return true;
+    }
+    if (msg?.type === "TOGGLE_VIDEO_SIDEBAR") {
+      const open = ext.mediaOcr?.toggleSidebar?.();
+      sendResponse({ ok: true, open: Boolean(open) });
+      return true;
+    }
+    if (msg?.type === "SET_TAB_PAUSED") {
+      setTabPaused(Boolean(msg.paused), true);
+      sendResponse({ ok: true, tabPaused: Boolean(state.tabPaused) });
+      return true;
+    }
+    if (msg?.type === "TOGGLE_XRAY_QUICK") {
+      toggleXrayQuick().then(() => sendResponse({ ok: true, xrayMode: state.settings.xrayMode }));
+      return true;
+    }
+    if (msg?.type === "TOGGLE_VIDEO_BAR") {
+      const shown = ext.mediaOcr?.toggleVideoBar?.();
+      sendResponse({ ok: true, shown: Boolean(shown) });
+      return true;
+    }
     if (msg?.type === "EXTRACT_PAGE_TEXT") {
       // Strictly runs only when the user explicitly clicks the preview button in the extension popup.
       const mainEl = document.querySelector("main, article, [role='main']") || document.body;
@@ -540,9 +748,14 @@
       const prevSpacing = state.settings.xraySpacing;
       const prevEnabled = state.settings.enabled;
       const prevBackend = state.settings.backendMode;
+      const prevLongOnly = state.settings.xrayLongTextOnly;
       state.settings = { ...state.settings, ...msg.settings };
+      syncXrayBodyClasses();
+      if (state.settings.xrayMode && state.settings.xrayMode !== "off") {
+        lastXrayActiveMode = state.settings.xrayMode;
+      }
       ext.mediaOcr?.syncSettings(state.settings);
-      if (!state.settings.enabled) {
+      if (!state.settings.enabled || state.tabPaused) {
         ext.popup.hidePopup();
         ext.xray.clearPageXRay();
         return;
@@ -551,14 +764,15 @@
         prevMode !== state.settings.xrayMode ||
         prevSpacing !== state.settings.xraySpacing ||
         prevEnabled !== state.settings.enabled ||
-        prevBackend !== state.settings.backendMode
+        prevBackend !== state.settings.backendMode ||
+        prevLongOnly !== state.settings.xrayLongTextOnly
       ) {
         ext.xray.applyPageXRay(true);
       } else {
         ext.xray.renderFloatingLegend();
       }
     } else if (msg?.type === "REFRESH_HIGHLIGHTS") {
-      ext.xray.applyPageXRay(true);
+      if (!state.tabPaused) ext.xray.applyPageXRay(true);
     }
   });
 
@@ -566,11 +780,16 @@
     if (resp.ok && resp.settings) {
       state.settings = { ...state.settings, ...resp.settings };
     }
+    syncXrayBodyClasses();
+    if (isDomainIgnored()) {
+      state.tabPaused = true;
+      sendMsg({ type: "SET_TAB_BADGE", kind: "paused" });
+    }
     ext.mediaOcr?.syncSettings(state.settings);
     if (document.body) {
       observer.observe(document.body, { childList: true, subtree: true });
     }
-    if (state.settings.enabled && state.settings.xrayMode !== "off") {
+    if (state.settings.enabled && !state.tabPaused && state.settings.xrayMode !== "off") {
       ext.xray.applyPageXRay(false);
     }
   });

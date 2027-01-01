@@ -12,120 +12,46 @@
         <img src="../icons/icon48.png" alt="Mandarim Lab" width="22" height="22" />
         <div>
           <h1>Mandarim Lab</h1>
-          <span class="sub">Hanzi-First Reader &amp; Raio-X</span>
+          <span class="sub">Leitor Hanzi-First &amp; Vídeos</span>
         </div>
       </div>
-      <span id="health-pill" class="pill offline">Verificando...</span>
+      <span id="health-pill" class="pill offline">...</span>
     </header>
 
-    <section id="health-stats" class="stats-bar">
-      Conectando...
-    </section>
-
-    <section class="card">
-      <div class="xray-head">
-        <strong>Modo de Conexão (Híbrido)</strong>
-        <small>Alterne entre seu PC local ou Supabase Nuvem a qualquer momento</small>
-      </div>
-      <div class="seg-group" role="group" aria-label="Modo de conexão">
-        <button id="btn-mode-local" class="seg-btn active" type="button">🖥 PC Local</button>
-        <button id="btn-mode-cloud" class="seg-btn" type="button">☁ Nuvem (Pages)</button>
-      </div>
-
-      <div id="local-config-box" style="margin-top: 8px;">
-        <label class="field-label" for="opt-api-url">URL da API Go local</label>
-        <div class="url-row">
-          <input type="url" id="opt-api-url" placeholder="http://localhost:18760" />
-          <button id="btn-save-url" class="btn-primary" type="button">Salvar</button>
-        </div>
-      </div>
-
-      <div id="cloud-config-box" class="hidden" style="margin-top: 8px;">
-        <div id="cloud-auth-status" class="cloud-status">Não conectado à nuvem.</div>
-        <label class="field-label" for="opt-supabase-url">SUPABASE_URL</label>
-        <input type="url" id="opt-supabase-url" class="input-full" placeholder="https://xxxxx.supabase.co" />
-        <label class="field-label" for="opt-supabase-key" style="margin-top: 6px;">SUPABASE_ANON_KEY</label>
-        <input type="password" id="opt-supabase-key" class="input-full" placeholder="eyJ..." />
-        <label class="field-label" for="opt-pwa-url" style="margin-top: 6px;">URL do Web PWA (GitHub Pages)</label>
-        <input type="url" id="opt-pwa-url" class="input-full" placeholder="https://doctorsaria.github.io/mandarim-lab/" />
-
-        <div id="cloud-login-fields" style="margin-top: 8px;">
-          <label class="field-label" for="opt-cloud-email">E-mail Supabase</label>
-          <input type="email" id="opt-cloud-email" class="input-full" placeholder="seu@email.com" />
-          <label class="field-label" for="opt-cloud-pass" style="margin-top: 6px;">Senha</label>
-          <input type="password" id="opt-cloud-pass" class="input-full" placeholder="••••••••" />
-          <button id="btn-cloud-signin" class="btn-primary" style="width:100%;margin-top:8px;" type="button">Entrar na Nuvem</button>
-        </div>
-        <div id="cloud-signed-actions" class="hidden" style="margin-top: 8px;">
-          <button id="btn-cloud-signout" class="btn-secondary" type="button">Sair da Nuvem</button>
-        </div>
+    <section class="card quick-tab-card">
+      <label class="toggle-row" style="padding: 2px 0;">
+        <span>
+          <strong>Ativo nesta aba <kbd style="font-size:9.5px;color:#fde68a;">Alt+M</kbd></strong>
+          <small id="tab-status-line">Pausa só esta aba sem afetar as outras</small>
+        </span>
+        <input type="checkbox" id="opt-tab-active" checked />
+      </label>
+      <div class="quick-pills" style="grid-template-columns: 1fr 1fr 1fr;">
+        <button id="btn-quick-xray" class="qpill" type="button" title="Ligar/desligar cores na página (Alt+X)">
+          <span>🔬 Raio-X</span>
+        </button>
+        <button id="btn-quick-bar" class="qpill" type="button" title="Mostrar/ocultar legenda (Alt+L)">
+          <span>💬 Legenda</span>
+        </button>
+        <button id="btn-quick-sidebar" class="qpill" type="button" title="Abrir/fechar lista da letra (Alt+S)">
+          <span>📋 Lista</span>
+        </button>
       </div>
     </section>
 
     <section class="card">
       <div class="xray-head">
-        <strong>Modo Raio-X na Página</strong>
-        <small>Separa palavras e colore o texto chinês</small>
+        <strong>Modo rápido</strong>
       </div>
-      <select id="opt-xray-mode" class="select-full">
-        <option value="grammar">Gramática (Sujeito / Verbo / Partícula / Subst.)</option>
-        <option value="srs">Meu Progresso SRS (Estudados vs Novos)</option>
-        <option value="off">Desligado (Apenas Hover Popup)</option>
+      <div class="seg-group" role="group" aria-label="Modo do Popup" style="margin-bottom: 6px;">
+        <button id="btn-pop-follow" class="seg-btn" type="button" title="Acompanha o mouse sem bloquear a linha">🧲 Seguir mouse</button>
+        <button id="btn-pop-classic" class="seg-btn" type="button" title="Popup fixo perto da palavra">🪟 Clássico</button>
+      </div>
+      <select id="opt-xray-mode" class="select-full" aria-label="Modo Raio-X">
+        <option value="grammar">Raio-X: Gramática (Suj / Verbo / Part.)</option>
+        <option value="srs">Raio-X: Meu SRS (Estudados vs Novos)</option>
+        <option value="off">Raio-X: Desligado (Só hover)</option>
       </select>
-
-      <div id="xray-legend-preview" class="legend-grid"></div>
-
-      <label class="toggle-row" style="margin-top: 4px;">
-        <span>
-          <strong>Separar palavras com espaço</strong>
-          <small>Cria micro-espaços entre palavras segmentadas</small>
-        </span>
-        <input type="checkbox" id="opt-xray-spacing" />
-      </label>
-
-      <button id="btn-refresh-hl" class="btn-secondary" type="button">Reaplicar Raio-X nesta aba</button>
-    </section>
-
-    <section class="card">
-      <label class="toggle-row">
-        <span>
-          <strong>Leitor Hover ativo</strong>
-          <small>Atalho: Alt+Shift+M</small>
-        </span>
-        <input type="checkbox" id="opt-enabled" />
-      </label>
-
-      <label class="toggle-row">
-        <span>
-          <strong>Exigir tecla Shift no Hover</strong>
-          <small>Só abre o popup enquanto segurar Shift</small>
-        </span>
-        <input type="checkbox" id="opt-shift" />
-      </label>
-
-      <label class="toggle-row">
-        <span>
-          <strong>Mostrar Zhuyin</strong>
-          <small>Exibir Bopomofo junto ao Pinyin</small>
-        </span>
-        <input type="checkbox" id="opt-zhuyin" />
-      </label>
-
-      <label class="toggle-row">
-        <span>
-          <strong>Modo OCR (Imagens &amp; Vídeos)</strong>
-          <small>Barra flutuante para ler tela/recorte (usa API+sidecar local)</small>
-        </span>
-        <input type="checkbox" id="opt-ocr-mode" />
-      </label>
-
-      <label class="toggle-row">
-        <span>
-          <strong>Estúdio de Vídeos (YouTube / Bilibili)</strong>
-          <small>Legendas clicáveis estilo Language Reactor + IA para músicas</small>
-        </span>
-        <input type="checkbox" id="opt-yt-captions" />
-      </label>
     </section>
 
     <section class="card">
@@ -133,25 +59,20 @@
         <strong>🎵 Músicas &amp; Vídeos Salvos</strong>
         <small id="saved-media-count">Carregando...</small>
       </div>
-      <div id="saved-media-list" style="display:grid; gap:4px; margin:6px 0;"></div>
-      <button id="btn-open-media-lib" class="btn-secondary" type="button">Abrir Biblioteca de Músicas &amp; Vídeos ↗</button>
+      <div id="saved-media-list" class="media-list"></div>
+      <button id="btn-open-media-lib" class="btn-secondary" type="button">Abrir Biblioteca Completa ↗</button>
+    </section>
+
+    <section class="card" style="padding: 8px 10px;">
+      <button id="btn-open-options" class="btn-primary" style="width:100%;" type="button">⚙️ Configurações Avançadas (Visual, Vídeo, OCR) ↗</button>
     </section>
 
     <footer class="ftr">
-      <button id="btn-open-tutor" class="btn-primary" style="width:100%; margin-bottom:6px;" type="button">🤖 Abrir Tutor AI (Gemini) ↗</button>
-      <div id="tutor-privacy-box" class="card" style="margin:0 0 8px; padding:7px 8px;">
-        <div class="xray-head">
-          <strong>🔒 Envio explícito da página</strong>
-          <small id="tutor-status-line">Verificando Tutor AI…</small>
-        </div>
-        <button id="btn-extract-page" class="btn-secondary" style="margin-top:4px;" type="button">📄 Pré-visualizar texto principal da aba</button>
-        <div id="page-confirm-box" class="hidden" style="margin-top:6px;">
-          <div id="page-confirm-info" class="cloud-status"></div>
-          <button id="btn-confirm-send-page" class="btn-primary" style="width:100%;" type="button">Confirmar envio ao Tutor ↗</button>
-        </div>
+      <div class="ftr-row" style="grid-template-columns: 1fr 1fr 1fr;">
+        <button id="btn-open-tutor" class="btn-secondary" type="button">🤖 Tutor</button>
+        <button id="btn-open-srs" class="btn-srs" type="button">Web SRS</button>
+        <button id="btn-open-pwa" class="btn-secondary" type="button">PWA</button>
       </div>
-      <button id="btn-open-srs" class="btn-srs" type="button">Abrir Mandarim Lab Web SRS ↗</button>
-      <button id="btn-open-pwa" class="btn-secondary" type="button">Abrir PWA (GitHub Pages) ↗</button>
     </footer>
 
     <script src="popup.js"></script>

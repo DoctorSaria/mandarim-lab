@@ -32,7 +32,9 @@ wasm: ## Compila o motor FSRS 6 em Go para WebAssembly (PWA standalone apps/pwa/
 	GOOS=js GOARCH=wasm go build -ldflags="-s -w" -o apps/pwa/wasm/fsrs.wasm ./cmd/wasm
 
 pwa-build: wasm ## Prepara o diretório estático apps/pwa/ para teste ou deploy no GitHub Pages
+	@mkdir -p apps/pwa/data
 	@cp web/static/js/audio.js web/static/js/gamepad.js web/static/js/pleco_context.js apps/pwa/js/
+	@cp internal/dictionary/data/extra_lexicon.json apps/pwa/data/extra_lexicon.json
 	@if [ ! -f apps/pwa/config.js ]; then cp apps/pwa/config.example.js apps/pwa/config.js; fi
 	@echo "[pwa-build] apps/pwa/ pronto para deploy ou preview."
 

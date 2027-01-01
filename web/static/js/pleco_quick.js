@@ -495,6 +495,20 @@ import { bindPlecoContext, plecoContext, renderPlecoContext } from "./pleco_cont
           closeOverlay();
         }
       }
+
+      // Tecla G (fora de inputs) alterna duplo sentido no verbete aberto!
+      const tag = e.target?.tagName;
+      const isTyping = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || e.target?.isContentEditable;
+      if (!isTyping && !e.ctrlKey && !e.altKey && !e.metaKey && (e.key || "").toLowerCase() === "g") {
+        const scope = isOverlayOpen()
+          ? document.getElementById("pleco-overlay-body")
+          : document.getElementById("dict-detail");
+        const swapBtn = scope?.querySelector("[data-alt-swap-btn]");
+        if (swapBtn) {
+          e.preventDefault();
+          swapBtn.click();
+        }
+      }
     },
     true
   );
@@ -502,6 +516,25 @@ import { bindPlecoContext, plecoContext, renderPlecoContext } from "./pleco_cont
   document.addEventListener("click", (e) => {
     const target = e.target;
     if (!target) return;
+
+    const altSwap = target.closest("[data-alt-swap-btn]");
+    if (altSwap) {
+      e.preventDefault();
+      const wrap = altSwap.closest("[data-alt-sense-wrap]");
+      const list = wrap?.querySelector("[data-alt-sense-list]");
+      const head = wrap?.querySelector("[data-alt-sense-heading]");
+      if (list) {
+        const isAlt = altSwap.classList.toggle("is-alt");
+        const items = (isAlt ? altSwap.dataset.altDefs : altSwap.dataset.mainDefs || "")
+          .split("||")
+          .filter(Boolean);
+        list.innerHTML = items.map((s) => `<li>${esc(s)}</li>`).join("");
+        wrap.classList.toggle("is-alt-active", isAlt);
+        altSwap.textContent = isAlt ? "↺ sentido padrão" : `▸ ${altSwap.dataset.altLabel || "outro sentido"}`;
+        if (head) head.textContent = isAlt ? `Sentido alternativo (${altSwap.dataset.altLabel || "gíria"})` : "Definições";
+      }
+      return;
+    }
 
     const memBtn = target.closest("[data-pleco-mem]");
     if (memBtn) {

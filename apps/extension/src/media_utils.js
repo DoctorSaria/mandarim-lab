@@ -165,16 +165,18 @@
     return parsePlainLyrics(text, durationSec);
   }
 
-  function findActiveCueIndex(cues, currentTime) {
+  function findActiveCueIndex(cues, currentTime, opts = {}) {
     if (!Array.isArray(cues) || !cues.length) return -1;
     const t = Number(currentTime) || 0;
+    const bridgeSec = Number.isFinite(Number(opts.bridgeSec)) ? Math.max(0, Number(opts.bridgeSec)) : 3.5;
+    const holdSec = Number.isFinite(Number(opts.holdSec)) ? Math.max(0, Number(opts.holdSec)) : 2.2;
     let lo = 0;
     let hi = cues.length - 1;
     let candidate = -1;
     while (lo <= hi) {
       const mid = (lo + hi) >> 1;
       const start = Number(cues[mid].start_sec) || 0;
-      if (start <= t + 0.08) {
+      if (start <= t + 0.12) {
         candidate = mid;
         lo = mid + 1;
       } else {
@@ -183,9 +185,42 @@
     }
     if (candidate < 0) return -1;
     const cue = cues[candidate];
-    const end = Number(cue.end_sec) || (Number(cue.start_sec) || 0) + 4.5;
-    if (t <= end + 0.15) return candidate;
-    return -1;
+    const start = Number(cue.start_sec) || 0;
+    const end = Math.max(start + 0.8, Number(cue.end_sec) || start + 4.5);
+    const nextStart = candidate + 1 < cues.length ? Number(cues[candidate + 1].start_sec) : Infinity;
+
+    // Ponte suave: evita piscar/sumir no meio do canto quando o próximo verso está logo ali.
+    if (nextStart - end <= bridgeSec) {
+      return t < nextStart - 0.04 ? candidate : -1;
+    }
+    // Antes de pausas/instrumentais longos, segura +holdSec extras para acompanhar sílabas sustentadas.
+    const holdUntil = Math.min(nextStart - 0.04, end + holdSec);
+    return t <= holdUntil ? candidate : -1;
+  }
+
+  function detectPinyinTone(syllable) {
+    const s = String(syllable || "");
+    if (/[āēīōūǖĀĒĪŌŪǕ]/.test(s)) return 1;
+    if (/[áéíóúǘÁÉÍÓÚǗ]/.test(s)) return 2;
+    if (/[ǎěǐǒǔǚǍĚǏǑǓǙ]/.test(s)) return 3;
+    if (/[àèìòùǜÀÈÌÒÙǛ]/.test(s)) return 4;
+    return 5;
+  }
+
+  function tokenizePinyinTones(pinyin) {
+    const str = String(pinyin || "");
+    if (!str) return [];
+    const parts = str.split(/(\s+)/);
+    const out = [];
+    for (const part of parts) {
+      if (!part) continue;
+      if (/^\s+$/.test(part)) {
+        out.push({ text: part, tone: 0 });
+      } else {
+        out.push({ text: part, tone: detectPinyinTone(part) });
+      }
+    }
+    return out;
   }
 
   function formatTimestamp(sec) {
@@ -231,6 +266,8 @@
     buildTimestampURL,
     hasHanzi,
     shiftCuesOffset,
+    detectPinyinTone,
+    tokenizePinyinTones,
   };
 
   if (root) {

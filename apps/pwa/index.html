@@ -372,13 +372,14 @@
         <div id="pane-dict" class="hidden">
           <div class="card">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
-              <h2 class="card-title" style="margin:0;">Dicionário (Pleco Mobile)</h2>
+              <h2 class="card-title" style="margin:0;">Dicionário Universal</h2>
               <span id="dict-pwa-src" class="badge">Híbrido</span>
             </div>
             <div style="display:flex; gap:6px; flex-wrap:wrap;">
-              <input id="dict-pwa-q" class="input" style="flex:2; min-width:160px;" type="search" placeholder="Hanzi, pinyin (nihao), PT/EN..." />
-              <select id="dict-pwa-hsk" class="input" style="flex:1; min-width:96px;">
+              <input id="dict-pwa-q" class="input" style="flex:2; min-width:160px;" type="search" placeholder="Hanzi, pinyin (nihao), gíria (yyds / 酱紫) ou PT/EN..." />
+              <select id="dict-pwa-hsk" class="input" style="flex:1; min-width:108px;">
                 <option value="0">Todos</option>
+                <option value="-1">Fora do HSK</option>
                 <option value="1">HSK 1</option>
                 <option value="2">HSK 2</option>
                 <option value="3">HSK 3</option>
@@ -388,7 +389,12 @@
                 <option value="7">HSK 7-9</option>
               </select>
               <button id="dict-pwa-search-btn" class="btn btn-primary btn-sm" type="button">🔍</button>
+              <label class="dict-unseen-toggle" title="Mostrar apenas palavras que ainda não estão nos seus cards">
+                <input id="dict-pwa-unseen" type="checkbox" />
+                <span>Só inéditas</span>
+              </label>
             </div>
+            <div id="dict-pwa-reg-chips" class="dict-reg-chips" role="tablist" aria-label="Categorias fora do HSK"></div>
             <div id="dict-pwa-memory" class="pleco-memory-bar" style="margin-top:8px;"></div>
           </div>
           <div id="dict-pwa-detail" class="hidden"></div>

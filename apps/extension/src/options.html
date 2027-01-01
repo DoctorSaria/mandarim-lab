@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mandarim Lab — Configurações da Extensão</title>
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <div class="opt-shell">
+      <nav class="opt-nav" aria-label="Categorias de configuração">
+        <div class="opt-brand">
+          <img src="../icons/icon48.png" alt="Mandarim Lab" width="28" height="28" />
+          <div>
+            <strong>Mandarim Lab</strong>
+            <small>Opções da Extensão</small>
+          </div>
+        </div>
+        <div class="opt-search-wrap">
+          <input id="opt-search" class="opt-search" type="search" placeholder="Buscar opção..." autocomplete="off" />
+        </div>
+        <button class="opt-tab active" data-tab="reader" type="button">📖 Leitura &amp; Popup</button>
+        <button class="opt-tab" data-tab="media" type="button">🎵 Músicas &amp; Vídeos</button>
+        <button class="opt-tab" data-tab="ocr" type="button">📷 OCR Vídeo/Imagem</button>
+        <button class="opt-tab" data-tab="shortcuts" type="button">⌨️ Atalhos &amp; Sites</button>
+        <button class="opt-tab" data-tab="conn" type="button">🔌 Conexão &amp; Conta</button>
+        <div id="save-pill" class="opt-save-pill">✓ Salvo em todas as abas</div>
+      </nav>
+
+      <main class="opt-main">
+        <div class="opt-presets-bar">
+          <span class="opt-presets-label">Perfis rápidos:</span>
+          <button class="opt-preset-btn" data-preset="minimal" type="button">✨ Minimalista</button>
+          <button class="opt-preset-btn" data-preset="intense" type="button">🎓 Estudo Intenso</button>
+          <button class="opt-preset-btn" data-preset="cinema" type="button">🎬 Cinema / Música</button>
+        </div>
+        <div id="opt-search-empty" class="opt-search-empty hidden">Nenhuma opção encontrada para essa busca.</div>
+
+        <!-- Aba 1: Leitura & Popup -->
+        <section class="opt-panel" data-panel="reader">
+          <h1>📖 Leitura de Páginas &amp; Popup 3 Camadas</h1>
+          <p>Personalize como o dicionário acompanha seu mouse, tamanho de fonte, tema e quais camadas aparecem.</p>
+
+          <div class="opt-card">
+            <h2>Comportamento do Hover &amp; Trava</h2>
+            <div class="opt-grid-2">
+              <div class="opt-field">
+                <label for="popupMode">Modo do Popup</label>
+                <select id="popupMode" class="opt-select" data-key="popupMode">
+                  <option value="follow">🧲 Acompanhar o mouse (passar palavra por palavra)</option>
+                  <option value="classic">🪟 Clássico (fica fixo perto da palavra)</option>
+                </select>
+                <small>No modo Acompanhar, o popup não bloqueia o mouse enquanto você arrasta na linha.</small>
+              </div>
+              <div class="opt-field">
+                <label for="popupLockKey">Tecla para travar e ler</label>
+                <select id="popupLockKey" class="opt-select" data-key="popupLockKey">
+                  <option value="Shift">Shift</option>
+                  <option value="Alt">Alt</option>
+                  <option value="Control">Ctrl</option>
+                  <option value="Space">Espaço</option>
+                </select>
+                <small>Aperte enquanto o mouse está na palavra para fixar o popup e clicar nos botões.</small>
+              </div>
+              <div class="opt-field">
+                <label for="popupPlacement">Posição preferida</label>
+                <select id="popupPlacement" class="opt-select" data-key="popupPlacement">
+                  <option value="auto">Automático (abaixo / acima)</option>
+                  <option value="below">Sempre abaixo da linha</option>
+                  <option value="above">Sempre acima da linha</option>
+                </select>
+              </div>
+              <div class="opt-field">
+                <label for="popupOffsetPx">Distância do mouse <span id="val-popupOffsetPx">22px</span></label>
+                <input id="popupOffsetPx" type="range" min="12" max="48" step="2" data-key="popupOffsetPx" data-num="1" />
+              </div>
+              <div class="opt-field">
+                <label for="hoverDelayMs">Atraso do hover <span id="val-hoverDelayMs">45ms</span></label>
+                <input id="hoverDelayMs" type="range" min="20" max="350" step="5" data-key="hoverDelayMs" data-num="1" />
+              </div>
+            </div>
+            <label class="opt-toggle">
+              <span><strong>Popup compacto enquanto segue o mouse</strong><small>Mostra palavra, pinyin, tradução e hanzi clicáveis. Aperte a tecla de trava para expandir tudo.</small></span>
+              <input type="checkbox" data-key="popupCompactFollow" />
+            </label>
+            <label class="opt-toggle">
+              <span><strong>Exigir segurar Shift para abrir popup</strong><small>Útil em páginas cheias de links.</small></span>
+              <input type="checkbox" data-key="requireShift" />
+            </label>
+            <label class="opt-toggle">
+              <span><strong>Mostrar barra flutuante ao selecionar texto</strong><small>Exibe Pleco / Analisar / Estrutura quando você seleciona chinês.</small></span>
+              <input type="checkbox" data-key="selectionPillEnabled" />
+            </label>
+          </div>
+
+          <div class="opt-card">
+            <h2>Aparência &amp; Tamanho do Popup</h2>
+            <div class="opt-grid-2">
+              <div class="opt-field">
+                <label for="popupWidthPx">Largura do popup <span id="val-popupWidthPx">380px</span></label>
+                <input id="popupWidthPx" type="range" min="300" max="480" step="10" data-key="popupWidthPx" data-num="1" />
+              </div>
+              <div class="opt-field">
+                <label for="popupFontScale">Escala da fonte <span id="val-popupFontScale">100%</span></label>
+                <input id="popupFontScale" type="range" min="85" max="135" step="5" data-key="popupFontScale" data-num="1" />
+              </div>
+              <div class="opt-field">
+                <label for="popupOpacity">Opacidade do fundo <span id="val-popupOpacity">96%</span></label>
+                <input id="popupOpacity" type="range" min="75" max="100" step="1" data-key="popupOpacity" data-num="1" />
+              </div>
+              <div class="opt-field">
+                <label for="popupTheme">Tema</label>
+                <select id="popupTheme" class="opt-select" data-key="popupTheme">
+                  <option value="dark">🌙 Escuro</option>
+                  <option value="paper">📜 Papel Quente</option>
+                  <option value="contrast">⚡ Alto Contraste</option>
+                </select>
+              </div>
+            </div>
+            <div class="preview-bg-switch" data-pv-group="popup">
+              <span>Fundo da prévia:</span>
+              <button type="button" class="pv-bg-btn active" data-pv-bg="dark">🌙 Escuro</button>
+              <button type="button" class="pv-bg-btn" data-pv-bg="light">☀️ Claro</button>
+              <button type="button" class="pv-bg-btn" data-pv-bg="video">🎬 Cena Vídeo</button>
+            </div>
+            <div class="preview-box pv-bg-dark" id="preview-box-popup">
+              <div id="preview-popup" class="preview-popup">
+                <div style="font-size:11px;font-weight:700;color:#fbbf24;margin-bottom:4px;">Mandarim Lab · Prévia</div>
+                <div style="display:flex;align-items:baseline;gap:8px;">
+                  <strong style="font-size:1.5em;">狼人</strong>
+                  <span class="tone-2">láng</span> <span class="tone-2">rén</span>
+                </div>
+                <div style="font-size:0.9em;opacity:0.85;margin-top:2px;">werewolf · lobisomem</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="opt-card">
+            <h2>O que aparece no Popup &amp; Raio-X</h2>
+            <div class="opt-grid-2">
+              <div class="opt-field">
+                <label for="xrayStyle">Estilo visual do Raio-X</label>
+                <select id="xrayStyle" class="opt-select" data-key="xrayStyle">
+                  <option value="underline">Sublinhado sutil (sem fundo pesado)</option>
+                  <option value="highlight">Destaque colorido completo</option>
+                </select>
+              </div>
+            </div>
+            <label class="opt-toggle"><span><strong>Ocultar palavras já dominadas no modo SRS</strong><small>Mantém palavras em revisão com a cor normal da página para focar no que é novo.</small></span><input type="checkbox" data-key="xrayHideKnown" /></label>
+            <label class="opt-toggle"><span><strong>Aplicar Raio-X apenas em textos longos</strong><small>Ignora menus, botões e títulos curtos (menos de 12 Hanzi no bloco).</small></span><input type="checkbox" data-key="xrayLongTextOnly" /></label>
+            <label class="opt-toggle"><span><strong>Camada 1 — Hanzi (radical, traços, IDS)</strong></span><input type="checkbox" data-key="showLayerHanzi" /></label>
+            <label class="opt-toggle"><span><strong>Selos de frequência (#rank · %)</strong></span><input type="checkbox" data-key="showFreqBadge" /></label>
+            <label class="opt-toggle"><span><strong>Camada 2 — Palavra no contexto &amp; definições</strong></span><input type="checkbox" data-key="showLayerWord" /></label>
+            <label class="opt-toggle"><span><strong>Camada 3 — Classe gramatical &amp; frase interativa</strong></span><input type="checkbox" data-key="showLayerContext" /></label>
+            <label class="opt-toggle"><span><strong>Barra do Tutor AI (Gemini)</strong></span><input type="checkbox" data-key="showTutorBar" /></label>
+            <label class="opt-toggle"><span><strong>Botões Traduzir &amp; Minerar (+ Card)</strong></span><input type="checkbox" data-key="showMiningButtons" /></label>
+            <label class="opt-toggle"><span><strong>Mostrar Zhuyin (Bopomofo)</strong></span><input type="checkbox" data-key="showZhuyin" /></label>
+            <label class="opt-toggle"><span><strong>Legenda flutuante do Raio-X no canto da tela</strong></span><input type="checkbox" data-key="showFloatingLegend" /></label>
+          </div>
+        </section>
+
+        <!-- Aba 2: Músicas & Vídeos -->
+        <section class="opt-panel hidden" data-panel="media">
+          <h1>🎵 Estúdio de Músicas &amp; Vídeos (YouTube / Bilibili)</h1>
+          <p>Ajuste tamanho da legenda, permanência, cores de tom e como a lista lateral se comporta.</p>
+
+          <div class="opt-card">
+            <h2>Visual da Legenda</h2>
+            <div class="opt-grid-2">
+              <div class="opt-field">
+                <label for="lrFontZhPx">Fonte Chinês <span id="val-lrFontZhPx">20px</span></label>
+                <input id="lrFontZhPx" type="range" min="15" max="34" step="1" data-key="lrFontZhPx" data-num="1" />
+              </div>
+              <div class="opt-field">
+                <label for="lrFontPyPx">Fonte Pinyin <span id="val-lrFontPyPx">13px</span></label>
+                <input id="lrFontPyPx" type="range" min="10" max="22" step="1" data-key="lrFontPyPx" data-num="1" />
+              </div>
+              <div class="opt-field">
+                <label for="lrFontPtPx">Fonte PT-BR <span id="val-lrFontPtPx">13px</span></label>
+                <input id="lrFontPtPx" type="range" min="10" max="22" step="1" data-key="lrFontPtPx" data-num="1" />
+              </div>
+              <div class="opt-field">
+                <label for="lrBarMaxWidthPx">Largura máxima <span id="val-lrBarMaxWidthPx">860px</span></label>
+                <input id="lrBarMaxWidthPx" type="range" min="540" max="1100" step="20" data-key="lrBarMaxWidthPx" data-num="1" />
+              </div>
+              <div class="opt-field">
+                <label for="lrBarOpacity">Opacidade da barra <span id="val-lrBarOpacity">94%</span></label>
+                <input id="lrBarOpacity" type="range" min="60" max="100" step="2" data-key="lrBarOpacity" data-num="1" />
+              </div>
+              <div class="opt-field">
+                <label for="lrBarStyle">Estilo da barra de legenda</label>
+                <select id="lrBarStyle" class="opt-select" data-key="lrBarStyle">
+                  <option value="cinema">🎬 Modo Cinema (sem caixa, botões só no hover)</option>
+                  <option value="glass">🪟 Vidro translúcido (botões só no hover)</option>
+                  <option value="always">📌 Sempre visível (caixa e botões fixos)</option>
+                </select>
+              </div>
+              <div class="opt-field">
+                <label for="lrDockStyle">Estilo do botão flutuante</label>
+                <select id="lrDockStyle" class="opt-select" data-key="lrDockStyle">
+                  <option value="edge">Aba discreta na borda direita</option>
+                  <option value="pill">Barra fixa embaixo à direita</option>
+                  <option value="hidden">Oculto (usar só Alt+S / Alt+L ou popup)</option>
+                </select>
+              </div>
+            </div>
+            <div class="preview-bg-switch" data-pv-group="subbar">
+              <span>Fundo da prévia:</span>
+              <button type="button" class="pv-bg-btn" data-pv-bg="dark">🌙 Escuro</button>
+              <button type="button" class="pv-bg-btn" data-pv-bg="light">☀️ Claro</button>
+              <button type="button" class="pv-bg-btn active" data-pv-bg="video">🎬 Cena Vídeo</button>
+            </div>
+            <div class="preview-box pv-bg-video" id="preview-box-subbar">
+              <div id="preview-subbar" class="preview-subbar">
+                <div id="pv-zh" style="font-weight:700;">望亭台静立</div>
+                <div id="pv-py" style="margin-top:2px;"><span class="tone-4">wàng</span> <span class="tone-2">tíng</span> <span class="tone-2">tái</span> <span class="tone-4">jìng</span> <span class="tone-4">lì</span></div>
+                <div id="pv-pt" style="color:#fef3c7;margin-top:2px;">Observo o pavilhão em silêncio</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="opt-card">
+            <h2>Tempo, Tons &amp; Comportamento</h2>
+            <div class="opt-grid-2">
+              <div class="opt-field">
+                <label for="lrCueHoldSec">Permanência extra antes de pausas <span id="val-lrCueHoldSec">2.2s</span></label>
+                <input id="lrCueHoldSec" type="range" min="0.5" max="5" step="0.1" data-key="lrCueHoldSec" data-num="1" />
+                <small>Segura o verso visível por mais tempo antes de sumir no instrumental.</small>
+              </div>
+              <div class="opt-field">
+                <label for="lrCueBridgeSec">Ponte entre versos seguidos <span id="val-lrCueBridgeSec">3.5s</span></label>
+                <input id="lrCueBridgeSec" type="range" min="0" max="5" step="0.5" data-key="lrCueBridgeSec" data-num="1" />
+                <small>Não deixa a legenda piscar entre linhas próximas.</small>
+              </div>
+            </div>
+            <label class="opt-toggle"><span><strong>Colorir Pinyin por tom</strong><small>1º vermelho · 2º âmbar · 3º verde · 4º azul · neutro cinza.</small></span><input type="checkbox" data-key="lrColoredPinyin" /></label>
+            <label class="opt-toggle"><span><strong>Mostrar Pinyin por padrão</strong></span><input type="checkbox" data-key="lrShowPinyinDefault" /></label>
+            <label class="opt-toggle"><span><strong>Mostrar tradução PT-BR por padrão</strong></span><input type="checkbox" data-key="lrShowPTDefault" /></label>
+            <label class="opt-toggle"><span><strong>Pausar vídeo ao clicar numa palavra da legenda</strong></span><input type="checkbox" data-key="lrAutoPauseOnWordClick" /></label>
+            <label class="opt-toggle"><span><strong>Abrir lista lateral automaticamente em vídeos</strong><small>Você também pode abrir/fechar a qualquer hora com Alt+S.</small></span><input type="checkbox" data-key="lrAutoOpenSidebar" /></label>
+          </div>
+        </section>
+
+        <!-- Aba 3: OCR -->
+        <section class="opt-panel hidden" data-panel="ocr">
+          <h1>📷 OCR de Vídeo &amp; Imagens</h1>
+          <p>Configure a leitura de legendas gravadas na imagem, mangás ou jogos via RapidOCR.</p>
+          <div class="opt-card">
+            <label class="opt-toggle"><span><strong>Mostrar barra OCR na tela</strong><small>Usa o sidecar local RapidOCR (:18766).</small></span><input type="checkbox" data-key="ocrModeEnabled" /></label>
+            <label class="opt-toggle"><span><strong>Traduzir blocos automaticamente</strong></span><input type="checkbox" data-key="ocrAutoTranslate" /></label>
+            <div class="opt-grid-2">
+              <div class="opt-field">
+                <label for="ocrTargetLang">Idioma da tradução OCR</label>
+                <select id="ocrTargetLang" class="opt-select" data-key="ocrTargetLang">
+                  <option value="pt">Português (PT-BR)</option>
+                  <option value="en">Inglês (EN)</option>
+                </select>
+              </div>
+              <div class="opt-field">
+                <label for="ocrFontPx">Tamanho da fonte OCR <span id="val-ocrFontPx">16px</span></label>
+                <input id="ocrFontPx" type="range" min="12" max="24" step="1" data-key="ocrFontPx" data-num="1" />
+              </div>
+              <div class="opt-field">
+                <label for="ocrOpacity">Opacidade das caixas OCR <span id="val-ocrOpacity">90%</span></label>
+                <input id="ocrOpacity" type="range" min="60" max="100" step="2" data-key="ocrOpacity" data-num="1" />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Aba 4: Atalhos & Sites -->
+        <section class="opt-panel hidden" data-panel="shortcuts">
+          <h1>⌨️ Atalhos &amp; Sites Ignorados</h1>
+          <p>Atalhos fáceis de memorizar para ligar/desligar tudo em 1 toque.</p>
+          <div class="opt-card">
+            <table class="kbd-table">
+              <tr><td><kbd>Alt + M</kbd></td><td>Pausar / retomar o Mandarim Lab <strong>só nesta aba</strong></td></tr>
+              <tr><td><kbd>Alt + X</kbd></td><td>Ligar / desligar o <strong>Raio-X</strong> (cores na página)</td></tr>
+              <tr><td><kbd>Alt + L</kbd></td><td>Mostrar / ocultar a <strong>legenda do vídeo</strong> (YouTube/Bilibili)</td></tr>
+              <tr><td><kbd>Alt + S</kbd></td><td>Abrir / fechar a <strong>lista lateral da letra</strong> (YouTube/Bilibili)</td></tr>
+              <tr><td><kbd>Shift</kbd> (configurável)</td><td>Travar / destravar o popup enquanto segue o mouse</td></tr>
+              <tr><td><kbd>Tab</kbd> ou <kbd>G</kbd></td><td>Com popup travado: alterna duplo sentido ou abre nota da tag</td></tr>
+              <tr><td><kbd>A</kbd> / <kbd>S</kbd> / <kbd>D</kbd></td><td>No vídeo: verso anterior / repetir verso / próximo verso</td></tr>
+              <tr><td><kbd>T</kbd></td><td>No vídeo com Sync ativo: carimbar tempo atual na linha</td></tr>
+              <tr><td><kbd>Esc</kbd></td><td>Fechar / soltar popup</td></tr>
+            </table>
+          </div>
+          <div class="opt-card">
+            <h2>Sites Ignorados (pausar automaticamente)</h2>
+            <div class="opt-field">
+              <textarea id="ignoredDomains" class="opt-textarea" data-key="ignoredDomains" placeholder="Um domínio por linha, ex.:&#10;mail.google.com&#10;github.com&#10;docs.google.com"></textarea>
+              <small>Nessas páginas, a extensão inicia pausada automaticamente (você ainda pode ligar com Alt+M se quiser).</small>
+            </div>
+          </div>
+        </section>
+
+        <!-- Aba 5: Conexão & Conta -->
+        <section class="opt-panel hidden" data-panel="conn">
+          <h1>🔌 Conexão, Conta &amp; Restauração</h1>
+          <p>Configure o servidor local Go ou o acesso direto à nuvem Supabase.</p>
+          <div class="opt-card">
+            <div class="opt-grid-2">
+              <div class="opt-field">
+                <label for="backendMode">Modo de conexão</label>
+                <select id="backendMode" class="opt-select" data-key="backendMode">
+                  <option value="local">🖥 PC Local (Mandarim Lab Go)</option>
+                  <option value="cloud">☁ Nuvem (Supabase direto)</option>
+                </select>
+              </div>
+              <div class="opt-field">
+                <label for="apiBaseUrl">URL da API Local</label>
+                <input id="apiBaseUrl" class="opt-input" type="url" data-key="apiBaseUrl" placeholder="http://localhost:18760" />
+              </div>
+              <div class="opt-field">
+                <label for="supabaseUrl">SUPABASE_URL</label>
+                <input id="supabaseUrl" class="opt-input" type="url" data-key="supabaseUrl" placeholder="https://xxxxx.supabase.co" />
+              </div>
+              <div class="opt-field">
+                <label for="pwaUrl">URL do PWA Mobile</label>
+                <input id="pwaUrl" class="opt-input" type="url" data-key="pwaUrl" placeholder="https://doctorsaria.github.io/mandarim-lab/" />
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
+              <button id="btn-reset" class="opt-btn" type="button">↺ Restaurar padrões de leitura e visual</button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+    <script src="options.js"></script>
+  </body>
+</html>

@@ -140,6 +140,8 @@
   }
 
   async function colorizeCJKNodes(rootEl, runVersion) {
+    const longTextOnly = Boolean(state.settings?.xrayLongTextOnly);
+    const BLOCK_SEL = "p, li, td, th, dd, dt, blockquote, article, section, main, h1, h2, h3, h4, h5, h6, div";
     const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT, {
       acceptNode(n) {
         const txt = n.data;
@@ -148,6 +150,11 @@
         if (!p) return NodeFilter.FILTER_REJECT;
         if (SKIP_TAGS.has(p.tagName) || p.isContentEditable) return NodeFilter.FILTER_REJECT;
         if (p.closest(`#${ROOT_ID}`) || p.closest(".mlab-xr")) return NodeFilter.FILTER_REJECT;
+        if (longTextOnly) {
+          const blk = p.closest(BLOCK_SEL) || p;
+          const matches = (blk.textContent || "").match(/[\u3400-\u9fff]/g);
+          if (!matches || matches.length < 12) return NodeFilter.FILTER_REJECT;
+        }
         return NodeFilter.FILTER_ACCEPT;
       },
     });
@@ -241,7 +248,7 @@
     ext.popup.ensureShadowPopup();
     if (!state.legendEl) return;
 
-    if (!state.settings.enabled || state.settings.xrayMode === "off" || state.pageStats.totalHanzi === 0) {
+    if (!state.settings.enabled || state.tabPaused || state.settings.showFloatingLegend === false || state.settings.xrayMode === "off" || state.pageStats.totalHanzi === 0) {
       state.legendEl.classList.add("hidden");
       return;
     }

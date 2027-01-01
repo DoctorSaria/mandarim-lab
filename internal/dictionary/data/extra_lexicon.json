@@ -1,0 +1,4291 @@
+[
+  {
+    "simplified": "yyds",
+    "traditional": "yyds",
+    "pinyin": "yǒng yuǎn de shén",
+    "pinyin_numbered": "yong3 yuan3 de5 shen2",
+    "registers": [
+      "internet"
+    ],
+    "meanings_pt": [
+      "lenda; mito; melhor de todos (G.O.A.T.)"
+    ],
+    "meanings_en": [
+      "GOAT; eternal god (acronym of 永远的神)"
+    ],
+    "ref_standard": "永远的神",
+    "note_pt": "Sigla muito comum em comentários, lives e jogos (vídeos curtos / comentários).",
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "sigla",
+    "origin": "Sigla web",
+    "related": [
+      "666",
+      "绝绝子"
+    ]
+  },
+  {
+    "simplified": "绝绝子",
+    "traditional": "絕絕子",
+    "pinyin": "jué jué zǐ",
+    "pinyin_numbered": "jue2 jue2 zi3",
+    "registers": [
+      "internet",
+      "slang",
+      "dated"
+    ],
+    "meanings_pt": [
+      "incrível demais; absurdo de bom (ou ruim, irônico)"
+    ],
+    "meanings_en": [
+      "amazing; awesome; over-the-top"
+    ],
+    "note_pt": "Pico viral em 2021; hoje é bem datada/irônica.",
+    "layer": 2,
+    "vitality": "datado",
+    "action": "reconhecer",
+    "subtag": "meme_antigo",
+    "era": "~2021"
+  },
+  {
+    "simplified": "破防",
+    "traditional": "破防",
+    "pinyin": "pò fáng",
+    "pinyin_numbered": "po4 fang2",
+    "registers": [
+      "internet"
+    ],
+    "meanings_pt": [
+      "perder a linha; ser atingido em cheio emocionalmente; tiltar"
+    ],
+    "meanings_en": [
+      "to break emotional defense; to be triggered or deeply moved"
+    ],
+    "note_pt": "Veio de jogos (quebrar defesa) e hoje significa ficar emocionado ou irritado.",
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "web_geral",
+    "origin": "Jogos / Web",
+    "related": [
+      "上头",
+      "下头"
+    ]
+  },
+  {
+    "simplified": "躺平",
+    "traditional": "躺平",
+    "pinyin": "tǎng píng",
+    "pinyin_numbered": "tang3 ping2",
+    "registers": [
+      "internet",
+      "slang"
+    ],
+    "meanings_pt": [
+      "largar mão da corrida dos ratos; viver no mínimo sem se matar"
+    ],
+    "meanings_en": [
+      "lying flat; opting out of intense competition"
+    ],
+    "note_pt": "Oposto de 内卷 (competição exaustiva).",
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "web_geral",
+    "origin": "Web",
+    "related": [
+      "内卷",
+      "摆烂"
+    ]
+  },
+  {
+    "simplified": "内卷",
+    "traditional": "內卷",
+    "pinyin": "nèi juǎn",
+    "pinyin_numbered": "nei4 juan3",
+    "registers": [
+      "internet",
+      "slang"
+    ],
+    "meanings_pt": [
+      "competição destrutiva; todos se esforçando cada vez mais pelo mesmo prêmio"
+    ],
+    "meanings_en": [
+      "involution; hyper-competition with diminishing returns"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "web_geral",
+    "origin": "Web",
+    "related": [
+      "躺平",
+      "摆烂"
+    ]
+  },
+  {
+    "simplified": "摆烂",
+    "traditional": "擺爛",
+    "pinyin": "bǎi làn",
+    "pinyin_numbered": "bai3 lan4",
+    "registers": [
+      "internet",
+      "slang"
+    ],
+    "meanings_pt": [
+      "deixar pegar fogo; chutar o balde de vez"
+    ],
+    "meanings_en": [
+      "to let it rot; to give up trying"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "web_geral",
+    "origin": "Jogos / Web",
+    "related": [
+      "躺平",
+      "内卷"
+    ]
+  },
+  {
+    "simplified": "社死",
+    "traditional": "社死",
+    "pinyin": "shè sǐ",
+    "pinyin_numbered": "she4 si3",
+    "registers": [
+      "internet"
+    ],
+    "meanings_pt": [
+      "morte social; passar uma vergonha descomunal em público"
+    ],
+    "meanings_en": [
+      "social death; extreme public embarrassment"
+    ],
+    "ref_standard": "社会性死亡",
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "web_geral",
+    "related": [
+      "社恐",
+      "社牛"
+    ]
+  },
+  {
+    "simplified": "社恐",
+    "traditional": "社恐",
+    "pinyin": "shè kǒng",
+    "pinyin_numbered": "she4 kong3",
+    "registers": [
+      "internet"
+    ],
+    "meanings_pt": [
+      "fobia social; pessoa muito tímida socialmente"
+    ],
+    "meanings_en": [
+      "social anxiety; socially anxious person"
+    ],
+    "ref_standard": "社交恐惧症",
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "web_geral",
+    "related": [
+      "社牛",
+      "社死",
+      "i人"
+    ]
+  },
+  {
+    "simplified": "社牛",
+    "traditional": "社牛",
+    "pinyin": "shè niú",
+    "pinyin_numbered": "she4 niu2",
+    "registers": [
+      "internet"
+    ],
+    "meanings_pt": [
+      "extrovertido extremo; fala com qualquer desconhecido sem vergonha"
+    ],
+    "meanings_en": [
+      "extremely outgoing; social butterfly"
+    ],
+    "ref_standard": "社交牛逼症",
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "web_geral",
+    "related": [
+      "社恐",
+      "社死",
+      "e人"
+    ]
+  },
+  {
+    "simplified": "栓Q",
+    "traditional": "栓Q",
+    "pinyin": "shuān Q",
+    "pinyin_numbered": "shuan1 Q",
+    "registers": [
+      "internet",
+      "typo_variant",
+      "dated"
+    ],
+    "meanings_pt": [
+      "valeu (irônico); 'thank you' zoado"
+    ],
+    "meanings_en": [
+      "thank you (meme/ironic phonetic spelling)"
+    ],
+    "ref_standard": "thank you",
+    "layer": 2,
+    "vitality": "datado",
+    "action": "reconhecer",
+    "subtag": "meme_antigo",
+    "era": "~2022",
+    "origin": "Inglês / Meme",
+    "note_pt": "Pico viral em 2022; perdeu força fora de ironia."
+  },
+  {
+    "simplified": "吃瓜",
+    "traditional": "吃瓜",
+    "pinyin": "chī guā",
+    "pinyin_numbered": "chi1 gua1",
+    "registers": [
+      "internet",
+      "slang"
+    ],
+    "meanings_pt": [
+      "acompanhar fofoca/treta só assistindo (comer pipoca)"
+    ],
+    "meanings_en": [
+      "to watch drama/gossip as a bystander"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "web_geral",
+    "related": [
+      "塌房",
+      "翻车"
+    ]
+  },
+  {
+    "simplified": "嗑CP",
+    "traditional": "嗑CP",
+    "pinyin": "kè C P",
+    "pinyin_numbered": "ke4 C P",
+    "registers": [
+      "internet"
+    ],
+    "meanings_pt": [
+      "shippar um casal (em anime, novel, jogo ou vida real)"
+    ],
+    "meanings_en": [
+      "to ship a couple/pairing"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "acg",
+    "origin": "Inglês / Web"
+  },
+  {
+    "simplified": "双标",
+    "traditional": "雙標",
+    "pinyin": "shuāng biāo",
+    "pinyin_numbered": "shuang1 biao1",
+    "registers": [
+      "internet",
+      "slang"
+    ],
+    "meanings_pt": [
+      "dois pesos e duas medidas; hipocrisia"
+    ],
+    "meanings_en": [
+      "double standards"
+    ],
+    "ref_standard": "双重标准",
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "web_geral"
+  },
+  {
+    "simplified": "凡尔赛",
+    "traditional": "凡爾賽",
+    "pinyin": "fán ěr sài",
+    "pinyin_numbered": "fan2 er3 sai4",
+    "registers": [
+      "internet",
+      "dated"
+    ],
+    "meanings_pt": [
+      "se gabar fingindo reclamar (humblebrag)"
+    ],
+    "meanings_en": [
+      "humblebragging"
+    ],
+    "layer": 2,
+    "vitality": "datado",
+    "action": "reconhecer",
+    "subtag": "meme_antigo",
+    "era": "~2020"
+  },
+  {
+    "simplified": "打工人",
+    "traditional": "打工人",
+    "pinyin": "dǎ gōng rén",
+    "pinyin_numbered": "da3 gong1 ren2",
+    "registers": [
+      "internet",
+      "slang"
+    ],
+    "meanings_pt": [
+      "trabalhador assalariado; CLT (tom autodepreciativo/humorístico)"
+    ],
+    "meanings_en": [
+      "wage slave; working stiff (self-deprecating meme)"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "web_geral",
+    "related": [
+      "摸鱼",
+      "内卷",
+      "躺平"
+    ]
+  },
+  {
+    "simplified": "摸鱼",
+    "traditional": "摸魚",
+    "pinyin": "mō yú",
+    "pinyin_numbered": "mo1 yu2",
+    "registers": [
+      "internet",
+      "slang"
+    ],
+    "meanings_pt": [
+      "enrolar no trabalho; matar tempo no expediente"
+    ],
+    "meanings_en": [
+      "to slack off at work"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "web_geral",
+    "related": [
+      "打工人",
+      "划水"
+    ]
+  },
+  {
+    "simplified": "舔狗",
+    "traditional": "舔狗",
+    "pinyin": "tiǎn gǒu",
+    "pinyin_numbered": "tian3 gou3",
+    "registers": [
+      "internet",
+      "vulgar"
+    ],
+    "meanings_pt": [
+      "gado; pessoa que se humilha correndo atrás de quem não liga"
+    ],
+    "meanings_en": [
+      "simp; bootlicker in romance"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "ofensa",
+    "intensity": "leve",
+    "related": [
+      "海王",
+      "工具人"
+    ]
+  },
+  {
+    "simplified": "工具人",
+    "traditional": "工具人",
+    "pinyin": "gōng jù rén",
+    "pinyin_numbered": "gong1 ju4 ren2",
+    "registers": [
+      "internet",
+      "slang"
+    ],
+    "meanings_pt": [
+      "pessoa usada só por conveniência (estepe, favor)"
+    ],
+    "meanings_en": [
+      "person used as a tool; convenient doormat"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "web_geral",
+    "related": [
+      "舔狗"
+    ]
+  },
+  {
+    "simplified": "直男",
+    "traditional": "直男",
+    "pinyin": "zhí nán",
+    "pinyin_numbered": "zhi2 nan2",
+    "registers": [
+      "internet",
+      "slang"
+    ],
+    "meanings_pt": [
+      "homem hétero; frequentemente 'sem tato/lerdo'"
+    ],
+    "meanings_en": [
+      "straight man; blunt or clueless guy"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "web_geral"
+  },
+  {
+    "simplified": "宅男",
+    "traditional": "宅男",
+    "pinyin": "zhái nán",
+    "pinyin_numbered": "zhai2 nan2",
+    "registers": [
+      "internet"
+    ],
+    "meanings_pt": [
+      "otaku; cara caseiro que vive em jogos/anime"
+    ],
+    "meanings_en": [
+      "homebody; geek/otaku guy"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "acg",
+    "origin": "ACG / Japonês"
+  },
+  {
+    "simplified": "腐女",
+    "traditional": "腐女",
+    "pinyin": "fǔ nǚ",
+    "pinyin_numbered": "fu3 nv3",
+    "registers": [
+      "internet"
+    ],
+    "meanings_pt": [
+      "fujoshi; mulher fã de romance BL/yaoi"
+    ],
+    "meanings_en": [
+      "fujoshi; female fan of boys' love (BL)"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "acg",
+    "origin": "ACG / Japonês"
+  },
+  {
+    "simplified": "小鲜肉",
+    "traditional": "小鮮肉",
+    "pinyin": "xiǎo xiān ròu",
+    "pinyin_numbered": "xiao3 xian1 rou4",
+    "registers": [
+      "internet",
+      "slang",
+      "dated"
+    ],
+    "meanings_pt": [
+      "rapaz jovem, bonito e rostinho delicado (idol)"
+    ],
+    "meanings_en": [
+      "young handsome male idol ('fresh meat')"
+    ],
+    "layer": 2,
+    "vitality": "nicho",
+    "action": "reconhecer",
+    "subtag": "web_geral",
+    "era": "~2015"
+  },
+  {
+    "simplified": "硬核",
+    "traditional": "硬核",
+    "pinyin": "yìng hé",
+    "pinyin_numbered": "ying4 he2",
+    "registers": [
+      "internet"
+    ],
+    "meanings_pt": [
+      "hardcore; raiz; muito difícil ou técnico"
+    ],
+    "meanings_en": [
+      "hardcore; intense"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "web_geral"
+  },
+  {
+    "simplified": "离谱",
+    "traditional": "離譜",
+    "pinyin": "lí pǔ",
+    "pinyin_numbered": "li2 pu3",
+    "registers": [
+      "slang",
+      "internet"
+    ],
+    "meanings_pt": [
+      "absurdo; sem noção; fora da casinha"
+    ],
+    "meanings_en": [
+      "ridiculous; outrageous; way off"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "coloquial"
+  },
+  {
+    "simplified": "真香",
+    "traditional": "真香",
+    "pinyin": "zhēn xiāng",
+    "pinyin_numbered": "zhen1 xiang1",
+    "registers": [
+      "internet"
+    ],
+    "meanings_pt": [
+      "pagar língua e acabar gostando (meme)"
+    ],
+    "meanings_en": [
+      "eating one's words and ending up loving it"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "web_geral",
+    "related": [
+      "翻车",
+      "上头"
+    ]
+  },
+  {
+    "simplified": "杠精",
+    "traditional": "槓精",
+    "pinyin": "gàng jīng",
+    "pinyin_numbered": "gang4 jing1",
+    "registers": [
+      "internet",
+      "slang"
+    ],
+    "meanings_pt": [
+      "pessoa do contra que só discute por implicância"
+    ],
+    "meanings_en": [
+      "contrarian troll who argues for the sake of it"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "web_geral"
+  },
+  {
+    "simplified": "键盘侠",
+    "traditional": "鍵盤俠",
+    "pinyin": "jiàn pán xiá",
+    "pinyin_numbered": "jian4 pan2 xia2",
+    "registers": [
+      "internet"
+    ],
+    "meanings_pt": [
+      "valentão de teclado; guerreiro da internet"
+    ],
+    "meanings_en": [
+      "keyboard warrior"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "web_geral"
+  },
+  {
+    "simplified": "喷子",
+    "traditional": "噴子",
+    "pinyin": "pēn zi",
+    "pinyin_numbered": "pen1 zi5",
+    "registers": [
+      "internet",
+      "vulgar"
+    ],
+    "meanings_pt": [
+      "hater; comentarista tóxico que só xinga"
+    ],
+    "meanings_en": [
+      "flamer; toxic online hater"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "ofensa",
+    "intensity": "leve"
+  },
+  {
+    "simplified": "拉黑",
+    "traditional": "拉黑",
+    "pinyin": "lā hēi",
+    "pinyin_numbered": "la1 hei1",
+    "registers": [
+      "internet",
+      "slang"
+    ],
+    "meanings_pt": [
+      "bloquear alguém nas redes / colocar na lista negra"
+    ],
+    "meanings_en": [
+      "to block/blacklist someone"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "web_geral"
+  },
+  {
+    "simplified": "种草",
+    "traditional": "種草",
+    "pinyin": "zhòng cǎo",
+    "pinyin_numbered": "zhong3 cao3",
+    "registers": [
+      "internet"
+    ],
+    "meanings_pt": [
+      "ficar com muita vontade de comprar/testar algo (ou influenciar alguém)"
+    ],
+    "meanings_en": [
+      "to tempt/recommend someone into wanting a product"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "web_geral",
+    "related": [
+      "拔草",
+      "安利"
+    ]
+  },
+  {
+    "simplified": "拔草",
+    "traditional": "拔草",
+    "pinyin": "bá cǎo",
+    "pinyin_numbered": "ba2 cao3",
+    "registers": [
+      "internet"
+    ],
+    "meanings_pt": [
+      "comprar finalmente o item desejado — ou perder a vontade de vez"
+    ],
+    "meanings_en": [
+      "to buy a wishlisted item or lose interest in it"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "web_geral",
+    "related": [
+      "种草"
+    ]
+  },
+  {
+    "simplified": "安利",
+    "traditional": "安利",
+    "pinyin": "ān lì",
+    "pinyin_numbered": "an1 li4",
+    "registers": [
+      "internet"
+    ],
+    "meanings_pt": [
+      "indicar/evangelizar uma obra, jogo ou música com empolgação"
+    ],
+    "meanings_en": [
+      "to enthusiastically recommend (word-of-mouth recommendation slang)"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "web_geral",
+    "related": [
+      "种草"
+    ]
+  },
+  {
+    "simplified": "入坑",
+    "traditional": "入坑",
+    "pinyin": "rù kēng",
+    "pinyin_numbered": "ru4 keng1",
+    "registers": [
+      "internet"
+    ],
+    "meanings_pt": [
+      "cair no buraco; viciar num fandom, anime ou gacha"
+    ],
+    "meanings_en": [
+      "to get hooked into a hobby/fandom/game"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "jogos",
+    "related": [
+      "退坑"
+    ]
+  },
+  {
+    "simplified": "退坑",
+    "traditional": "退坑",
+    "pinyin": "tuì kēng",
+    "pinyin_numbered": "tui4 keng1",
+    "registers": [
+      "internet"
+    ],
+    "meanings_pt": [
+      "abandonar um jogo, gacha ou fandom"
+    ],
+    "meanings_en": [
+      "to quit a game/fandom"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "jogos",
+    "related": [
+      "入坑"
+    ]
+  },
+  {
+    "simplified": "氪金",
+    "traditional": "氪金",
+    "pinyin": "kè jīn",
+    "pinyin_numbered": "ke4 jin1",
+    "registers": [
+      "internet"
+    ],
+    "meanings_pt": [
+      "gastar dinheiro real em jogo/gacha (whaling)"
+    ],
+    "meanings_en": [
+      "to spend real money in gacha/games"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "jogos",
+    "origin": "Jogos",
+    "related": [
+      "肝帝",
+      "欧皇",
+      "非酋"
+    ]
+  },
+  {
+    "simplified": "肝帝",
+    "traditional": "肝帝",
+    "pinyin": "gān dì",
+    "pinyin_numbered": "gan1 di4",
+    "registers": [
+      "internet"
+    ],
+    "meanings_pt": [
+      "rei do grind/farm; joga até fritar o fígado"
+    ],
+    "meanings_en": [
+      "hardcore grinder in games"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "jogos",
+    "origin": "Jogos",
+    "related": [
+      "氪金"
+    ]
+  },
+  {
+    "simplified": "欧皇",
+    "traditional": "歐皇",
+    "pinyin": "ōu huáng",
+    "pinyin_numbered": "ou1 huang2",
+    "registers": [
+      "internet"
+    ],
+    "meanings_pt": [
+      "sortudo supremo no gacha/RNG"
+    ],
+    "meanings_en": [
+      "extremely lucky player in gacha/RNG"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "jogos",
+    "origin": "Jogos",
+    "related": [
+      "非酋",
+      "氪金"
+    ]
+  },
+  {
+    "simplified": "非酋",
+    "traditional": "非酋",
+    "pinyin": "fēi qiú",
+    "pinyin_numbered": "fei1 qiu2",
+    "registers": [
+      "internet"
+    ],
+    "meanings_pt": [
+      "azarado extremo no gacha/RNG"
+    ],
+    "meanings_en": [
+      "extremely unlucky player in gacha/RNG"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "jogos",
+    "origin": "Jogos",
+    "related": [
+      "欧皇",
+      "氪金"
+    ]
+  },
+  {
+    "simplified": "开黑",
+    "traditional": "開黑",
+    "pinyin": "kāi hēi",
+    "pinyin_numbered": "kai1 hei1",
+    "registers": [
+      "internet"
+    ],
+    "meanings_pt": [
+      "jogar em squad fechada com amigos em call"
+    ],
+    "meanings_en": [
+      "to queue up together with friends in voice chat"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "jogos",
+    "origin": "Jogos"
+  },
+  {
+    "simplified": "划水",
+    "traditional": "划水",
+    "pinyin": "huá shuǐ",
+    "pinyin_numbered": "hua2 shui3",
+    "registers": [
+      "internet",
+      "slang"
+    ],
+    "meanings_pt": [
+      "fazer corpo mole no grupo/partida; deixar os outros carregarem"
+    ],
+    "meanings_en": [
+      "to slack off and let teammates carry"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "jogos",
+    "related": [
+      "摸鱼"
+    ]
+  },
+  {
+    "simplified": "翻车",
+    "traditional": "翻車",
+    "pinyin": "fān chē",
+    "pinyin_numbered": "fan1 che1",
+    "registers": [
+      "internet",
+      "slang"
+    ],
+    "meanings_pt": [
+      "dar muito errado; falhar feio (inclusive cancelamento ou receita)"
+    ],
+    "meanings_en": [
+      "to fail catastrophically; to flop"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "web_geral",
+    "related": [
+      "真香",
+      "塌房",
+      "糊了"
+    ]
+  },
+  {
+    "simplified": "上头",
+    "traditional": "上頭",
+    "pinyin": "shàng tóu",
+    "pinyin_numbered": "shang4 tou2",
+    "registers": [
+      "internet",
+      "slang"
+    ],
+    "meanings_pt": [
+      "ficar completamente fisgado/empolgado/apaixonado na hora"
+    ],
+    "meanings_en": [
+      "to get hooked, swept up, or infatuated"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "web_geral",
+    "related": [
+      "下头",
+      "破防"
+    ]
+  },
+  {
+    "simplified": "下头",
+    "traditional": "下頭",
+    "pinyin": "xià tóu",
+    "pinyin_numbered": "xia4 tou2",
+    "registers": [
+      "internet",
+      "slang"
+    ],
+    "meanings_pt": [
+      "cortar o clima na hora; broxar (sentimento)"
+    ],
+    "meanings_en": [
+      "total turn-off; mood killer"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "web_geral",
+    "related": [
+      "上头",
+      "离谱"
+    ]
+  },
+  {
+    "simplified": "糊了",
+    "traditional": "糊了",
+    "pinyin": "hú le",
+    "pinyin_numbered": "hu2 le5",
+    "registers": [
+      "internet"
+    ],
+    "meanings_pt": [
+      "flopou; caiu no esquecimento (artista/obra)"
+    ],
+    "meanings_en": [
+      "flopped; faded into obscurity"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "web_geral",
+    "related": [
+      "塌房",
+      "翻车"
+    ]
+  },
+  {
+    "simplified": "塌房",
+    "traditional": "塌房",
+    "pinyin": "tā fáng",
+    "pinyin_numbered": "ta1 fang2",
+    "registers": [
+      "internet"
+    ],
+    "meanings_pt": [
+      "quando um ídolo/criador se envolve em escândalo grave"
+    ],
+    "meanings_en": [
+      "celebrity scandal ('the house collapsed')"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "web_geral",
+    "related": [
+      "糊了",
+      "吃瓜"
+    ]
+  },
+  {
+    "simplified": "吃土",
+    "traditional": "吃土",
+    "pinyin": "chī tǔ",
+    "pinyin_numbered": "chi1 tu3",
+    "registers": [
+      "internet",
+      "slang"
+    ],
+    "meanings_pt": [
+      "ficar quebrado sem dinheiro depois de gastar demais"
+    ],
+    "meanings_en": [
+      "to be broke ('eating dirt')"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "web_geral"
+  },
+  {
+    "simplified": "弹幕",
+    "traditional": "彈幕",
+    "pinyin": "dàn mù",
+    "pinyin_numbered": "dan4 mu4",
+    "registers": [
+      "internet"
+    ],
+    "meanings_pt": [
+      "comentários voando na tela do vídeo / bullet hell"
+    ],
+    "meanings_en": [
+      "scrolling on-screen comments (danmaku); bullet hell"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "web_geral"
+  },
+  {
+    "simplified": "二次元",
+    "traditional": "二次元",
+    "pinyin": "èr cì yuán",
+    "pinyin_numbered": "er4 ci4 yuan2",
+    "registers": [
+      "internet"
+    ],
+    "meanings_pt": [
+      "mundo 2D (anime, mangá, jogos, cultura otaku)"
+    ],
+    "meanings_en": [
+      "2D world (anime/manga/ACG subculture)"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "acg",
+    "origin": "ACG / Japonês",
+    "related": [
+      "傲娇",
+      "御姐"
+    ]
+  },
+  {
+    "simplified": "伪娘",
+    "traditional": "偽娘",
+    "pinyin": "wěi niáng",
+    "pinyin_numbered": "wei3 niang2",
+    "registers": [
+      "internet"
+    ],
+    "meanings_pt": [
+      "femboy; rapaz com aparência/visual feminino"
+    ],
+    "meanings_en": [
+      "femboy; male presenting very femininely"
+    ],
+    "note_pt": "Termo de cultura ACG/internet; pode ser neutro/elogio ou zoeira conforme o contexto.",
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "acg",
+    "origin": "ACG / Japonês",
+    "related": [
+      "男娘",
+      "女装大佬",
+      "娘炮"
+    ]
+  },
+  {
+    "simplified": "男娘",
+    "traditional": "男娘",
+    "pinyin": "nán niáng",
+    "pinyin_numbered": "nan2 niang2",
+    "registers": [
+      "internet"
+    ],
+    "meanings_pt": [
+      "femboy (gíria moderna de internet, sinônimo de 伪娘)"
+    ],
+    "meanings_en": [
+      "femboy (modern slang synonym of 伪娘)"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "acg",
+    "origin": "ACG / Web",
+    "related": [
+      "伪娘",
+      "女装大佬"
+    ]
+  },
+  {
+    "simplified": "女装大佬",
+    "traditional": "女裝大佬",
+    "pinyin": "nǚ zhuāng dà lǎo",
+    "pinyin_numbered": "nv3 zhuang1 da4 lao3",
+    "registers": [
+      "internet"
+    ],
+    "meanings_pt": [
+      "cara mestre em crossdressing/cosplay feminino"
+    ],
+    "meanings_en": [
+      "skilled male crossdresser (humorous meme)"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "acg",
+    "origin": "ACG / Web",
+    "related": [
+      "伪娘",
+      "男娘"
+    ]
+  },
+  {
+    "simplified": "傲娇",
+    "traditional": "傲嬌",
+    "pinyin": "ào jiāo",
+    "pinyin_numbered": "ao4 jiao1",
+    "registers": [
+      "internet"
+    ],
+    "meanings_pt": [
+      "tsundere (orgulhoso por fora, carinhoso por dentro)"
+    ],
+    "meanings_en": [
+      "tsundere"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "acg",
+    "origin": "ACG / Japonês",
+    "related": [
+      "病娇",
+      "御姐"
+    ]
+  },
+  {
+    "simplified": "病娇",
+    "traditional": "病嬌",
+    "pinyin": "bìng jiāo",
+    "pinyin_numbered": "bing4 jiao1",
+    "registers": [
+      "internet"
+    ],
+    "meanings_pt": [
+      "yandere (afeto obsessivo/perigoso)"
+    ],
+    "meanings_en": [
+      "yandere"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "acg",
+    "origin": "ACG / Japonês",
+    "related": [
+      "傲娇"
+    ]
+  },
+  {
+    "simplified": "萝莉",
+    "traditional": "蘿莉",
+    "pinyin": "luó lì",
+    "pinyin_numbered": "luo2 li4",
+    "registers": [
+      "internet"
+    ],
+    "meanings_pt": [
+      "loli (arquétipo de anime/ACG)"
+    ],
+    "meanings_en": [
+      "loli (ACG trope)"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "acg",
+    "origin": "ACG / Japonês",
+    "related": [
+      "正太",
+      "御姐"
+    ]
+  },
+  {
+    "simplified": "正太",
+    "traditional": "正太",
+    "pinyin": "zhèng tài",
+    "pinyin_numbered": "zheng4 tai4",
+    "registers": [
+      "internet"
+    ],
+    "meanings_pt": [
+      "shota (arquétipo de garoto em anime/ACG)"
+    ],
+    "meanings_en": [
+      "shota (ACG trope)"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "acg",
+    "origin": "ACG / Japonês",
+    "related": [
+      "萝莉"
+    ]
+  },
+  {
+    "simplified": "御姐",
+    "traditional": "御姐",
+    "pinyin": "yù jiě",
+    "pinyin_numbered": "yu4 jie3",
+    "registers": [
+      "internet"
+    ],
+    "meanings_pt": [
+      "arquétipo de mulher madura, confiante e marcante"
+    ],
+    "meanings_en": [
+      "mature, assertive woman trope (ACG)"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "acg",
+    "origin": "ACG / Japonês",
+    "related": [
+      "萝莉",
+      "傲娇"
+    ]
+  },
+  {
+    "simplified": "白莲花",
+    "traditional": "白蓮花",
+    "pinyin": "bái lián huā",
+    "pinyin_numbered": "bai2 lian2 hua1",
+    "registers": [
+      "internet",
+      "slang"
+    ],
+    "meanings_pt": [
+      "sonsa; fingida que paga de santa e inocente"
+    ],
+    "meanings_en": [
+      "hypocrite who pretends to be pure/innocent"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "coloquial",
+    "intensity": "leve",
+    "related": [
+      "绿茶婊"
+    ]
+  },
+  {
+    "simplified": "绿茶婊",
+    "traditional": "綠茶婊",
+    "pinyin": "lǜ chá biǎo",
+    "pinyin_numbered": "lv4 cha2 biao3",
+    "registers": [
+      "internet",
+      "vulgar"
+    ],
+    "meanings_pt": [
+      "falsa/sonsa manipuladora que se faz de inocente perto de homens"
+    ],
+    "meanings_en": [
+      "manipulative woman acting sweet/innocent (vulgar slang)"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "evitar",
+    "subtag": "ofensa",
+    "intensity": "pesado",
+    "related": [
+      "白莲花",
+      "渣女"
+    ]
+  },
+  {
+    "simplified": "渣男",
+    "traditional": "渣男",
+    "pinyin": "zhā nán",
+    "pinyin_numbered": "zha1 nan2",
+    "registers": [
+      "internet",
+      "slang"
+    ],
+    "meanings_pt": [
+      "boy lixo; cafajeste; traidor"
+    ],
+    "meanings_en": [
+      "scumbag; player; jerk (in relationships)"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "web_geral",
+    "related": [
+      "渣女",
+      "海王",
+      "舔狗"
+    ]
+  },
+  {
+    "simplified": "渣女",
+    "traditional": "渣女",
+    "pinyin": "zhā nǚ",
+    "pinyin_numbered": "zha1 nv3",
+    "registers": [
+      "internet",
+      "slang"
+    ],
+    "meanings_pt": [
+      "garota tóxica/traidora em relacionamentos"
+    ],
+    "meanings_en": [
+      "toxic/unfaithful woman in relationships"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "web_geral",
+    "related": [
+      "渣男",
+      "白莲花",
+      "绿茶婊"
+    ]
+  },
+  {
+    "simplified": "海王",
+    "traditional": "海王",
+    "pinyin": "hǎi wáng",
+    "pinyin_numbered": "hai3 wang2",
+    "registers": [
+      "internet",
+      "slang"
+    ],
+    "meanings_pt": [
+      "contatinho profissional; pessoa que ilude vários ao mesmo tempo"
+    ],
+    "meanings_en": [
+      "player with many romantic options on the hook"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "web_geral",
+    "related": [
+      "渣男",
+      "舔狗"
+    ]
+  },
+  {
+    "simplified": "拿捏",
+    "traditional": "拿捏",
+    "pinyin": "ná niē",
+    "pinyin_numbered": "na2 nie1",
+    "registers": [
+      "internet",
+      "slang"
+    ],
+    "meanings_pt": [
+      "dominar perfeitamente; ter alguém/algo na palma da mão"
+    ],
+    "meanings_en": [
+      "to nail it; to have complete mastery/control over"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "web_geral"
+  },
+  {
+    "simplified": "显眼包",
+    "traditional": "顯眼包",
+    "pinyin": "xiǎn yǎn bāo",
+    "pinyin_numbered": "xian3 yan3 bao1",
+    "registers": [
+      "internet",
+      "slang"
+    ],
+    "meanings_pt": [
+      "pessoa chamativa/palhaça que sempre rouba a cena"
+    ],
+    "meanings_en": [
+      "attention-grabbing goofball"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "web_geral",
+    "era": "~2023"
+  },
+  {
+    "simplified": "尊嘟假嘟",
+    "traditional": "尊嘟假嘟",
+    "pinyin": "zūn dū jiǎ dū",
+    "pinyin_numbered": "zun1 du1 jia3 du1",
+    "registers": [
+      "internet",
+      "typo_variant"
+    ],
+    "meanings_pt": [
+      "sério ou mentira? (fala fofa/meme de 真的假的)"
+    ],
+    "meanings_en": [
+      "really or fake? (cute meme spelling)"
+    ],
+    "ref_standard": "真的假的",
+    "layer": 1,
+    "vitality": "nicho",
+    "action": "reconhecer",
+    "subtag": "web_fala",
+    "era": "~2023"
+  },
+  {
+    "simplified": "i人",
+    "traditional": "i人",
+    "pinyin": "i rén",
+    "pinyin_numbered": "i ren2",
+    "registers": [
+      "internet"
+    ],
+    "meanings_pt": [
+      "pessoa introvertida (MBTI)"
+    ],
+    "meanings_en": [
+      "introvert (MBTI slang)"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "web_geral",
+    "origin": "Inglês",
+    "related": [
+      "e人",
+      "社恐"
+    ]
+  },
+  {
+    "simplified": "e人",
+    "traditional": "e人",
+    "pinyin": "e rén",
+    "pinyin_numbered": "e ren2",
+    "registers": [
+      "internet"
+    ],
+    "meanings_pt": [
+      "pessoa extrovertida (MBTI)"
+    ],
+    "meanings_en": [
+      "extrovert (MBTI slang)"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "web_geral",
+    "origin": "Inglês",
+    "related": [
+      "i人",
+      "社牛"
+    ]
+  },
+  {
+    "simplified": "酱紫",
+    "traditional": "醬紫",
+    "pinyin": "jiàng zǐ",
+    "pinyin_numbered": "jiang4 zi3",
+    "registers": [
+      "typo_variant",
+      "internet"
+    ],
+    "meanings_pt": [
+      "assim / desse jeito (fala arrastada/web)"
+    ],
+    "meanings_en": [
+      "like this / that way (colloquial web spelling)"
+    ],
+    "ref_standard": "这样子",
+    "note_pt": "Equivalente ao 'pra'/'tá' do português na internet chinesa.",
+    "layer": 1,
+    "vitality": "nicho",
+    "action": "reconhecer",
+    "subtag": "web_fala",
+    "origin": "Web / Taiwan"
+  },
+  {
+    "simplified": "木有",
+    "traditional": "木有",
+    "pinyin": "mù yǒu",
+    "pinyin_numbered": "mu4 you3",
+    "registers": [
+      "typo_variant",
+      "internet",
+      "dated"
+    ],
+    "meanings_pt": [
+      "não tem (escrita fofa/meme de 没有)"
+    ],
+    "meanings_en": [
+      "do not have (cute/web spelling of 没有)"
+    ],
+    "ref_standard": "没有",
+    "layer": 2,
+    "vitality": "datado",
+    "action": "reconhecer",
+    "subtag": "meme_antigo",
+    "era": "~2010",
+    "note_pt": "Escrita antiga de 没有; ainda entendida, mas datada."
+  },
+  {
+    "simplified": "偶",
+    "traditional": "偶",
+    "pinyin": "ǒu",
+    "pinyin_numbered": "ou3",
+    "registers": [
+      "typo_variant",
+      "internet",
+      "dated"
+    ],
+    "meanings_pt": [
+      "eu (gíria fofa de fóruns/web para 我)"
+    ],
+    "meanings_en": [
+      "I / me (cute/dialectal web spelling of 我)"
+    ],
+    "ref_standard": "我",
+    "layer": 2,
+    "vitality": "datado",
+    "action": "reconhecer",
+    "subtag": "meme_antigo",
+    "era": "~2008",
+    "note_pt": "Gíria retrô de fórum para 我; hoje quase extinta."
+  },
+  {
+    "simplified": "灰常",
+    "traditional": "灰常",
+    "pinyin": "huī cháng",
+    "pinyin_numbered": "hui1 chang2",
+    "registers": [
+      "typo_variant",
+      "internet",
+      "dated"
+    ],
+    "meanings_pt": [
+      "muito / demais (pronúncia zoada de 非常)"
+    ],
+    "meanings_en": [
+      "very (playful mispronunciation of 非常)"
+    ],
+    "ref_standard": "非常",
+    "layer": 2,
+    "vitality": "datado",
+    "action": "reconhecer",
+    "subtag": "meme_antigo",
+    "era": "~2009",
+    "note_pt": "Troca antiga de 非常; hoje soa retrô."
+  },
+  {
+    "simplified": "表",
+    "traditional": "表",
+    "pinyin": "biǎo",
+    "pinyin_numbered": "biao3",
+    "registers": [
+      "typo_variant",
+      "slang"
+    ],
+    "meanings_pt": [
+      "não! / pare! (contração falada de 不要)"
+    ],
+    "meanings_en": [
+      "don't! (contraction of 不要)"
+    ],
+    "ref_standard": "不要",
+    "note_pt": "Além de 'relógio/tabela' (HSK), na internet e fala rápida substitui 不要.",
+    "layer": 1,
+    "vitality": "nicho",
+    "action": "reconhecer",
+    "subtag": "web_fala",
+    "alt_sense_label": "fala da web",
+    "alt_sense_pt": [
+      "não! / pare! (contração falada de 不要)"
+    ],
+    "alt_sense_en": [
+      "don't! (contraction of 不要)"
+    ]
+  },
+  {
+    "simplified": "造",
+    "traditional": "造",
+    "pinyin": "zào",
+    "pinyin_numbered": "zao4",
+    "registers": [
+      "typo_variant",
+      "slang"
+    ],
+    "meanings_pt": [
+      "saber (contração de 知道 — ex.: 你造吗?)"
+    ],
+    "meanings_en": [
+      "to know (contraction of 知道)"
+    ],
+    "ref_standard": "知道",
+    "note_pt": "Além de 'construir' (HSK), na gíria substitui 知道 em frases rápidas.",
+    "layer": 1,
+    "vitality": "nicho",
+    "action": "reconhecer",
+    "subtag": "web_fala",
+    "alt_sense_label": "fala da web",
+    "alt_sense_pt": [
+      "saber (contração de 知道 — ex.: 你造吗?)"
+    ],
+    "alt_sense_en": [
+      "to know (contraction of 知道)"
+    ]
+  },
+  {
+    "simplified": "稀饭",
+    "traditional": "稀飯",
+    "pinyin": "xī fàn",
+    "pinyin_numbered": "xi1 fan4",
+    "registers": [
+      "typo_variant",
+      "internet",
+      "dated"
+    ],
+    "meanings_pt": [
+      "gostar (troca cômica de 喜欢; literalmente 'mingau de arroz')"
+    ],
+    "meanings_en": [
+      "to like (homophone joke for 喜欢)"
+    ],
+    "ref_standard": "喜欢",
+    "layer": 2,
+    "vitality": "datado",
+    "action": "reconhecer",
+    "subtag": "meme_antigo",
+    "era": "~2008",
+    "note_pt": "Troca antiga de chat por 喜欢; hoje raramente usada nesse sentido."
+  },
+  {
+    "simplified": "童鞋",
+    "traditional": "童鞋",
+    "pinyin": "tóng xié",
+    "pinyin_numbered": "tong2 xie2",
+    "registers": [
+      "typo_variant",
+      "internet",
+      "dated"
+    ],
+    "meanings_pt": [
+      "colega / galera (troca de 同学)"
+    ],
+    "meanings_en": [
+      "classmate / folks (playful spelling of 同学)"
+    ],
+    "ref_standard": "同学",
+    "layer": 2,
+    "vitality": "datado",
+    "action": "reconhecer",
+    "subtag": "meme_antigo",
+    "era": "~2009",
+    "note_pt": "Troca cômica antiga de 同学, bem datada hoje."
+  },
+  {
+    "simplified": "神马",
+    "traditional": "神馬",
+    "pinyin": "shén mǎ",
+    "pinyin_numbered": "shen2 ma3",
+    "registers": [
+      "typo_variant",
+      "internet",
+      "dated"
+    ],
+    "meanings_pt": [
+      "o quê? (meme de 什么)"
+    ],
+    "meanings_en": [
+      "what? (internet spelling of 什么)"
+    ],
+    "ref_standard": "什么",
+    "layer": 2,
+    "vitality": "datado",
+    "action": "reconhecer",
+    "subtag": "meme_antigo",
+    "era": "~2010",
+    "note_pt": "Meme de fórum (~2010). Hoje escreve-se normalmente 什么."
+  },
+  {
+    "simplified": "肿么",
+    "traditional": "腫麼",
+    "pinyin": "zhǒng me",
+    "pinyin_numbered": "zhong3 me5",
+    "registers": [
+      "typo_variant",
+      "internet",
+      "dated"
+    ],
+    "meanings_pt": [
+      "como? / e agora? (escrita fofa de 怎么)"
+    ],
+    "meanings_en": [
+      "how? (web spelling of 怎么)"
+    ],
+    "ref_standard": "怎么",
+    "layer": 2,
+    "vitality": "datado",
+    "action": "reconhecer",
+    "subtag": "meme_antigo",
+    "era": "~2011",
+    "note_pt": "Escrita antiga de chat (~2011). Hoje usa-se 怎么."
+  },
+  {
+    "simplified": "桑心",
+    "traditional": "桑心",
+    "pinyin": "sāng xīn",
+    "pinyin_numbered": "sang1 xin1",
+    "registers": [
+      "typo_variant",
+      "internet",
+      "dated"
+    ],
+    "meanings_pt": [
+      "triste / magoado (troca cômica de 伤心)"
+    ],
+    "meanings_en": [
+      "sad / heartbroken (web spelling of 伤心)"
+    ],
+    "ref_standard": "伤心",
+    "layer": 2,
+    "vitality": "datado",
+    "action": "reconhecer",
+    "subtag": "meme_antigo",
+    "era": "~2010",
+    "note_pt": "Troca retrô de 伤心."
+  },
+  {
+    "simplified": "蓝瘦香菇",
+    "traditional": "藍瘦香菇",
+    "pinyin": "lán shòu xiāng gū",
+    "pinyin_numbered": "lan2 shou4 xiang1 gu1",
+    "registers": [
+      "typo_variant",
+      "internet",
+      "dated"
+    ],
+    "meanings_pt": [
+      "triste a ponto de querer chorar (sotaque viral de 难受想哭)"
+    ],
+    "meanings_en": [
+      "upset and wanting to cry (meme from 难受想哭)"
+    ],
+    "ref_standard": "难受想哭",
+    "layer": 2,
+    "vitality": "datado",
+    "action": "reconhecer",
+    "subtag": "meme_antigo",
+    "era": "~2016",
+    "note_pt": "Meme viral de 2016 (sotaque para 难受想哭) — exemplo clássico de gíria datada."
+  },
+  {
+    "simplified": "虾米",
+    "traditional": "蝦米",
+    "pinyin": "xiā mǐ",
+    "pinyin_numbered": "xia1 mi3",
+    "registers": [
+      "typo_variant",
+      "dialect",
+      "dated"
+    ],
+    "meanings_pt": [
+      "o quê? (gíria de Taiwan/Hokkien usada na web por 什么)"
+    ],
+    "meanings_en": [
+      "what? (Hokkien/internet slang for 什么)"
+    ],
+    "ref_standard": "什么",
+    "layer": 2,
+    "vitality": "datado",
+    "action": "reconhecer",
+    "subtag": "regiao",
+    "era": "~2008",
+    "origin": "Taiwan / Hokkien"
+  },
+  {
+    "simplified": "盆友",
+    "traditional": "盆友",
+    "pinyin": "pén yǒu",
+    "pinyin_numbered": "pen2 you3",
+    "registers": [
+      "typo_variant",
+      "internet",
+      "dated"
+    ],
+    "meanings_pt": [
+      "amigo (pronúncia/escrita descontraída de 朋友)"
+    ],
+    "meanings_en": [
+      "friend (casual spelling of 朋友)"
+    ],
+    "ref_standard": "朋友",
+    "layer": 2,
+    "vitality": "datado",
+    "action": "reconhecer",
+    "subtag": "meme_antigo",
+    "era": "~2010"
+  },
+  {
+    "simplified": "妹纸",
+    "traditional": "妹紙",
+    "pinyin": "mèi zhǐ",
+    "pinyin_numbered": "mei4 zhi3",
+    "registers": [
+      "typo_variant",
+      "internet",
+      "dated"
+    ],
+    "meanings_pt": [
+      "garota / mina (escrita fofa de 妹子)"
+    ],
+    "meanings_en": [
+      "girl / chick (cute spelling of 妹子)"
+    ],
+    "ref_standard": "妹子",
+    "layer": 2,
+    "vitality": "datado",
+    "action": "reconhecer",
+    "subtag": "meme_antigo",
+    "era": "~2011"
+  },
+  {
+    "simplified": "滴",
+    "traditional": "滴",
+    "pinyin": "dī",
+    "pinyin_numbered": "di1",
+    "registers": [
+      "typo_variant",
+      "slang"
+    ],
+    "meanings_pt": [
+      "uso na web/fala no lugar da partícula 的"
+    ],
+    "meanings_en": [
+      "casual/web variant of particle 的"
+    ],
+    "ref_standard": "的",
+    "note_pt": "Além de 'gota' (HSK), aparece em chats substituindo 的.",
+    "layer": 1,
+    "vitality": "nicho",
+    "action": "reconhecer",
+    "subtag": "web_fala",
+    "alt_sense_label": "fala da web",
+    "alt_sense_pt": [
+      "uso informal em chat no lugar da partícula 的"
+    ],
+    "alt_sense_en": [
+      "casual/web spelling for particle 的"
+    ]
+  },
+  {
+    "simplified": "酱",
+    "traditional": "醬",
+    "pinyin": "jiàng",
+    "pinyin_numbered": "jiang4",
+    "registers": [
+      "typo_variant",
+      "internet",
+      "dated"
+    ],
+    "meanings_pt": [
+      "assim (forma curta de 这样) ou sufixo fofo '-chan' (japonês)"
+    ],
+    "meanings_en": [
+      "so/like this (short of 这样); or '-chan' suffix"
+    ],
+    "ref_standard": "这样",
+    "layer": 2,
+    "vitality": "nicho",
+    "action": "reconhecer",
+    "subtag": "web_fala"
+  },
+  {
+    "simplified": "尼玛",
+    "traditional": "尼瑪",
+    "pinyin": "ní mǎ",
+    "pinyin_numbered": "ni2 ma3",
+    "registers": [
+      "typo_variant",
+      "vulgar",
+      "dated"
+    ],
+    "meanings_pt": [
+      "caramba / p*ta que p*riu (eufemismo/censura de 你妈)"
+    ],
+    "meanings_en": [
+      "damn / MF (censored homophone of 你妈)"
+    ],
+    "ref_standard": "你妈",
+    "layer": 2,
+    "vitality": "datado",
+    "action": "evitar",
+    "subtag": "eufemismo",
+    "intensity": "pesado",
+    "era": "~2011",
+    "variants": [
+      "操你妈",
+      "草泥马",
+      "尼玛"
+    ]
+  },
+  {
+    "simplified": "卧槽",
+    "traditional": "臥槽",
+    "pinyin": "wò cáo",
+    "pinyin_numbered": "wo4 cao2",
+    "registers": [
+      "vulgar",
+      "typo_variant",
+      "internet"
+    ],
+    "meanings_pt": [
+      "caralho! / p*ta merda! (eufemismo escrito de 我操)"
+    ],
+    "meanings_en": [
+      "holy shit! / wtf! (homophone of 我操)"
+    ],
+    "ref_standard": "我操",
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "eufemismo",
+    "intensity": "medio",
+    "variants": [
+      "我操",
+      "卧槽",
+      "卧草",
+      "草"
+    ]
+  },
+  {
+    "simplified": "卧草",
+    "traditional": "臥草",
+    "pinyin": "wò cǎo",
+    "pinyin_numbered": "wo4 cao3",
+    "registers": [
+      "vulgar",
+      "typo_variant",
+      "internet"
+    ],
+    "meanings_pt": [
+      "caralho! / eita porra! (censura de 我操)"
+    ],
+    "meanings_en": [
+      "holy shit! / wtf! (censored spelling)"
+    ],
+    "ref_standard": "我操",
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "eufemismo",
+    "intensity": "medio",
+    "variants": [
+      "我操",
+      "卧槽",
+      "卧草",
+      "草"
+    ]
+  },
+  {
+    "simplified": "泥煤",
+    "traditional": "泥煤",
+    "pinyin": "ní méi",
+    "pinyin_numbered": "ni2 mei2",
+    "registers": [
+      "typo_variant",
+      "vulgar",
+      "dated"
+    ],
+    "meanings_pt": [
+      "vai se catar / 'sua irmã!' (censura de 你妹)"
+    ],
+    "meanings_en": [
+      "screw you / dang it (censored 你妹)"
+    ],
+    "ref_standard": "你妹",
+    "layer": 2,
+    "vitality": "datado",
+    "action": "reconhecer",
+    "subtag": "eufemismo",
+    "intensity": "leve",
+    "era": "~2011",
+    "variants": [
+      "你妹",
+      "泥煤"
+    ]
+  },
+  {
+    "simplified": "草",
+    "traditional": "草",
+    "pinyin": "cǎo",
+    "pinyin_numbered": "cao3",
+    "registers": [
+      "vulgar",
+      "typo_variant",
+      "internet"
+    ],
+    "meanings_pt": [
+      "porra! / risos (na web: 'grama', risada equivalente ao 'w' japonês)"
+    ],
+    "meanings_en": [
+      "fuck! (homophone of 操); or 'lol' in ACG slang"
+    ],
+    "ref_standard": "操",
+    "note_pt": "Além de 'grama' (HSK), em comentários de vídeo pode ser xingamento (操) ou risada (origem na cultura web japonesa).",
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "eufemismo",
+    "intensity": "medio",
+    "origin": "Web / Japonês",
+    "alt_sense_label": "gíria / xingamento",
+    "alt_sense_pt": [
+      "porra! (homófono de 操) — ou risada em comentários de vídeo"
+    ],
+    "alt_sense_en": [
+      "fuck! (homophone of 操); or 'lol' in video comments"
+    ],
+    "variants": [
+      "我操",
+      "卧槽",
+      "卧草",
+      "草"
+    ]
+  },
+  {
+    "simplified": "牛逼",
+    "traditional": "牛逼",
+    "pinyin": "niú bī",
+    "pinyin_numbered": "niu2 bi1",
+    "registers": [
+      "slang",
+      "vulgar"
+    ],
+    "meanings_pt": [
+      "foda pra caralho; genial; impressionante"
+    ],
+    "meanings_en": [
+      "badass; fucking awesome"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "ofensa",
+    "intensity": "medio",
+    "variants": [
+      "牛逼",
+      "牛掰",
+      "666"
+    ],
+    "related": [
+      "666",
+      "装逼"
+    ]
+  },
+  {
+    "simplified": "牛掰",
+    "traditional": "牛掰",
+    "pinyin": "niú bāi",
+    "pinyin_numbered": "niu2 bai1",
+    "registers": [
+      "slang"
+    ],
+    "meanings_pt": [
+      "foda demais (versão suavizada de 牛逼)"
+    ],
+    "meanings_en": [
+      "awesome; badass (milder form of 牛逼)"
+    ],
+    "ref_standard": "牛逼",
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "coloquial",
+    "intensity": "leve",
+    "variants": [
+      "牛逼",
+      "牛掰"
+    ]
+  },
+  {
+    "simplified": "666",
+    "traditional": "666",
+    "pinyin": "liù liù liù",
+    "pinyin_numbered": "liu4 liu4 liu4",
+    "registers": [
+      "internet",
+      "slang"
+    ],
+    "meanings_pt": [
+      "muito bom! mandou bem demais! (troca com 溜)"
+    ],
+    "meanings_en": [
+      "slick! awesome! (pun on 溜)"
+    ],
+    "ref_standard": "溜溜溜",
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "numerico",
+    "origin": "Código numérico",
+    "related": [
+      "牛逼",
+      "yyds"
+    ]
+  },
+  {
+    "simplified": "靠谱",
+    "traditional": "靠譜",
+    "pinyin": "kào pǔ",
+    "pinyin_numbered": "kao4 pu3",
+    "registers": [
+      "slang"
+    ],
+    "meanings_pt": [
+      "confiável; pé no chão; firmeza"
+    ],
+    "meanings_en": [
+      "reliable; trustworthy; solid"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "coloquial",
+    "related": [
+      "不靠谱"
+    ]
+  },
+  {
+    "simplified": "不靠谱",
+    "traditional": "不靠譜",
+    "pinyin": "bù kào pǔ",
+    "pinyin_numbered": "bu4 kao4 pu3",
+    "registers": [
+      "slang"
+    ],
+    "meanings_pt": [
+      "furado; não dá pra confiar; sem noção"
+    ],
+    "meanings_en": [
+      "unreliable; sketchy"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "coloquial",
+    "related": [
+      "靠谱"
+    ]
+  },
+  {
+    "simplified": "装逼",
+    "traditional": "裝逼",
+    "pinyin": "zhuāng bī",
+    "pinyin_numbered": "zhuang1 bi1",
+    "registers": [
+      "slang",
+      "vulgar"
+    ],
+    "meanings_pt": [
+      "pagar de fodão; se achar; dar uma de gostoso"
+    ],
+    "meanings_en": [
+      "to show off; to act pretentious/cool (vulgar)"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "evitar",
+    "subtag": "ofensa",
+    "intensity": "medio",
+    "variants": [
+      "装逼"
+    ]
+  },
+  {
+    "simplified": "屌丝",
+    "traditional": "屌絲",
+    "pinyin": "diǎo sī",
+    "pinyin_numbered": "diao3 si1",
+    "registers": [
+      "slang",
+      "vulgar",
+      "dated"
+    ],
+    "meanings_pt": [
+      "fracassado / zé ninguém (muitas vezes autodepreciativo)"
+    ],
+    "meanings_en": [
+      "loser; underdog (often self-deprecating)"
+    ],
+    "layer": 2,
+    "vitality": "datado",
+    "action": "reconhecer",
+    "subtag": "ofensa",
+    "intensity": "leve",
+    "era": "~2012",
+    "note_pt": "Muito comum entre 2012–2015; hoje soa datada."
+  },
+  {
+    "simplified": "土豪",
+    "traditional": "土豪",
+    "pinyin": "tǔ háo",
+    "pinyin_numbered": "tu3 hao2",
+    "registers": [
+      "slang",
+      "dated"
+    ],
+    "meanings_pt": [
+      "novo-rico ostentador; baleia de gacha"
+    ],
+    "meanings_en": [
+      "flashy rich person; whale"
+    ],
+    "layer": 2,
+    "vitality": "datado",
+    "action": "reconhecer",
+    "subtag": "meme_antigo",
+    "era": "~2013"
+  },
+  {
+    "simplified": "老铁",
+    "traditional": "老鐵",
+    "pinyin": "lǎo tiě",
+    "pinyin_numbered": "lao3 tie3",
+    "registers": [
+      "slang",
+      "dialect"
+    ],
+    "meanings_pt": [
+      "parceiro; brother; amigão (origem Nordeste)"
+    ],
+    "meanings_en": [
+      "bro; close buddy (Northeast slang)"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "regiao",
+    "origin": "Nordeste",
+    "related": [
+      "哥们",
+      "发小"
+    ]
+  },
+  {
+    "simplified": "哥们",
+    "traditional": "哥們",
+    "pinyin": "gē men",
+    "pinyin_numbered": "ge1 men5",
+    "registers": [
+      "slang"
+    ],
+    "meanings_pt": [
+      "mano; brother; camarada"
+    ],
+    "meanings_en": [
+      "bro; buddy; dude"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "coloquial",
+    "related": [
+      "老铁",
+      "发小"
+    ]
+  },
+  {
+    "simplified": "发小",
+    "traditional": "發小",
+    "pinyin": "fà xiǎo",
+    "pinyin_numbered": "fa4 xiao3",
+    "registers": [
+      "slang",
+      "dialect"
+    ],
+    "meanings_pt": [
+      "amigo de infância"
+    ],
+    "meanings_en": [
+      "childhood friend"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "regiao",
+    "origin": "Norte",
+    "related": [
+      "哥们"
+    ]
+  },
+  {
+    "simplified": "熊孩子",
+    "traditional": "熊孩子",
+    "pinyin": "xióng hái zi",
+    "pinyin_numbered": "xiong2 hai2 zi5",
+    "registers": [
+      "slang"
+    ],
+    "meanings_pt": [
+      "pirralho malcriado; criança capeta"
+    ],
+    "meanings_en": [
+      "brat; unruly kid"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "coloquial",
+    "related": [
+      "小屁孩"
+    ]
+  },
+  {
+    "simplified": "小屁孩",
+    "traditional": "小屁孩",
+    "pinyin": "xiǎo pì hái",
+    "pinyin_numbered": "xiao3 pi4 hai2",
+    "registers": [
+      "slang"
+    ],
+    "meanings_pt": [
+      "moleque / guri / pivete (brincando ou irritado)"
+    ],
+    "meanings_en": [
+      "little brat; punk kid"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "coloquial",
+    "related": [
+      "熊孩子"
+    ]
+  },
+  {
+    "simplified": "小兔崽子",
+    "traditional": "小兔崽子",
+    "pinyin": "xiǎo tù zǎi zi",
+    "pinyin_numbered": "xiao3 tu4 zai3 zi5",
+    "registers": [
+      "slang",
+      "vulgar"
+    ],
+    "meanings_pt": [
+      "moleque sem-vergonha; seu peste (xingamento comum em novels/TV)"
+    ],
+    "meanings_en": [
+      "little bastard; rascal"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "evitar",
+    "subtag": "ofensa",
+    "intensity": "medio"
+  },
+  {
+    "simplified": "怼",
+    "traditional": "懟",
+    "pinyin": "duǐ",
+    "pinyin_numbered": "dui3",
+    "registers": [
+      "slang",
+      "internet"
+    ],
+    "meanings_pt": [
+      "rebater na lata; dar patada; peitar"
+    ],
+    "meanings_en": [
+      "to clap back; to roast/confront directly"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "web_geral"
+  },
+  {
+    "simplified": "唠嗑",
+    "traditional": "嘮嗑",
+    "pinyin": "lào kē",
+    "pinyin_numbered": "lao4 ke1",
+    "registers": [
+      "slang",
+      "dialect"
+    ],
+    "meanings_pt": [
+      "jogar conversa fora; bater papo"
+    ],
+    "meanings_en": [
+      "to chat; to shoot the breeze"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "regiao",
+    "origin": "Nordeste"
+  },
+  {
+    "simplified": "忽悠",
+    "traditional": "忽悠",
+    "pinyin": "hū you",
+    "pinyin_numbered": "hu1 you5",
+    "registers": [
+      "slang"
+    ],
+    "meanings_pt": [
+      "dar migué; passar a perna na conversa; enrolar"
+    ],
+    "meanings_en": [
+      "to BS; to sweet-talk/scam someone"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "coloquial",
+    "related": [
+      "套路",
+      "画大饼"
+    ]
+  },
+  {
+    "simplified": "扯淡",
+    "traditional": "扯淡",
+    "pinyin": "chě dàn",
+    "pinyin_numbered": "che3 dan4",
+    "registers": [
+      "slang",
+      "vulgar"
+    ],
+    "meanings_pt": [
+      "falar bobagem; besteira; papo furado"
+    ],
+    "meanings_en": [
+      "to talk bullshit; nonsense"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "coloquial",
+    "intensity": "leve"
+  },
+  {
+    "simplified": "碰瓷",
+    "traditional": "碰瓷",
+    "pinyin": "pèng cí",
+    "pinyin_numbered": "peng4 ci2",
+    "registers": [
+      "slang"
+    ],
+    "meanings_pt": [
+      "forjar acidente/ofensa pra arrancar dinheiro ou atenção"
+    ],
+    "meanings_en": [
+      "to stage an accident/outrage for gain"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "coloquial"
+  },
+  {
+    "simplified": "抠门",
+    "traditional": "摳門",
+    "pinyin": "kōu mén",
+    "pinyin_numbered": "kou1 men2",
+    "registers": [
+      "slang"
+    ],
+    "meanings_pt": [
+      "mão-de-vaca; pão-duro"
+    ],
+    "meanings_en": [
+      "stingy; cheapskate"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "coloquial"
+  },
+  {
+    "simplified": "戏精",
+    "traditional": "戲精",
+    "pinyin": "xì jīng",
+    "pinyin_numbered": "xi4 jing1",
+    "registers": [
+      "slang",
+      "internet"
+    ],
+    "meanings_pt": [
+      "dramático; ator exagerado que faz show por tudo"
+    ],
+    "meanings_en": [
+      "drama queen/king"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "coloquial"
+  },
+  {
+    "simplified": "画大饼",
+    "traditional": "畫大餅",
+    "pinyin": "huà dà bǐng",
+    "pinyin_numbered": "hua4 da4 bing3",
+    "registers": [
+      "slang"
+    ],
+    "meanings_pt": [
+      "prometer castelos no ar; encher de promessa vazia"
+    ],
+    "meanings_en": [
+      "to make empty grand promises"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "coloquial"
+  },
+  {
+    "simplified": "背锅",
+    "traditional": "背鍋",
+    "pinyin": "bēi guō",
+    "pinyin_numbered": "bei1 guo1",
+    "registers": [
+      "slang"
+    ],
+    "meanings_pt": [
+      "pagar o pato; levar a culpa pelos outros"
+    ],
+    "meanings_en": [
+      "to take the blame/fall"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "coloquial",
+    "related": [
+      "甩锅"
+    ]
+  },
+  {
+    "simplified": "甩锅",
+    "traditional": "甩鍋",
+    "pinyin": "shuǎi guō",
+    "pinyin_numbered": "shuai3 guo1",
+    "registers": [
+      "slang"
+    ],
+    "meanings_pt": [
+      "jogar a culpa nos outros; tirar o corpo fora"
+    ],
+    "meanings_en": [
+      "to shift the blame"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "coloquial",
+    "related": [
+      "背锅"
+    ]
+  },
+  {
+    "simplified": "套路",
+    "traditional": "套路",
+    "pinyin": "tào lù",
+    "pinyin_numbered": "tao4 lu4",
+    "registers": [
+      "slang"
+    ],
+    "meanings_pt": [
+      "lábia; jogada manjada; truque/esquema"
+    ],
+    "meanings_en": [
+      "playbook; trick; manipulative routine"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "coloquial",
+    "related": [
+      "忽悠",
+      "渣男",
+      "海王"
+    ]
+  },
+  {
+    "simplified": "接地气",
+    "traditional": "接地氣",
+    "pinyin": "jiē dì qì",
+    "pinyin_numbered": "jie1 di4 qi4",
+    "registers": [
+      "slang"
+    ],
+    "meanings_pt": [
+      "pé no chão; povão no bom sentido; acessível e autêntico"
+    ],
+    "meanings_en": [
+      "down-to-earth; relatable"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "coloquial"
+  },
+  {
+    "simplified": "放鸽子",
+    "traditional": "放鴿子",
+    "pinyin": "fàng gē zi",
+    "pinyin_numbered": "fang4 ge1 zi5",
+    "registers": [
+      "slang"
+    ],
+    "meanings_pt": [
+      "dar o bolo; furar um encontro"
+    ],
+    "meanings_en": [
+      "to stand someone up; flake"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "coloquial"
+  },
+  {
+    "simplified": "翻白眼",
+    "traditional": "翻白眼",
+    "pinyin": "fān bái yǎn",
+    "pinyin_numbered": "fan1 bai2 yan3",
+    "registers": [
+      "slang"
+    ],
+    "meanings_pt": [
+      "revirar os olhos de desprezo/tédio"
+    ],
+    "meanings_en": [
+      "to roll one's eyes"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "usar",
+    "subtag": "coloquial"
+  },
+  {
+    "simplified": "我操",
+    "traditional": "我操",
+    "pinyin": "wǒ cào",
+    "pinyin_numbered": "wo3 cao4",
+    "registers": [
+      "vulgar"
+    ],
+    "meanings_pt": [
+      "porra! / caralho!"
+    ],
+    "meanings_en": [
+      "fuck! / shit!"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "evitar",
+    "subtag": "ofensa",
+    "intensity": "pesado",
+    "variants": [
+      "我操",
+      "卧槽",
+      "卧草",
+      "草"
+    ]
+  },
+  {
+    "simplified": "操你妈",
+    "traditional": "操你媽",
+    "pinyin": "cào nǐ mā",
+    "pinyin_numbered": "cao4 ni3 ma1",
+    "registers": [
+      "vulgar"
+    ],
+    "meanings_pt": [
+      "vai tomar no cu / xingamento pesado à mãe"
+    ],
+    "meanings_en": [
+      "motherfucker / fuck your mom"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "evitar",
+    "subtag": "ofensa",
+    "intensity": "pesado",
+    "variants": [
+      "操你妈",
+      "草泥马",
+      "尼玛"
+    ]
+  },
+  {
+    "simplified": "他妈的",
+    "traditional": "他媽的",
+    "pinyin": "tā mā de",
+    "pinyin_numbered": "ta1 ma1 de5",
+    "registers": [
+      "vulgar"
+    ],
+    "meanings_pt": [
+      "porra; droga; caralho (ênfase/xingamento)"
+    ],
+    "meanings_en": [
+      "damn; fucking; goddamn"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "evitar",
+    "subtag": "ofensa",
+    "intensity": "pesado"
+  },
+  {
+    "simplified": "你妹",
+    "traditional": "你妹",
+    "pinyin": "nǐ mèi",
+    "pinyin_numbered": "ni3 mei4",
+    "registers": [
+      "vulgar",
+      "slang"
+    ],
+    "meanings_pt": [
+      "vai se ferrar! / é o caramba! (versão mais leve)"
+    ],
+    "meanings_en": [
+      "screw you! / my ass! (milder swear)"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "ofensa",
+    "intensity": "leve",
+    "variants": [
+      "你妹",
+      "泥煤"
+    ]
+  },
+  {
+    "simplified": "滚蛋",
+    "traditional": "滾蛋",
+    "pinyin": "gǔn dàn",
+    "pinyin_numbered": "gun3 dan4",
+    "registers": [
+      "vulgar"
+    ],
+    "meanings_pt": [
+      "vaza daqui! cai fora!"
+    ],
+    "meanings_en": [
+      "get lost! scram!"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "evitar",
+    "subtag": "ofensa",
+    "intensity": "medio"
+  },
+  {
+    "simplified": "王八蛋",
+    "traditional": "王八蛋",
+    "pinyin": "wáng bā dàn",
+    "pinyin_numbered": "wang2 ba1 dan4",
+    "registers": [
+      "vulgar"
+    ],
+    "meanings_pt": [
+      "filho da puta; canalha; desgraçado"
+    ],
+    "meanings_en": [
+      "bastard; son of a bitch"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "evitar",
+    "subtag": "ofensa",
+    "intensity": "pesado"
+  },
+  {
+    "simplified": "蠢货",
+    "traditional": "蠢貨",
+    "pinyin": "chǔn huò",
+    "pinyin_numbered": "chun3 huo4",
+    "registers": [
+      "vulgar"
+    ],
+    "meanings_pt": [
+      "idiota; imbecil"
+    ],
+    "meanings_en": [
+      "idiot; moron"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "evitar",
+    "subtag": "ofensa",
+    "intensity": "medio"
+  },
+  {
+    "simplified": "脑残",
+    "traditional": "腦殘",
+    "pinyin": "nǎo cán",
+    "pinyin_numbered": "nao3 can2",
+    "registers": [
+      "vulgar",
+      "internet"
+    ],
+    "meanings_pt": [
+      "sem cérebro; retardado (ofensa forte)"
+    ],
+    "meanings_en": [
+      "brain-dead; moronic (insult)"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "evitar",
+    "subtag": "ofensa",
+    "intensity": "pesado"
+  },
+  {
+    "simplified": "沙雕",
+    "traditional": "沙雕",
+    "pinyin": "shā diāo",
+    "pinyin_numbered": "sha1 diao1",
+    "registers": [
+      "internet",
+      "vulgar"
+    ],
+    "meanings_pt": [
+      "bobo/idiota engraçado (eufemismo meme de 傻屌)"
+    ],
+    "meanings_en": [
+      "goofball / dumbass (humorous spelling of 傻屌)"
+    ],
+    "ref_standard": "傻屌",
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "eufemismo",
+    "intensity": "leve",
+    "variants": [
+      "傻逼",
+      "SB",
+      "沙雕",
+      "逗比"
+    ]
+  },
+  {
+    "simplified": "逗比",
+    "traditional": "逗比",
+    "pinyin": "dòu bǐ",
+    "pinyin_numbered": "dou4 bi3",
+    "registers": [
+      "internet",
+      "slang",
+      "dated"
+    ],
+    "meanings_pt": [
+      "palhaço; bobão divertido"
+    ],
+    "meanings_en": [
+      "goofy clown; funny idiot"
+    ],
+    "layer": 2,
+    "vitality": "datado",
+    "action": "reconhecer",
+    "subtag": "meme_antigo",
+    "era": "~2014",
+    "variants": [
+      "傻逼",
+      "沙雕",
+      "逗比"
+    ]
+  },
+  {
+    "simplified": "傻逼",
+    "traditional": "傻逼",
+    "pinyin": "shǎ bī",
+    "pinyin_numbered": "sha3 bi1",
+    "registers": [
+      "vulgar"
+    ],
+    "meanings_pt": [
+      "imbecil do caralho; babaca total"
+    ],
+    "meanings_en": [
+      "fucking idiot; dumbass"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "evitar",
+    "subtag": "ofensa",
+    "intensity": "pesado",
+    "variants": [
+      "傻逼",
+      "SB",
+      "沙雕",
+      "逗比"
+    ]
+  },
+  {
+    "simplified": "SB",
+    "traditional": "SB",
+    "pinyin": "S B",
+    "pinyin_numbered": "S B",
+    "registers": [
+      "vulgar",
+      "internet"
+    ],
+    "meanings_pt": [
+      "sigla para 傻逼 (babaca/imbecil)"
+    ],
+    "meanings_en": [
+      "abbreviation of 傻逼 (dumbass)"
+    ],
+    "ref_standard": "傻逼",
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "evitar",
+    "subtag": "eufemismo",
+    "intensity": "pesado",
+    "origin": "Sigla web",
+    "variants": [
+      "傻逼",
+      "SB",
+      "沙雕"
+    ]
+  },
+  {
+    "simplified": "草泥马",
+    "traditional": "草泥馬",
+    "pinyin": "cǎo ní mǎ",
+    "pinyin_numbered": "cao3 ni2 ma3",
+    "registers": [
+      "vulgar",
+      "typo_variant",
+      "internet"
+    ],
+    "meanings_pt": [
+      "literalmente 'alpaca de lama', trocadilho famoso de 肏你妈"
+    ],
+    "meanings_en": [
+      "grass mud horse (famous meme pun on 肏你妈)"
+    ],
+    "ref_standard": "操你妈",
+    "layer": 1,
+    "vitality": "nicho",
+    "action": "reconhecer",
+    "subtag": "eufemismo",
+    "intensity": "pesado",
+    "variants": [
+      "操你妈",
+      "草泥马",
+      "尼玛"
+    ]
+  },
+  {
+    "simplified": "变态",
+    "traditional": "變態",
+    "pinyin": "biàn tài",
+    "pinyin_numbered": "bian4 tai4",
+    "registers": [
+      "vulgar",
+      "slang"
+    ],
+    "meanings_pt": [
+      "tarado; pervertido; doentio (ou absurdamente bom em jogos)"
+    ],
+    "meanings_en": [
+      "pervert; twisted; freakishly strong"
+    ],
+    "layer": 0,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "ofensa",
+    "intensity": "medio",
+    "related": [
+      "色狼"
+    ]
+  },
+  {
+    "simplified": "色狼",
+    "traditional": "色狼",
+    "pinyin": "sè láng",
+    "pinyin_numbered": "se4 lang2",
+    "registers": [
+      "vulgar"
+    ],
+    "meanings_pt": [
+      "tarado; assediador sexual"
+    ],
+    "meanings_en": [
+      "pervert; lecher"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "evitar",
+    "subtag": "ofensa",
+    "intensity": "medio",
+    "related": [
+      "变态"
+    ]
+  },
+  {
+    "simplified": "老司机",
+    "traditional": "老司機",
+    "pinyin": "lǎo sī jī",
+    "pinyin_numbered": "lao3 si1 ji1",
+    "registers": [
+      "internet",
+      "vulgar"
+    ],
+    "meanings_pt": [
+      "veterano que entende todas as malícias / links adultos (piada NSFW)"
+    ],
+    "meanings_en": [
+      "'veteran driver' — someone versed in NSFW/adult jokes"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "adulto",
+    "intensity": "adulto",
+    "related": [
+      "开车",
+      "涩涩"
+    ]
+  },
+  {
+    "simplified": "开车",
+    "traditional": "開車",
+    "pinyin": "kāi chē",
+    "pinyin_numbered": "kai1 che1",
+    "registers": [
+      "internet",
+      "vulgar"
+    ],
+    "meanings_pt": [
+      "no HSK é 'dirigir carro'; na gíria é mandar piada/cena +18"
+    ],
+    "meanings_en": [
+      "slang: to crack dirty/NSFW jokes or write explicit scenes"
+    ],
+    "note_pt": "Sentido extra sobre a palavra HSK 开车 (dirigir).",
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "adulto",
+    "intensity": "adulto",
+    "alt_sense_label": "gíria / +18",
+    "alt_sense_pt": [
+      "mandar piada de duplo sentido ou cena adulta/+18"
+    ],
+    "alt_sense_en": [
+      "slang: to crack dirty/NSFW jokes or write explicit scenes"
+    ],
+    "related": [
+      "老司机",
+      "涩涩",
+      "黄段子"
+    ]
+  },
+  {
+    "simplified": "涩涩",
+    "traditional": "澀澀",
+    "pinyin": "sè sè",
+    "pinyin_numbered": "se4 se4",
+    "registers": [
+      "internet",
+      "vulgar",
+      "typo_variant"
+    ],
+    "meanings_pt": [
+      "coisa picante / NSFW / safadeza (eufemismo fofo de 色色)"
+    ],
+    "meanings_en": [
+      "horny / lewd / NSFW (cute spelling of 色色)"
+    ],
+    "ref_standard": "色色",
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "adulto",
+    "intensity": "adulto",
+    "variants": [
+      "涩涩"
+    ],
+    "related": [
+      "开车",
+      "本子"
+    ]
+  },
+  {
+    "simplified": "啪啪啪",
+    "traditional": "啪啪啪",
+    "pinyin": "pā pā pā",
+    "pinyin_numbered": "pa1 pa1 pa1",
+    "registers": [
+      "internet",
+      "vulgar"
+    ],
+    "meanings_pt": [
+      "som de palmas — ou eufemismo de sexo"
+    ],
+    "meanings_en": [
+      "onomatopoeia for clapping; slang euphemism for sex"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "adulto",
+    "intensity": "adulto"
+  },
+  {
+    "simplified": "约炮",
+    "traditional": "約炮",
+    "pinyin": "yuē pào",
+    "pinyin_numbered": "yue1 pao4",
+    "registers": [
+      "vulgar",
+      "slang"
+    ],
+    "meanings_pt": [
+      "marcar sexo casual; hookup"
+    ],
+    "meanings_en": [
+      "to hook up for casual sex"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "adulto",
+    "intensity": "adulto"
+  },
+  {
+    "simplified": "搞基",
+    "traditional": "搞基",
+    "pinyin": "gǎo jī",
+    "pinyin_numbered": "gao3 ji1",
+    "registers": [
+      "internet",
+      "slang"
+    ],
+    "meanings_pt": [
+      "gíria para romance/sexo entre homens (zoeira ou descritivo)"
+    ],
+    "meanings_en": [
+      "slang for male-male romance/sex"
+    ],
+    "layer": 1,
+    "vitality": "nicho",
+    "action": "reconhecer",
+    "subtag": "coloquial",
+    "intensity": "leve"
+  },
+  {
+    "simplified": "碧池",
+    "traditional": "碧池",
+    "pinyin": "bì chí",
+    "pinyin_numbered": "bi4 chi2",
+    "registers": [
+      "vulgar",
+      "typo_variant"
+    ],
+    "meanings_pt": [
+      "vadia / bitch (transliteração irônica)"
+    ],
+    "meanings_en": [
+      "bitch (phonetic loanword)"
+    ],
+    "ref_standard": "bitch",
+    "layer": 1,
+    "vitality": "nicho",
+    "action": "evitar",
+    "subtag": "ofensa",
+    "intensity": "pesado",
+    "origin": "Inglês"
+  },
+  {
+    "simplified": "贱人",
+    "traditional": "賤人",
+    "pinyin": "jiàn rén",
+    "pinyin_numbered": "jian4 ren2",
+    "registers": [
+      "vulgar"
+    ],
+    "meanings_pt": [
+      "desgraçado(a); vagabundo(a); lixo"
+    ],
+    "meanings_en": [
+      "wretch; slut; despicable person"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "evitar",
+    "subtag": "ofensa",
+    "intensity": "pesado"
+  },
+  {
+    "simplified": "臭不要脸",
+    "traditional": "臭不要臉",
+    "pinyin": "chòu bù yào liǎn",
+    "pinyin_numbered": "chou4 bu4 yao4 lian3",
+    "registers": [
+      "vulgar"
+    ],
+    "meanings_pt": [
+      "sem-vergonha da pior espécie; cara-de-pau"
+    ],
+    "meanings_en": [
+      "shameless bastard/hussy"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "evitar",
+    "subtag": "ofensa",
+    "intensity": "pesado"
+  },
+  {
+    "simplified": "娘炮",
+    "traditional": "娘炮",
+    "pinyin": "niáng pào",
+    "pinyin_numbered": "niang2 pao4",
+    "registers": [
+      "slang",
+      "vulgar"
+    ],
+    "meanings_pt": [
+      "homem afeminado (tom ofensivo/pejorativo)"
+    ],
+    "meanings_en": [
+      "sissy; effeminate man (derogatory)"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "evitar",
+    "subtag": "ofensa",
+    "intensity": "pesado",
+    "related": [
+      "伪娘",
+      "男娘"
+    ]
+  },
+  {
+    "simplified": "人妖",
+    "traditional": "人妖",
+    "pinyin": "rén yāo",
+    "pinyin_numbered": "ren2 yao1",
+    "registers": [
+      "vulgar",
+      "slang"
+    ],
+    "meanings_pt": [
+      "termo antigo/frequentemente ofensivo usado para travesti/ladyboy"
+    ],
+    "meanings_en": [
+      "shemale/ladyboy (often derogatory slang)"
+    ],
+    "layer": 1,
+    "vitality": "nicho",
+    "action": "evitar",
+    "subtag": "ofensa",
+    "intensity": "pesado"
+  },
+  {
+    "simplified": "本子",
+    "traditional": "本子",
+    "pinyin": "běn zi",
+    "pinyin_numbered": "ben3 zi5",
+    "registers": [
+      "internet",
+      "vulgar"
+    ],
+    "meanings_pt": [
+      "no HSK é 'caderno'; em ACG significa quadrinho independente (frequentemente adulto/+18)"
+    ],
+    "meanings_en": [
+      "ACG slang: independent comic (often NSFW)"
+    ],
+    "note_pt": "Sentido extra sobre a palavra HSK 本子 (caderno).",
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "adulto",
+    "intensity": "adulto",
+    "origin": "ACG / Japonês",
+    "alt_sense_label": "ACG / +18",
+    "alt_sense_pt": [
+      "quadrinho independente de fãs (frequentemente adulto/+18)"
+    ],
+    "alt_sense_en": [
+      "ACG slang: independent fan comic (often NSFW)"
+    ],
+    "related": [
+      "二次元",
+      "涩涩"
+    ]
+  },
+  {
+    "simplified": "黄段子",
+    "traditional": "黃段子",
+    "pinyin": "huáng duàn zi",
+    "pinyin_numbered": "huang2 duan4 zi5",
+    "registers": [
+      "slang",
+      "vulgar"
+    ],
+    "meanings_pt": [
+      "piada suja / de duplo sentido (+18)"
+    ],
+    "meanings_en": [
+      "dirty joke"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "adulto",
+    "intensity": "leve",
+    "related": [
+      "黄腔",
+      "开车"
+    ]
+  },
+  {
+    "simplified": "黄腔",
+    "traditional": "黃腔",
+    "pinyin": "huáng qiāng",
+    "pinyin_numbered": "huang2 qiang1",
+    "registers": [
+      "slang",
+      "vulgar"
+    ],
+    "meanings_pt": [
+      "fala maliciosa / papo +18"
+    ],
+    "meanings_en": [
+      "dirty talk / lewd remarks"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "adulto",
+    "intensity": "leve",
+    "related": [
+      "黄段子",
+      "开车"
+    ]
+  },
+  {
+    "simplified": "福利姬",
+    "traditional": "福利姬",
+    "pinyin": "fú lì jī",
+    "pinyin_numbered": "fu2 li4 ji1",
+    "registers": [
+      "internet",
+      "vulgar"
+    ],
+    "meanings_pt": [
+      "criadora de conteúdo sensível/erótico online"
+    ],
+    "meanings_en": [
+      "creator selling suggestive/NSFW photosets"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "adulto",
+    "intensity": "adulto",
+    "origin": "ACG / Web"
+  },
+  {
+    "simplified": "打飞机",
+    "traditional": "打飛機",
+    "pinyin": "dǎ fēi jī",
+    "pinyin_numbered": "da3 fei1 ji1",
+    "registers": [
+      "vulgar",
+      "slang"
+    ],
+    "meanings_pt": [
+      "bater punheta; masturbação masculina"
+    ],
+    "meanings_en": [
+      "to jerk off / male masturbation"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "evitar",
+    "subtag": "adulto",
+    "intensity": "adulto"
+  },
+  {
+    "simplified": "戴绿帽子",
+    "traditional": "戴綠帽子",
+    "pinyin": "dài lǜ mào zi",
+    "pinyin_numbered": "dai4 lv4 mao4 zi5",
+    "registers": [
+      "slang",
+      "idiom",
+      "vulgar"
+    ],
+    "meanings_pt": [
+      "ser corno (tomar chifre)"
+    ],
+    "meanings_en": [
+      "to be cuckolded / cheated on"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "coloquial",
+    "intensity": "medio",
+    "related": [
+      "小三"
+    ]
+  },
+  {
+    "simplified": "小三",
+    "traditional": "小三",
+    "pinyin": "xiǎo sān",
+    "pinyin_numbered": "xiao3 san1",
+    "registers": [
+      "slang",
+      "vulgar"
+    ],
+    "meanings_pt": [
+      "amante (a terceira pessoa no relacionamento)"
+    ],
+    "meanings_en": [
+      "mistress; the other woman/man"
+    ],
+    "layer": 1,
+    "vitality": "vivo",
+    "action": "reconhecer",
+    "subtag": "coloquial",
+    "intensity": "medio",
+    "related": [
+      "戴绿帽子"
+    ]
+  },
+  {
+    "simplified": "阁下",
+    "traditional": "閣下",
+    "pinyin": "gé xià",
+    "pinyin_numbered": "ge2 xia4",
+    "registers": [
+      "archaic"
+    ],
+    "meanings_pt": [
+      "Vossa Excelência; senhor(a) (muito comum em novels de fantasia/época)"
+    ],
+    "meanings_en": [
+      "Your Excellency; sir/madam (formal/period)"
+    ],
+    "layer": 1,
+    "vitality": "arcaico",
+    "action": "reconhecer",
+    "subtag": "ocidental"
+  },
+  {
+    "simplified": "在下",
+    "traditional": "在下",
+    "pinyin": "zài xià",
+    "pinyin_numbered": "zai4 xia4",
+    "registers": [
+      "archaic"
+    ],
+    "meanings_pt": [
+      "este humilde servo; eu (fala de época / wuxia)"
+    ],
+    "meanings_en": [
+      "I / yours truly (humble period speech)"
+    ],
+    "layer": 1,
+    "vitality": "arcaico",
+    "action": "reconhecer",
+    "subtag": "epico_oriental",
+    "related": [
+      "老夫",
+      "本座",
+      "阁下"
+    ]
+  },
+  {
+    "simplified": "老夫",
+    "traditional": "老夫",
+    "pinyin": "lǎo fū",
+    "pinyin_numbered": "lao3 fu1",
+    "registers": [
+      "archaic"
+    ],
+    "meanings_pt": [
+      "este velho; eu (falado por homens idosos em obras de época)"
+    ],
+    "meanings_en": [
+      "this old man; I (archaic)"
+    ],
+    "layer": 1,
+    "vitality": "arcaico",
+    "action": "reconhecer",
+    "subtag": "epico_oriental",
+    "related": [
+      "在下",
+      "本座"
+    ]
+  },
+  {
+    "simplified": "本座",
+    "traditional": "本座",
+    "pinyin": "běn zuò",
+    "pinyin_numbered": "ben3 zuo4",
+    "registers": [
+      "archaic"
+    ],
+    "meanings_pt": [
+      "eu (usado por líderes poderosos/deuses em cultivo/fantasia oriental)"
+    ],
+    "meanings_en": [
+      "I / this seat (arrogant/powerful leader pronoun)"
+    ],
+    "layer": 1,
+    "vitality": "arcaico",
+    "action": "reconhecer",
+    "subtag": "epico_oriental",
+    "related": [
+      "在下",
+      "老夫"
+    ]
+  },
+  {
+    "simplified": "魔药",
+    "traditional": "魔藥",
+    "pinyin": "mó yào",
+    "pinyin_numbered": "mo2 yao4",
+    "registers": [
+      "archaic"
+    ],
+    "meanings_pt": [
+      "poção mágica (fantasia e ficção de época)"
+    ],
+    "meanings_en": [
+      "magic potion (fantasy/period fiction)"
+    ],
+    "layer": 1,
+    "vitality": "nicho",
+    "action": "reconhecer",
+    "subtag": "ocidental",
+    "related": [
+      "非凡者",
+      "序列",
+      "封印物"
+    ]
+  },
+  {
+    "simplified": "非凡者",
+    "traditional": "非凡者",
+    "pinyin": "fēi fán zhě",
+    "pinyin_numbered": "fei1 fan2 zhe3",
+    "registers": [
+      "archaic"
+    ],
+    "meanings_pt": [
+      "Beyonder / ser extraordinário com poderes (fantasia ocidental / ficção de época)"
+    ],
+    "meanings_en": [
+      "Beyonder; extraordinary/supernatural person (western fantasy)"
+    ],
+    "layer": 1,
+    "vitality": "nicho",
+    "action": "reconhecer",
+    "subtag": "ocidental",
+    "related": [
+      "魔药",
+      "序列",
+      "失控"
+    ]
+  },
+  {
+    "simplified": "序列",
+    "traditional": "序列",
+    "pinyin": "xù liè",
+    "pinyin_numbered": "xu4 lie4",
+    "registers": [
+      "archaic"
+    ],
+    "meanings_pt": [
+      "sequência / rank de poder (em fantasia) ou sequência técnica"
+    ],
+    "meanings_en": [
+      "sequence (also power rank in fantasy fiction)"
+    ],
+    "layer": 1,
+    "vitality": "nicho",
+    "action": "reconhecer",
+    "subtag": "ocidental",
+    "alt_sense_label": "fantasia",
+    "alt_sense_pt": [
+      "nível/rank de poder dentro de um caminho mágico"
+    ],
+    "alt_sense_en": [
+      "power rank/tier in fantasy fiction"
+    ]
+  },
+  {
+    "simplified": "占卜",
+    "traditional": "占卜",
+    "pinyin": "zhān bǔ",
+    "pinyin_numbered": "zhan1 bu3",
+    "registers": [
+      "archaic"
+    ],
+    "meanings_pt": [
+      "adivinhação; ler a sorte / tarô"
+    ],
+    "meanings_en": [
+      "divination; fortune-telling"
+    ],
+    "layer": 1,
+    "vitality": "nicho",
+    "action": "reconhecer",
+    "subtag": "ocidental",
+    "related": [
+      "灵界",
+      "灵性"
+    ]
+  },
+  {
+    "simplified": "灵界",
+    "traditional": "靈界",
+    "pinyin": "líng jiè",
+    "pinyin_numbered": "ling2 jie4",
+    "registers": [
+      "archaic"
+    ],
+    "meanings_pt": [
+      "mundo espiritual / plano dos espíritos"
+    ],
+    "meanings_en": [
+      "spirit world"
+    ],
+    "layer": 1,
+    "vitality": "nicho",
+    "action": "reconhecer",
+    "subtag": "ocidental",
+    "related": [
+      "星界",
+      "灵性"
+    ]
+  },
+  {
+    "simplified": "星界",
+    "traditional": "星界",
+    "pinyin": "xīng jiè",
+    "pinyin_numbered": "xing1 jie4",
+    "registers": [
+      "archaic"
+    ],
+    "meanings_pt": [
+      "mundo astral / plano astral"
+    ],
+    "meanings_en": [
+      "astral world"
+    ],
+    "layer": 1,
+    "vitality": "nicho",
+    "action": "reconhecer",
+    "subtag": "ocidental",
+    "related": [
+      "灵界"
+    ]
+  },
+  {
+    "simplified": "神祇",
+    "traditional": "神祇",
+    "pinyin": "shén qí",
+    "pinyin_numbered": "shen2 qi2",
+    "registers": [
+      "archaic"
+    ],
+    "meanings_pt": [
+      "divindade; deus (literário/fantasia)"
+    ],
+    "meanings_en": [
+      "deity; god (literary)"
+    ],
+    "layer": 1,
+    "vitality": "arcaico",
+    "action": "reconhecer",
+    "subtag": "literario",
+    "related": [
+      "邪神",
+      "旧日"
+    ]
+  },
+  {
+    "simplified": "邪神",
+    "traditional": "邪神",
+    "pinyin": "xié shén",
+    "pinyin_numbered": "xie2 shen2",
+    "registers": [
+      "archaic"
+    ],
+    "meanings_pt": [
+      "deus maligno / entidade profana"
+    ],
+    "meanings_en": [
+      "evil god"
+    ],
+    "layer": 1,
+    "vitality": "nicho",
+    "action": "reconhecer",
+    "subtag": "ocidental",
+    "related": [
+      "神祇",
+      "旧日"
+    ]
+  },
+  {
+    "simplified": "诡秘",
+    "traditional": "詭秘",
+    "pinyin": "guǐ mì",
+    "pinyin_numbered": "gui3 mi4",
+    "registers": [
+      "archaic"
+    ],
+    "meanings_pt": [
+      "sombrio, enigmático e misterioso (comum em mistério e fantasia sombria)"
+    ],
+    "meanings_en": [
+      "eerie, arcane and mysterious"
+    ],
+    "layer": 1,
+    "vitality": "arcaico",
+    "action": "reconhecer",
+    "subtag": "literario"
+  },
+  {
+    "simplified": "秘偶",
+    "traditional": "秘偶",
+    "pinyin": "mì ǒu",
+    "pinyin_numbered": "mi4 ou3",
+    "registers": [
+      "archaic"
+    ],
+    "meanings_pt": [
+      "marionete arcana / boneco manipulado (fantasia/época)"
+    ],
+    "meanings_en": [
+      "marionette / arcane puppet (western fantasy)"
+    ],
+    "layer": 1,
+    "vitality": "nicho",
+    "action": "reconhecer",
+    "subtag": "ocidental"
+  },
+  {
+    "simplified": "封印物",
+    "traditional": "封印物",
+    "pinyin": "fēng yìn wù",
+    "pinyin_numbered": "feng1 yin4 wu4",
+    "registers": [
+      "archaic"
+    ],
+    "meanings_pt": [
+      "artefato selado (objeto mágico perigoso)"
+    ],
+    "meanings_en": [
+      "sealed artifact"
+    ],
+    "layer": 1,
+    "vitality": "nicho",
+    "action": "reconhecer",
+    "subtag": "ocidental",
+    "related": [
+      "魔药",
+      "法宝"
+    ]
+  },
+  {
+    "simplified": "灵性",
+    "traditional": "靈性",
+    "pinyin": "líng xìng",
+    "pinyin_numbered": "ling2 xing4",
+    "registers": [
+      "archaic"
+    ],
+    "meanings_pt": [
+      "espiritualidade; mana/energia espiritual"
+    ],
+    "meanings_en": [
+      "spirituality; spiritual perception/energy"
+    ],
+    "layer": 1,
+    "vitality": "nicho",
+    "action": "reconhecer",
+    "subtag": "ocidental",
+    "related": [
+      "灵界",
+      "占卜"
+    ]
+  },
+  {
+    "simplified": "失控",
+    "traditional": "失控",
+    "pinyin": "shī kòng",
+    "pinyin_numbered": "shi1 kong4",
+    "registers": [
+      "archaic"
+    ],
+    "meanings_pt": [
+      "perder o controle (em fantasia: enlouquecer/perder a humanidade)"
+    ],
+    "meanings_en": [
+      "to lose control"
+    ],
+    "layer": 1,
+    "vitality": "nicho",
+    "action": "reconhecer",
+    "subtag": "ocidental",
+    "alt_sense_label": "fantasia",
+    "alt_sense_pt": [
+      "enlouquecer e mutar ao perder controle espiritual/mágico"
+    ],
+    "alt_sense_en": [
+      "to go berserk/mutate after losing supernatural control"
+    ]
+  },
+  {
+    "simplified": "旧日",
+    "traditional": "舊日",
+    "pinyin": "jiù rì",
+    "pinyin_numbered": "jiu4 ri4",
+    "registers": [
+      "archaic"
+    ],
+    "meanings_pt": [
+      "dias antigos; Grandes Antigos (horror cósmico / fantasia)"
+    ],
+    "meanings_en": [
+      "old days; the Great Old Ones (cosmic horror)"
+    ],
+    "layer": 1,
+    "vitality": "nicho",
+    "action": "reconhecer",
+    "subtag": "ocidental",
+    "related": [
+      "邪神",
+      "神祇"
+    ]
+  },
+  {
+    "simplified": "低语",
+    "traditional": "低語",
+    "pinyin": "dī yǔ",
+    "pinyin_numbered": "di1 yu3",
+    "registers": [
+      "archaic"
+    ],
+    "meanings_pt": [
+      "sussurro / murmúrio sombrio"
+    ],
+    "meanings_en": [
+      "whisper; murmur"
+    ],
+    "layer": 1,
+    "vitality": "arcaico",
+    "action": "reconhecer",
+    "subtag": "literario"
+  },
+  {
+    "simplified": "宗师",
+    "traditional": "宗師",
+    "pinyin": "zōng shī",
+    "pinyin_numbered": "zong1 shi1",
+    "registers": [
+      "archaic"
+    ],
+    "meanings_pt": [
+      "grão-mestre (artes marciais/wuxia)"
+    ],
+    "meanings_en": [
+      "grandmaster"
+    ],
+    "layer": 1,
+    "vitality": "arcaico",
+    "action": "reconhecer",
+    "subtag": "epico_oriental",
+    "related": [
+      "门派",
+      "江湖"
+    ]
+  },
+  {
+    "simplified": "门派",
+    "traditional": "門派",
+    "pinyin": "mén pài",
+    "pinyin_numbered": "men2 pai4",
+    "registers": [
+      "archaic"
+    ],
+    "meanings_pt": [
+      "seita; escola de artes marciais"
+    ],
+    "meanings_en": [
+      "sect; martial arts school"
+    ],
+    "layer": 1,
+    "vitality": "arcaico",
+    "action": "reconhecer",
+    "subtag": "epico_oriental",
+    "related": [
+      "宗师",
+      "江湖"
+    ]
+  },
+  {
+    "simplified": "道友",
+    "traditional": "道友",
+    "pinyin": "dào yǒu",
+    "pinyin_numbered": "dao4 you3",
+    "registers": [
+      "archaic"
+    ],
+    "meanings_pt": [
+      "companheiro do Dao (cumprimento clássico em cultivo/fantasia oriental)"
+    ],
+    "meanings_en": [
+      "fellow daoist (cultivation fiction address)"
+    ],
+    "layer": 1,
+    "vitality": "arcaico",
+    "action": "reconhecer",
+    "subtag": "epico_oriental",
+    "related": [
+      "修仙",
+      "渡劫"
+    ]
+  },
+  {
+    "simplified": "修仙",
+    "traditional": "修仙",
+    "pinyin": "xiū xiān",
+    "pinyin_numbered": "xiu1 xian1",
+    "registers": [
+      "archaic",
+      "internet"
+    ],
+    "meanings_pt": [
+      "cultivar imortalidade (cultivo/fantasia oriental); na web: virar a noite acordado"
+    ],
+    "meanings_en": [
+      "cultivating immortality (cultivo/fantasia oriental); slang: pulling an all-nighter"
+    ],
+    "layer": 1,
+    "vitality": "nicho",
+    "action": "reconhecer",
+    "subtag": "epico_oriental",
+    "related": [
+      "渡劫",
+      "法宝",
+      "丹药"
+    ]
+  },
+  {
+    "simplified": "渡劫",
+    "traditional": "渡劫",
+    "pinyin": "dù jié",
+    "pinyin_numbered": "du4 jie2",
+    "registers": [
+      "archaic"
+    ],
+    "meanings_pt": [
+      "atravessar tribulação celestial (cultivo/fantasia oriental)"
+    ],
+    "meanings_en": [
+      "to survive a heavenly tribulation"
+    ],
+    "layer": 1,
+    "vitality": "arcaico",
+    "action": "reconhecer",
+    "subtag": "epico_oriental",
+    "related": [
+      "修仙"
+    ]
+  },
+  {
+    "simplified": "法宝",
+    "traditional": "法寶",
+    "pinyin": "fǎ bǎo",
+    "pinyin_numbered": "fa3 bao3",
+    "registers": [
+      "archaic"
+    ],
+    "meanings_pt": [
+      "tesouro mágico / artefato espiritual"
+    ],
+    "meanings_en": [
+      "magical treasure / artifact"
+    ],
+    "layer": 1,
+    "vitality": "arcaico",
+    "action": "reconhecer",
+    "subtag": "epico_oriental",
+    "related": [
+      "丹药",
+      "封印物"
+    ]
+  },
+  {
+    "simplified": "丹药",
+    "traditional": "丹藥",
+    "pinyin": "dān yào",
+    "pinyin_numbered": "dan1 yao4",
+    "registers": [
+      "archaic"
+    ],
+    "meanings_pt": [
+      "elixir / pílula alquímica"
+    ],
+    "meanings_en": [
+      "alchemy pill / elixir"
+    ],
+    "layer": 1,
+    "vitality": "arcaico",
+    "action": "reconhecer",
+    "subtag": "epico_oriental",
+    "related": [
+      "法宝",
+      "魔药"
+    ]
+  },
+  {
+    "simplified": "江湖",
+    "traditional": "江湖",
+    "pinyin": "jiāng hú",
+    "pinyin_numbered": "jiang1 hu2",
+    "registers": [
+      "archaic"
+    ],
+    "meanings_pt": [
+      "mundo marcial / submundo errante (artes marciais/época)"
+    ],
+    "meanings_en": [
+      "jianghu; martial arts underworld"
+    ],
+    "layer": 1,
+    "vitality": "arcaico",
+    "action": "reconhecer",
+    "subtag": "epico_oriental",
+    "related": [
+      "门派",
+      "客栈"
+    ]
+  },
+  {
+    "simplified": "客栈",
+    "traditional": "客棧",
+    "pinyin": "kè zhàn",
+    "pinyin_numbered": "ke4 zhan4",
+    "registers": [
+      "archaic"
+    ],
+    "meanings_pt": [
+      "estalagem / pousada antiga"
+    ],
+    "meanings_en": [
+      "traditional inn"
+    ],
+    "layer": 1,
+    "vitality": "arcaico",
+    "action": "reconhecer",
+    "subtag": "epico_oriental",
+    "related": [
+      "掌柜",
+      "银两"
+    ]
+  },
+  {
+    "simplified": "掌柜",
+    "traditional": "掌櫃",
+    "pinyin": "zhǎng guì",
+    "pinyin_numbered": "zhang3 gui4",
+    "registers": [
+      "archaic"
+    ],
+    "meanings_pt": [
+      "dono/gerente da estalagem ou loja antiga"
+    ],
+    "meanings_en": [
+      "shopkeeper / innkeeper (period)"
+    ],
+    "layer": 1,
+    "vitality": "arcaico",
+    "action": "reconhecer",
+    "subtag": "epico_oriental",
+    "related": [
+      "客栈"
+    ]
+  },
+  {
+    "simplified": "银两",
+    "traditional": "銀兩",
+    "pinyin": "yín liǎng",
+    "pinyin_numbered": "yin2 liang3",
+    "registers": [
+      "archaic"
+    ],
+    "meanings_pt": [
+      "taéis de prata (moeda antiga)"
+    ],
+    "meanings_en": [
+      "silver taels (old currency)"
+    ],
+    "layer": 1,
+    "vitality": "arcaico",
+    "action": "reconhecer",
+    "subtag": "epico_oriental",
+    "related": [
+      "客栈"
+    ]
+  },
+  {
+    "simplified": "时辰",
+    "traditional": "時辰",
+    "pinyin": "shí chen",
+    "pinyin_numbered": "shi2 chen5",
+    "registers": [
+      "archaic"
+    ],
+    "meanings_pt": [
+      "período tradicional de 2 horas (época)"
+    ],
+    "meanings_en": [
+      "two-hour traditional time unit"
+    ],
+    "layer": 1,
+    "vitality": "arcaico",
+    "action": "reconhecer",
+    "subtag": "epico_oriental"
+  },
+  {
+    "simplified": "告辞",
+    "traditional": "告辭",
+    "pinyin": "gào cí",
+    "pinyin_numbered": "gao4 ci2",
+    "registers": [
+      "archaic"
+    ],
+    "meanings_pt": [
+      "despedir-se com respeito; 'peço licença para partir'"
+    ],
+    "meanings_en": [
+      "to take one's leave (formal/period)"
+    ],
+    "layer": 1,
+    "vitality": "arcaico",
+    "action": "reconhecer",
+    "subtag": "epico_oriental"
+  },
+  {
+    "simplified": "尔等",
+    "traditional": "爾等",
+    "pinyin": "ěr děng",
+    "pinyin_numbered": "er3 deng3",
+    "registers": [
+      "archaic"
+    ],
+    "meanings_pt": [
+      "vós / vocês (tom arcaico e imponente)"
+    ],
+    "meanings_en": [
+      "you all (archaic)"
+    ],
+    "layer": 1,
+    "vitality": "arcaico",
+    "action": "reconhecer",
+    "subtag": "literario",
+    "related": [
+      "汝",
+      "吾"
+    ]
+  },
+  {
+    "simplified": "汝",
+    "traditional": "汝",
+    "pinyin": "rǔ",
+    "pinyin_numbered": "ru3",
+    "registers": [
+      "archaic"
+    ],
+    "meanings_pt": [
+      "tu / vós (arcaico)"
+    ],
+    "meanings_en": [
+      "thou; you (archaic)"
+    ],
+    "layer": 1,
+    "vitality": "arcaico",
+    "action": "reconhecer",
+    "subtag": "literario",
+    "related": [
+      "吾",
+      "尔等"
+    ]
+  },
+  {
+    "simplified": "吾",
+    "traditional": "吾",
+    "pinyin": "wú",
+    "pinyin_numbered": "wu2",
+    "registers": [
+      "archaic"
+    ],
+    "meanings_pt": [
+      "eu / meu (arcaico e literário)"
+    ],
+    "meanings_en": [
+      "I / my (literary/archaic)"
+    ],
+    "layer": 1,
+    "vitality": "arcaico",
+    "action": "reconhecer",
+    "subtag": "literario",
+    "related": [
+      "汝",
+      "尔等"
+    ]
+  }
+]

@@ -86,6 +86,13 @@ type WordLayer struct {
 	MeaningsPT        []string           `json:"meanings_pt,omitempty"`
 	HSKLevelMin       int16              `json:"hsk_level_min,omitempty"`
 	HSKLevels         []int16            `json:"hsk_levels,omitempty"`
+	Registers         []string           `json:"registers,omitempty"`
+	RegisterLabels    []RegisterMeta     `json:"register_labels,omitempty"`
+	PrimaryBadge      string             `json:"primary_badge,omitempty"`
+	PrimaryBadgeClass string             `json:"primary_badge_class,omitempty"`
+	LexMeta           *LexMeta           `json:"lex_meta,omitempty"`
+	NotePT            string             `json:"note_pt,omitempty"`
+	RefStandard       string             `json:"ref_standard,omitempty"`
 	FreqRank          int                `json:"freq_rank,omitempty"`
 	FreqSharePct      float64            `json:"freq_share_pct,omitempty"`
 	AudioURL          string             `json:"audio_url,omitempty"`
@@ -137,9 +144,13 @@ type Engine struct {
 	root             *trieNode
 	hanziByLit       map[string]domain.Hanzi
 	hanziByTrad      map[string]domain.Hanzi
-	vocabBySurface   map[string][]domain.VocabItem
-	cedictBySurface  map[string][]domain.CedictEntry
-	confusablesByLit map[string][]ConfusableHint
+	vocabBySurface      map[string][]domain.VocabItem
+	cedictBySurface     map[string][]domain.CedictEntry
+	extraBySurface      map[string]ExtraLexiconEntry
+	hskSurfaceSet       map[string]struct{}
+	regCountsNonHSK     []RegisterCount
+	nonHSKTotal         int
+	confusablesByLit    map[string][]ConfusableHint
 	tradPhraseMap    map[string]string
 	tradMaxLen       int
 	tradCharMap      map[rune]rune
@@ -158,6 +169,8 @@ func NewEngine(hanzi []domain.Hanzi, vocabs []domain.VocabItem, cedict []domain.
 		hanziByTrad:      make(map[string]domain.Hanzi, len(hanzi)/2),
 		vocabBySurface:   make(map[string][]domain.VocabItem, len(vocabs)*2),
 		cedictBySurface:  make(map[string][]domain.CedictEntry, len(cedict)*2),
+		extraBySurface:   make(map[string]ExtraLexiconEntry, 256),
+		hskSurfaceSet:    make(map[string]struct{}, len(vocabs)*2),
 		confusablesByLit: make(map[string][]ConfusableHint, 256),
 		vocabTotal:       len(vocabs),
 		cedictTotal:      len(cedict),
@@ -176,10 +189,16 @@ func NewEngine(hanzi []domain.Hanzi, vocabs []domain.VocabItem, cedict []domain.
 		if v.Simplified != "" {
 			e.vocabBySurface[v.Simplified] = append(e.vocabBySurface[v.Simplified], v)
 			e.insertTrieLocked(v.Simplified)
+			if v.HSKLevelMin > 0 {
+				e.hskSurfaceSet[v.Simplified] = struct{}{}
+			}
 		}
 		if v.Traditional != "" && v.Traditional != v.Simplified {
 			e.vocabBySurface[v.Traditional] = append(e.vocabBySurface[v.Traditional], v)
 			e.insertTrieLocked(v.Traditional)
+			if v.HSKLevelMin > 0 {
+				e.hskSurfaceSet[v.Traditional] = struct{}{}
+			}
 		}
 	}
 
@@ -201,6 +220,9 @@ func NewEngine(hanzi []domain.Hanzi, vocabs []domain.VocabItem, cedict []domain.
 	}
 
 	for _, c := range cedict {
+		if len(c.Registers) == 0 {
+			c.Registers = ClassifyCedictRegisters(c)
+		}
 		if c.Simplified != "" {
 			e.cedictBySurface[c.Simplified] = append(e.cedictBySurface[c.Simplified], c)
 			e.insertTrieLocked(c.Simplified)
@@ -211,10 +233,150 @@ func NewEngine(hanzi []domain.Hanzi, vocabs []domain.VocabItem, cedict []domain.
 		}
 	}
 
+	e.mergeExtraLexiconLocked(LoadExtraLexicon())
+	e.computeRegisterCountsLocked()
 	e.seedCuratedConfusablesLocked()
 	e.buildTradToSimpLocked(hanzi, vocabs, cedict)
 	e.buildIMEIndexLocked(hanzi, vocabs, cedict)
 	return e
+}
+
+func (e *Engine) mergeExtraLexiconLocked(entries []ExtraLexiconEntry) {
+	for _, ex := range entries {
+		simp := strings.TrimSpace(ex.Simplified)
+		if simp == "" {
+			continue
+		}
+		trad := strings.TrimSpace(ex.Traditional)
+		if trad == "" {
+			trad = simp
+		}
+		ex.Simplified = simp
+		ex.Traditional = trad
+		e.extraBySurface[simp] = ex
+		if trad != simp {
+			e.extraBySurface[trad] = ex
+		}
+
+		// Always enrich matching CC-CEDICT entries in place so we never create duplicates.
+		existing := e.cedictBySurface[simp]
+		if len(existing) > 0 {
+			for i := range existing {
+				existing[i].Registers = appendUniqueStrings(existing[i].Registers, ex.Registers...)
+				if ex.NotePT != "" && existing[i].NotePT == "" {
+					existing[i].NotePT = ex.NotePT
+				}
+				if ex.RefStandard != "" && existing[i].RefStandard == "" {
+					existing[i].RefStandard = ex.RefStandard
+				}
+				if len(ex.MeaningsEN) > 0 {
+					existing[i].Definitions = appendUniqueStrings(existing[i].Definitions, ex.MeaningsEN...)
+				}
+			}
+			e.cedictBySurface[simp] = existing
+			continue
+		}
+
+		// Keep HSK words solely in vocabBySurface (enriched via extraBySurface).
+		if _, isHSK := e.hskSurfaceSet[simp]; isHSK {
+			continue
+		}
+
+		// Insert brand-new non-HSK supplementary term into cedictBySurface + Trie.
+		defs := append([]string(nil), ex.MeaningsPT...)
+		defs = appendUniqueStrings(defs, ex.MeaningsEN...)
+		newEntry := domain.CedictEntry{
+			Simplified:     simp,
+			Traditional:    trad,
+			PinyinNumbered: ex.PinyinNumbered,
+			PinyinMarks:    ex.Pinyin,
+			Definitions:    defs,
+			Registers:      append([]string(nil), ex.Registers...),
+			NotePT:         ex.NotePT,
+			RefStandard:    ex.RefStandard,
+		}
+		if len(newEntry.PinyinMarks) == 0 && newEntry.PinyinNumbered != "" {
+			newEntry.PinyinMarks = NumberedToMarks(newEntry.PinyinNumbered)
+		}
+		e.cedictBySurface[simp] = append(e.cedictBySurface[simp], newEntry)
+		e.insertTrieLocked(simp)
+		if trad != simp {
+			e.cedictBySurface[trad] = append(e.cedictBySurface[trad], newEntry)
+			e.insertTrieLocked(trad)
+		}
+		e.cedictTotal++
+	}
+}
+
+func (e *Engine) computeRegisterCountsLocked() {
+	counts := make(map[string]int, len(orderedRegisterMeta))
+	seen := make(map[string]struct{}, e.cedictTotal)
+	nonHSK := 0
+	for _, list := range e.cedictBySurface {
+		for _, c := range list {
+			key := c.Simplified + "|" + c.Traditional + "|" + c.PinyinNumbered
+			if _, dup := seen[key]; dup {
+				continue
+			}
+			seen[key] = struct{}{}
+			if _, isHSK := e.hskSurfaceSet[c.Simplified]; isHSK {
+				continue
+			}
+			// Keep default "non_hsk" total focused on Layer 0+1; "dated" counts Archive entries separately.
+			isDated := hasRegister(c.Registers, RegDated)
+			if !isDated {
+				nonHSK++
+			}
+			for _, reg := range c.Registers {
+				counts[reg]++
+			}
+		}
+	}
+	e.nonHSKTotal = nonHSK
+	out := make([]RegisterCount, 0, len(orderedRegisterMeta))
+	for _, meta := range orderedRegisterMeta {
+		out = append(out, RegisterCount{
+			RegisterMeta: meta,
+			Count:        counts[meta.Key],
+		})
+	}
+	e.regCountsNonHSK = out
+}
+
+// RegisterCounts returns cached counts of non-HSK entries per register category.
+func (e *Engine) RegisterCounts() ([]RegisterCount, int) {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	out := make([]RegisterCount, len(e.regCountsNonHSK))
+	copy(out, e.regCountsNonHSK)
+	return out, e.nonHSKTotal
+}
+
+func (e *Engine) surfaceRegistersAndNotesLocked(surface string, cedicts []domain.CedictEntry) ([]string, string, string, []string, *LexMeta) {
+	var regs []string
+	var notePT, refStd string
+	var extraPT []string
+	var meta *LexMeta
+	if ex, ok := e.extraBySurface[surface]; ok {
+		regs = appendUniqueStrings(regs, ex.Registers...)
+		notePT = ex.NotePT
+		refStd = ex.RefStandard
+		meta = lexMetaFromExtra(&ex)
+		// Keep HSK main meaning clean when a separate clickable AltSense is provided!
+		if len(ex.AltSensePT) == 0 {
+			extraPT = appendUniqueStrings(extraPT, ex.MeaningsPT...)
+		}
+	}
+	for _, c := range cedicts {
+		regs = appendUniqueStrings(regs, c.Registers...)
+		if notePT == "" && c.NotePT != "" {
+			notePT = c.NotePT
+		}
+		if refStd == "" && c.RefStandard != "" {
+			refStd = c.RefStandard
+		}
+	}
+	return regs, notePT, refStd, extraPT, meta
 }
 
 func (e *Engine) seedCuratedConfusablesLocked() {
@@ -626,6 +788,27 @@ func (e *Engine) lookupWordLocked(surface string, known *UserKnownSnapshot) (*Wo
 	}
 
 	if word != nil {
+		regs, notePT, refStd, extraPT, meta := e.surfaceRegistersAndNotesLocked(word.Simplified, cedicts)
+		if len(regs) > 0 {
+			word.Registers = regs
+			word.RegisterLabels = DescribeRegisters(regs)
+		}
+		if meta != nil {
+			word.LexMeta = meta
+		}
+		badge, badgeCls := FormatPrimaryBadge(regs, meta)
+		word.PrimaryBadge = badge
+		word.PrimaryBadgeClass = badgeCls
+		if notePT != "" {
+			word.NotePT = notePT
+		}
+		if refStd != "" {
+			word.RefStandard = refStd
+		}
+		if len(extraPT) > 0 {
+			word.MeaningsPT = appendUniqueStrings(word.MeaningsPT, extraPT...)
+		}
+
 		if known != nil {
 			if word.VocabID != "" {
 				if cs, ok := known.VocabByID[word.VocabID]; ok {
