@@ -42,11 +42,13 @@ import {
   mineHanziOnline,
   mineVocabOnline,
   requestPasswordReset,
+  saveUserSettingsOnline,
   signInPassword,
   signOutSession,
   storageAudioURL,
   syncPendingMines,
   syncPendingReviews,
+  syncPendingSettings,
   updatePasswordWithToken,
 } from "./supabase.js";
 import { analyzeScriptVariant } from "./trad2simp.js";
@@ -409,6 +411,7 @@ async function loadCachedStudy() {
   studyState = cachedState;
   studyDraft = cachedDraft;
   dailyReviews = await idbRecentReviews(userID, cards);
+  populateSettingsForm();
   loadFrequencyCorpus().catch(() => {});
 }
 
@@ -607,16 +610,18 @@ async function refreshCoverageTab() {
 }
 
 async function updateSyncPanel() {
-  const [pending, pendingMines, dictMeta, pendingLearning, pendingTutor] = await Promise.all([
+  const [pending, pendingMines, pendingSettings, dictMeta, pendingLearning, pendingTutor] = await Promise.all([
     idbGetAll("pending_reviews"),
     idbGetAll("pending_mines"),
+    idbGetMeta("pending_settings"),
     idbGetMeta("dict_pack_meta"),
     pendingLearningCount(),
     tutorModule?.pendingCount?.() || 0,
   ]);
   const session = getSession();
+  const hasPendingSettings = Boolean(pendingSettings?.settings && (!pendingSettings.user_id || pendingSettings.user_id === session?.user_id));
   const cnt = pending.filter((item) => !item.user_id || item.user_id === session?.user_id).length
-    + pendingMines.length + pendingLearning + pendingTutor;
+    + pendingMines.length + (hasPendingSettings ? 1 : 0) + pendingLearning + pendingTutor;
   if ($("drawer-pending-cnt")) $("drawer-pending-cnt").textContent = String(cnt);
   if ($("sync-pending-cnt")) $("sync-pending-cnt").textContent = String(cnt);
   $("menu-pending-dot")?.classList.toggle("hidden", cnt === 0);
@@ -671,6 +676,7 @@ function switchTab(tabName) {
   if (activeTab === "reader") readerModule?.refresh();
   if (activeTab === "charai") charAIModule?.refresh();
   if (activeTab === "tutor") tutorModule?.refresh();
+  if (activeTab === "sync") populateSettingsForm();
   if (leavingStudy && studyDraft) resolveStudyDraft(false);
 }
 
@@ -981,7 +987,8 @@ async function runBundleDownload(includeAudio, pushPending = false) {
   const bundle = await queueSync(async () => {
     if (userID !== getSession()?.user_id) throw new Error("A conta mudou durante a sincronização.");
     if (pushPending) {
-      showProgress("Enviando revisões e itens minerados...", 5);
+      showProgress("Enviando revisões, configurações e itens minerados...", 5);
+      await syncPendingSettings().catch(() => {});
       await syncPendingReviews();
       await syncPendingMines();
     }
@@ -1000,6 +1007,7 @@ async function runBundleDownload(includeAudio, pushPending = false) {
       hskProgress = nextHSK;
       if (nextStudy) studyState = nextStudy;
       dailyReviews = await idbRecentReviews(userID, cards);
+      populateSettingsForm();
       renderHSKList();
       pickAndRenderNext();
     });
@@ -1046,6 +1054,7 @@ async function syncPendingOnlyInBackground(includeLibrary = false) {
     await queueSync(async () => {
       if (userID !== getSession()?.user_id || !navigator.onLine) return;
       try {
+        await syncPendingSettings().catch(() => {});
         await syncPendingReviews();
         await syncPendingMines();
         const next = await fetchStudyState(userID);
@@ -1150,14 +1159,30 @@ function renderStage() {
         <p style="color: var(--muted); font-size: 13.5px;">
           ${cards.length === 0
             ? "Toque abaixo para baixar seus cards e áudios do Supabase."
-            : limited ? "A fila volta a liberar cards na virada do dia UTC."
+            : limited ? "Você pode liberar mais cards agora direto aqui ou ajustar seus limites diários."
               : "Todos os cards deste modo já foram revisados até o próximo vencimento. Você pode destravar mais em Menu → Destravar HSK!"}
         </p>
-        <button id="pwa-empty-btn" class="btn btn-primary" type="button">
-          ${refreshLocally ? "Atualizar fila" : cards.length === 0 ? "📥 Baixar Pacote Offline" : "🔄 Sincronizar Agora"}
-        </button>
+        <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
+          ${limited ? `<button id="pwa-bump-limit-btn" class="btn btn-primary" type="button">＋ Liberar +10 novos agora</button>
+          <button id="pwa-open-limits-btn" class="btn btn-ghost" type="button">⚙️ Ajustar limites</button>` : `<button id="pwa-empty-btn" class="btn btn-primary" type="button">
+            ${refreshLocally ? "Atualizar fila" : cards.length === 0 ? "📥 Baixar Pacote Offline" : "🔄 Sincronizar Agora"}
+          </button>`}
+        </div>
       </div>
     `;
+    $("pwa-bump-limit-btn")?.addEventListener("click", async () => {
+      const curH = Number(settings?.DailyNewHanziLimit ?? 10);
+      const curV = Number(settings?.DailyNewVocabLimit ?? 15);
+      await saveSettingsPatch(
+        { DailyNewHanziLimit: curH + 10, DailyNewVocabLimit: curV + 10 },
+        $("pwa-study-banner")
+      );
+    });
+    $("pwa-open-limits-btn")?.addEventListener("click", () => {
+      switchTab("sync");
+      populateSettingsForm();
+      $("pwa-settings-card")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
     const emptyBtn = $("pwa-empty-btn");
     emptyBtn?.addEventListener("click", () => {
       if (cards.length > 0 && !navigator.onLine) pickAndRenderNext();
@@ -1440,6 +1465,84 @@ function renderHSKList() {
       } finally {
         btn.disabled = false;
       }
+    });
+  }
+}
+
+function normalizedSettingsDefaults(base = {}) {
+  return {
+    ...base,
+    DailyNewHanziLimit: Math.max(0, Math.min(200, Math.round(Number(base.DailyNewHanziLimit ?? 10)))),
+    DailyNewVocabLimit: Math.max(0, Math.min(200, Math.round(Number(base.DailyNewVocabLimit ?? 15)))),
+    DailyReviewLimit: Math.max(10, Math.min(2000, Math.round(Number(base.DailyReviewLimit ?? 200)))),
+    DesiredRetention: Math.max(0.75, Math.min(0.97, Number(base.DesiredRetention ?? 0.9))),
+    HanziUnlockMinStab: Math.max(0, Math.min(365, Number(base.HanziUnlockMinStab ?? 1))),
+    EnforceHanziFirstGate: base.EnforceHanziFirstGate !== false,
+    ShowTraditional: base.ShowTraditional !== false,
+    ShowZhuyin: Boolean(base.ShowZhuyin),
+  };
+}
+
+function populateSettingsForm() {
+  const cur = normalizedSettingsDefaults(settings || {});
+  if ($("cfg-daily-hanzi")) $("cfg-daily-hanzi").value = String(cur.DailyNewHanziLimit);
+  if ($("cfg-daily-vocab")) $("cfg-daily-vocab").value = String(cur.DailyNewVocabLimit);
+  if ($("cfg-daily-reviews")) $("cfg-daily-reviews").value = String(cur.DailyReviewLimit);
+  if ($("cfg-retention")) $("cfg-retention").value = cur.DesiredRetention.toFixed(2);
+  if ($("cfg-min-stab")) $("cfg-min-stab").value = String(cur.HanziUnlockMinStab);
+  if ($("cfg-hanzi-gate")) $("cfg-hanzi-gate").checked = cur.EnforceHanziFirstGate;
+  if ($("cfg-show-trad")) $("cfg-show-trad").checked = cur.ShowTraditional;
+  if ($("cfg-show-zhuyin")) $("cfg-show-zhuyin").checked = cur.ShowZhuyin;
+}
+
+async function saveSettingsPatch(patch, feedbackEl = $("cfg-settings-msg")) {
+  const userID = getSession()?.user_id || "";
+  const next = normalizedSettingsDefaults({ ...(settings || {}), UserID: userID || settings?.UserID || "", ...patch });
+  settings = next;
+  await idbSetMeta("settings", next);
+  await idbSetMeta("pending_settings", { user_id: userID, settings: next });
+  populateSettingsForm();
+  pickAndRenderNext();
+  await updateSyncPanel();
+
+  if (!navigator.onLine) {
+    setBanner(feedbackEl, "✓ Salvo localmente (sobe ao conectar).", "ok");
+    return;
+  }
+  try {
+    await saveUserSettingsOnline(next);
+    await idbSetMeta("pending_settings", null);
+    await updateSyncPanel();
+    setBanner(feedbackEl, "✓ Salvo e sincronizado com o PC!", "ok");
+  } catch (err) {
+    setBanner(feedbackEl, `✓ Salvo localmente (sync pendente: ${err.message}).`, "err");
+  }
+}
+
+function bindSettingsForm() {
+  $("btn-save-pwa-settings")?.addEventListener("click", async () => {
+    const patch = {
+      DailyNewHanziLimit: Number($("cfg-daily-hanzi")?.value ?? 10),
+      DailyNewVocabLimit: Number($("cfg-daily-vocab")?.value ?? 15),
+      DailyReviewLimit: Number($("cfg-daily-reviews")?.value ?? 200),
+      DesiredRetention: Number($("cfg-retention")?.value ?? 0.9),
+      HanziUnlockMinStab: Number($("cfg-min-stab")?.value ?? 1),
+      EnforceHanziFirstGate: Boolean($("cfg-hanzi-gate")?.checked),
+      ShowTraditional: Boolean($("cfg-show-trad")?.checked),
+      ShowZhuyin: Boolean($("cfg-show-zhuyin")?.checked),
+    };
+    await saveSettingsPatch(patch, $("cfg-settings-msg"));
+  });
+
+  for (const btn of document.querySelectorAll("[data-quick-limit]")) {
+    btn.addEventListener("click", async () => {
+      const [kind, deltaRaw] = String(btn.dataset.quickLimit || "").split(":");
+      const delta = Number(deltaRaw) || 10;
+      const cur = normalizedSettingsDefaults(settings || {});
+      const patch = {};
+      if (kind === "hanzi" || kind === "both") patch.DailyNewHanziLimit = cur.DailyNewHanziLimit + delta;
+      if (kind === "vocab" || kind === "both") patch.DailyNewVocabLimit = cur.DailyNewVocabLimit + delta;
+      await saveSettingsPatch(patch, $("cfg-settings-msg"));
     });
   }
 }
@@ -1884,6 +1987,7 @@ async function init() {
 
   await loadGoFSRS();
 
+  bindSettingsForm();
   await initLearningLibrary();
   await loadCachedStudy();
   await refreshOfflineModules();

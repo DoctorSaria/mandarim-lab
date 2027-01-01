@@ -3,6 +3,7 @@ import {
   idbClearPendingMine,
   idbClearPendingReviews,
   idbGetAll,
+  idbGetMeta,
   idbReplaceStore,
   idbSetMeta,
 } from "./idb.js";
@@ -305,4 +306,47 @@ export async function mineVocabOnline(payload) {
     p_meanings_en: Array.isArray(payload.meanings_en) ? payload.meanings_en : [],
     p_sentence: payload.sentence || "",
   });
+}
+
+export async function saveUserSettingsOnline(nextSettings) {
+  const cfg = getConfig();
+  const sess = await ensureValidSession();
+  const body = {
+    user_id: sess.user_id,
+    daily_new_hanzi_limit: Math.max(0, Math.min(200, Number(nextSettings?.DailyNewHanziLimit ?? 10))),
+    daily_new_vocab_limit: Math.max(0, Math.min(200, Number(nextSettings?.DailyNewVocabLimit ?? 15))),
+    daily_review_limit: Math.max(10, Math.min(2000, Number(nextSettings?.DailyReviewLimit ?? 200))),
+    desired_retention: Math.max(0.75, Math.min(0.97, Number(nextSettings?.DesiredRetention ?? 0.9))),
+    hanzi_unlock_min_stability: Math.max(0, Math.min(365, Number(nextSettings?.HanziUnlockMinStab ?? 1))),
+    enforce_hanzi_first_gate: nextSettings?.EnforceHanziFirstGate !== false,
+    show_traditional: nextSettings?.ShowTraditional !== false,
+    show_zhuyin: Boolean(nextSettings?.ShowZhuyin),
+    updated_at: new Date().toISOString(),
+  };
+  const resp = await fetch(`${cfg.supabaseUrl}/rest/v1/user_settings`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      apikey: cfg.supabaseAnonKey,
+      Authorization: `Bearer ${sess.access_token}`,
+      Prefer: "resolution=merge-duplicates,return=representation",
+    },
+    body: JSON.stringify(body),
+  });
+  const data = await resp.json().catch(() => null);
+  if (!resp.ok) {
+    throw new Error(data?.message || data?.error || `Erro ao salvar configurações (HTTP ${resp.status})`);
+  }
+  return Array.isArray(data) ? data[0] : data;
+}
+
+export async function syncPendingSettings() {
+  const user = getSession()?.user_id;
+  const pending = await idbGetMeta("pending_settings");
+  if (!pending?.settings || (pending.user_id && pending.user_id !== user)) {
+    return false;
+  }
+  await saveUserSettingsOnline(pending.settings);
+  await idbSetMeta("pending_settings", null);
+  return true;
 }
